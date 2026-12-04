@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.anthropic
 import io.cequence.openaiscala.anthropic.domain.tools.MCPServerURLDefinition
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 
@@ -41,7 +41,7 @@ object AnthropicCreateChatToolCompletionStreamedWithMCPServers
         messages = messages,
         tools = Nil,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           max_tokens = Some(4000),
           reasoning_effort = Some(ReasoningEffort.low)
         ).setAnthropicMcpServers(Seq(deepwiki)).setAnthropicMaxContinuations(4)

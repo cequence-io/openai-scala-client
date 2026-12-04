@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.graders
 
-import io.cequence.openaiscala.domain.{ChatRole, ModelId}
+import io.cequence.openaiscala.domain.{ChatRole, Models}
 import io.cequence.openaiscala.domain.graders._
 import io.cequence.openaiscala.domain.settings.ReasoningEffort
 import io.cequence.openaiscala.examples.Example
@@ -28,7 +28,7 @@ object ValidateGrader extends Example {
           )
         )
       ),
-      model = ModelId.gpt_5_4_mini,
+      model = Models.openai.gpt_5_4_mini,
       name = "Example score model grader",
       samplingParams = Some(
         SamplingParams(
@@ -56,7 +56,7 @@ object ValidateGrader extends Example {
         )
       ),
       labels = Seq("positive", "neutral", "negative"),
-      model = ModelId.gpt_4o_2024_08_06,
+      model = Models.openai.gpt_4o_2024_08_06,
       name = "First label grader",
       passingLabels = Seq("positive")
     ),

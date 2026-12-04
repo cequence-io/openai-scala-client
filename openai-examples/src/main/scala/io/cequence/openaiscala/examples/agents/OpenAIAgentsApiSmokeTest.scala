@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.agents
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
@@ -9,7 +11,6 @@ import io.cequence.openaiscala.domain.settings.{
 import io.cequence.openaiscala.domain.{
   AssistantToolMessage,
   JsonSchema,
-  ModelId,
   SystemMessage,
   ToolMessage,
   UserMessage
@@ -41,7 +42,7 @@ import scala.util.{Failure, Success, Try}
  */
 object OpenAIAgentsApiSmokeTest {
 
-  private val model = ModelId.gpt_6_luna
+  private val model = Models.openai.gpt_6_luna
 
   private val weatherTool = AgentTool.Function(
     name = "get_weather",
@@ -244,13 +245,13 @@ object OpenAIAgentsApiSmokeTest {
             .finalAnswer(events)}' deleted=${deleted.deleted}"
       }
 
-      _ <- section(s"multi-agent session (${ModelId.gpt_6_1_sol})") {
+      _ <- section(s"multi-agent session (${Models.openai.gpt_6_1_sol})") {
         service
           .createAgentSessionStreamed(
             CreateAgentSessionSettings(
               agent = Some(
                 AgentConfig(
-                  model = Some(ModelId.gpt_6_1_sol),
+                  model = Some(Models.openai.gpt_6_1_sol),
                   instructions = Some("Be brief."),
                   multiAgent = Some(MultiAgentConfig(maxConcurrentSubagents = Some(2)))
                 )
@@ -378,7 +379,7 @@ object OpenAIAgentsApiSmokeTest {
       }
 
       _ <- section(
-        s"agentsAsChatCompletion - multi-agent typed stream (${ModelId.gpt_6_1_sol})"
+        s"agentsAsChatCompletion - multi-agent typed stream (${Models.openai.gpt_6_1_sol})"
       ) {
         service
           .agentsAsChatCompletion(
@@ -391,7 +392,7 @@ object OpenAIAgentsApiSmokeTest {
                   "vegetables (one short line each). Then reply with one combined line."
               )
             ),
-            CreateChatCompletionSettings(ModelId.gpt_6_1_sol)
+            CreateChatCompletionSettings(Models.openai.gpt_6_1_sol)
           )
           .assembled
           .map { a =>

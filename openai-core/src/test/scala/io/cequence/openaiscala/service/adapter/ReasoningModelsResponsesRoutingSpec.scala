@@ -14,7 +14,7 @@ import io.cequence.openaiscala.domain.settings.{
   Verbosity
 }
 import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOps._
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId}
+import io.cequence.openaiscala.domain.{JsonSchema, Models}
 import io.cequence.openaiscala.service.OpenAIResponsesService
 import io.cequence.wsclient.service.CloseableService
 import org.scalatest.matchers.should.Matchers
@@ -40,9 +40,9 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
     "prefer the Responses API for GPT-5.6 / GPT-6 Sol/Luna tools unless reasoning is 'none'" in {
       Seq(
-        ModelId.gpt_6_luna,
-        ModelId.gpt_6_sol,
-        ModelId.gpt_5_6_sol,
+        Models.openai.gpt_6_luna,
+        Models.openai.gpt_6_sol,
+        Models.openai.gpt_5_6_sol,
         "global.openai.gpt-6-luna"
       ).foreach { model =>
         val unset = CreateChatCompletionSettings(model)
@@ -64,17 +64,17 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
     "always route GPT-6 Astra tools, and never a call without tools or an older model" in {
       ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(
         CreateChatCompletionSettings(
-          ModelId.gpt_6_astra,
+          Models.openai.gpt_6_astra,
           reasoning_effort = Some(ReasoningEffort.none)
         ),
         Seq(weather)
       ) shouldBe true
       ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(
-        CreateChatCompletionSettings(ModelId.gpt_6_luna),
+        CreateChatCompletionSettings(Models.openai.gpt_6_luna),
         Nil
       ) shouldBe false
       ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(
-        CreateChatCompletionSettings(ModelId.gpt_5_5),
+        CreateChatCompletionSettings(Models.openai.gpt_5_5),
         Seq(weather)
       ) shouldBe false
     }
@@ -84,11 +84,11 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
     "know OpenAI's reasoning models, also by a Bedrock id, but not gpt-5-search-api" in {
       Seq(
-        ModelId.gpt_6_luna,
-        ModelId.gpt_6_1_sol,
-        ModelId.gpt_5_4_mini,
-        ModelId.gpt_5_mini,
-        ModelId.o3,
+        Models.openai.gpt_6_luna,
+        Models.openai.gpt_6_1_sol,
+        Models.openai.gpt_5_4_mini,
+        Models.openai.gpt_5_mini,
+        Models.openai.o3,
         "us.openai.gpt-6.1-sol"
       ).foreach { model =>
         withClue(model) {
@@ -97,9 +97,9 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       }
 
       Seq(
-        ModelId.gpt_4_1_mini,
-        ModelId.gpt_5_search_api,
-        ModelId.chat_latest,
+        Models.openai.gpt_4_1_mini,
+        Models.openai.gpt_5_search_api,
+        Models.openai.chat_latest,
         "openai/gpt-5.4",
         "claude-haiku-5-5"
       ).foreach { model =>
@@ -114,7 +114,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
     "take an OpenAI reasoning model asked for reasoning summaries, with or without tools" in {
       val summarized =
-        CreateChatCompletionSettings(ModelId.gpt_6_luna).setResponsesReasoningSummary()
+        CreateChatCompletionSettings(Models.openai.gpt_6_luna).setResponsesReasoningSummary()
 
       ChatCompletionSettingsConversions.chatRequiresResponsesAPI(summarized) shouldBe true
       ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(summarized, Nil) shouldBe
@@ -131,10 +131,13 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
     "leave the rest to the chat completions API" in {
       Seq(
-        CreateChatCompletionSettings(ModelId.gpt_6_luna),
-        CreateChatCompletionSettings(ModelId.gpt_6_luna).setResponsesReasoningSummary(false),
-        CreateChatCompletionSettings(ModelId.gpt_4_1_mini).setResponsesReasoningSummary(),
-        CreateChatCompletionSettings(ModelId.gpt_5_search_api).setResponsesReasoningSummary()
+        CreateChatCompletionSettings(Models.openai.gpt_6_luna),
+        CreateChatCompletionSettings(Models.openai.gpt_6_luna)
+          .setResponsesReasoningSummary(false),
+        CreateChatCompletionSettings(Models.openai.gpt_4_1_mini)
+          .setResponsesReasoningSummary(),
+        CreateChatCompletionSettings(Models.openai.gpt_5_search_api)
+          .setResponsesReasoningSummary()
       ).foreach { settings =>
         withClue(settings) {
           ChatCompletionSettingsConversions.chatRequiresResponsesAPI(settings) shouldBe false
@@ -153,7 +156,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
     "drop temperature / top_p / top_logprobs and keep 'max' for GPT-6 Luna" in {
       val out = adapter.toResponsesSettings(
         CreateChatCompletionSettings(
-          model = ModelId.gpt_6_luna,
+          model = Models.openai.gpt_6_luna,
           temperature = Some(0.2),
           top_p = Some(0.5),
           top_logprobs = Some(2),
@@ -174,7 +177,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       adapter
         .toResponsesSettings(
           CreateChatCompletionSettings(
-            ModelId.gpt_6_sol,
+            Models.openai.gpt_6_sol,
             reasoning_effort = Some(ReasoningEffort.minimal)
           ),
           None,
@@ -186,7 +189,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       adapter
         .toResponsesSettings(
           CreateChatCompletionSettings(
-            ModelId.gpt_6_astra,
+            Models.openai.gpt_6_astra,
             reasoning_effort = Some(ReasoningEffort.none)
           ),
           None,
@@ -197,7 +200,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
       adapter
         .toResponsesSettings(
-          CreateChatCompletionSettings(ModelId.gpt_4_1, temperature = Some(0.2)),
+          CreateChatCompletionSettings(Models.openai.gpt_4_1, temperature = Some(0.2)),
           None,
           Nil,
           None
@@ -213,7 +216,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       )
       val withSchema = adapter.toResponsesSettings(
         CreateChatCompletionSettings(
-          ModelId.gpt_6_2_sol,
+          Models.openai.gpt_6_2_sol,
           verbosity = Some(Verbosity.low),
           response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
           jsonSchema = Some(schema)
@@ -228,7 +231,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       adapter
         .toResponsesSettings(
           CreateChatCompletionSettings(
-            ModelId.gpt_6_2_astra,
+            Models.openai.gpt_6_2_astra,
             verbosity = Some(Verbosity.high)
           ),
           None,
@@ -239,7 +242,7 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
 
       adapter
         .toResponsesSettings(
-          CreateChatCompletionSettings(ModelId.gpt_6_2_sol),
+          CreateChatCompletionSettings(Models.openai.gpt_6_2_sol),
           None,
           Nil,
           None
@@ -250,7 +253,10 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
       // Responses API too) - another value is dropped, as on chat completions
       adapter
         .toResponsesSettings(
-          CreateChatCompletionSettings(ModelId.o3, verbosity = Some(Verbosity.low)),
+          CreateChatCompletionSettings(
+            Models.openai.o3,
+            verbosity = Some(Verbosity.low)
+          ),
           None,
           Nil,
           None
@@ -258,7 +264,10 @@ class ReasoningModelsResponsesRoutingSpec extends AnyWordSpec with Matchers {
         .text shouldBe None
       adapter
         .toResponsesSettings(
-          CreateChatCompletionSettings(ModelId.o3, verbosity = Some(Verbosity.medium)),
+          CreateChatCompletionSettings(
+            Models.openai.o3,
+            verbosity = Some(Verbosity.medium)
+          ),
           None,
           Nil,
           None

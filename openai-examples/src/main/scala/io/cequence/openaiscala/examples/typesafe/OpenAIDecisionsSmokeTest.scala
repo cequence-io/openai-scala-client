@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.typesafe
 import io.cequence.openaiscala.domain.decisions._
 import io.cequence.openaiscala.domain.guardrails.{GuardrailCheck, ModelGuardrailSettings}
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.examples.typesafe.TypeSafeTypedDecision._
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.OpenAIServiceFactory
@@ -156,7 +156,7 @@ object OpenAIDecisionsSmokeTest {
             "colour" -> ChoiceQuestion
               .ofLabels("Which colour dominates the image?", "red", "green", "blue")
           ),
-          ModelId.gpt_6_luna
+          Models.openai.gpt_6_luna
         )
       )
       println(s"[provider, image] $colourMs ms: ${colour.answers}")
@@ -177,7 +177,7 @@ object OpenAIDecisionsSmokeTest {
       val (json, jsonMs) = timed(
         lunaAsChat.createChatCompletionWithJSON[JsValue](
           Seq(UserMessage(ticket)),
-          CreateChatCompletionSettings(ModelId.gpt_6_luna, jsonSchema = Some(schema))
+          CreateChatCompletionSettings(Models.openai.gpt_6_luna, jsonSchema = Some(schema))
         )
       )
       println(s"[provider, json_schema] $jsonMs ms: $json")
@@ -187,7 +187,7 @@ object OpenAIDecisionsSmokeTest {
       val guard = ModelGuardrail(
         lunaAsChat,
         ModelGuardrailSettings(
-          ModelId.gpt_6_luna,
+          Models.openai.gpt_6_luna,
           inputChecks = Seq(GuardrailCheck.promptInjection, GuardrailCheck.sexualContent)
         )
       )

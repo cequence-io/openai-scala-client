@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.gemini.service
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.gemini.domain.settings.GenerateContentSettings
 import io.cequence.openaiscala.service.ChatProviderSettings
 
@@ -14,7 +14,7 @@ trait GeminiServiceConsts {
   object DefaultSettings {
 
     val GenerateContent = GenerateContentSettings(
-      model = NonOpenAIModelId.gemini_3_6_flash
+      model = Models.google.gemini_3_6_flash
     )
   }
 }

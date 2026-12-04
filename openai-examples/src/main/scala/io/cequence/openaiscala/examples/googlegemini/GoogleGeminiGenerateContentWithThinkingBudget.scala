@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.googlegemini
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.Content
@@ -30,7 +30,7 @@ object GoogleGeminiGenerateContentWithThinkingBudget extends ExampleBase[GeminiS
       .generateContent(
         contents,
         settings = GenerateContentSettings(
-          model = NonOpenAIModelId.gemini_2_5_pro,
+          model = Models.google.gemini_2_5_flash_lite,
           systemInstruction = Some(systemPrompt),
           generationConfig = Some(
             GenerationConfig(
@@ -38,7 +38,7 @@ object GoogleGeminiGenerateContentWithThinkingBudget extends ExampleBase[GeminiS
               temperature = Some(0.2),
               thinkingConfig = Some(
                 ThinkingConfig(
-                  thinkingBudget = Some(200)
+                  thinkingBudget = Some(512) // 2.5 Flash-Lite takes 512..24576 (or 0)
                 )
               )
             )

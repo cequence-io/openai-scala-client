@@ -56,7 +56,6 @@ object ChatCompletionStreamedRouterExample
   )
 
   // Fireworks AI
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   private val fireworksService = OpenAIChatCompletionServiceFactory.withStreaming.withEngine(
     engine,
     "https://api.fireworks.ai/inference/v1/",
@@ -95,15 +94,15 @@ object ChatCompletionStreamedRouterExample
     OpenAIChatCompletionStreamedServiceRouter(
       // OpenAI service is default so no need to specify its models
       serviceModels = Map(
-        octoMLService -> Seq(NonOpenAIModelId.mixtral_8x7b_instruct),
-        ollamaService -> Seq(NonOpenAIModelId.llama2),
-        fireworksService -> Seq(fireworksModelPrefix + NonOpenAIModelId.llama_v2_13b_chat),
+        octoMLService -> Seq(Models.octoML.graveyard.mixtral_8x7b_instruct),
+        ollamaService -> Seq(Models.ollama.llama2),
+        fireworksService -> Seq(Models.fireworks.llama_v2_13b_chat),
         anthropicService -> Seq(
-          NonOpenAIModelId.claude_sonnet_5,
-          NonOpenAIModelId.claude_haiku_4_5
+          Models.anthropic.claude_sonnet_5,
+          Models.anthropic.claude_haiku_4_5
         ),
-        azureAICohereRPlusService -> Seq(NonOpenAIModelId.cohere_command_r_plus),
-        groqService -> Seq(NonOpenAIModelId.llama3_70b_8192)
+        azureAICohereRPlusService -> Seq(Models.cohere.cohere_command_r_plus),
+        groqService -> Seq(Models.groq.graveyard.llama3_70b_8192)
       ),
       defaultService = openAIService
     )
@@ -116,25 +115,25 @@ object ChatCompletionStreamedRouterExample
   override protected def run: Future[_] =
     (for {
       // runs on OctoML
-      _ <- runChatCompletionAux(NonOpenAIModelId.mixtral_8x7b_instruct)
+      _ <- runChatCompletionAux(Models.octoML.graveyard.mixtral_8x7b_instruct)
 
       // runs on Ollama
-      _ <- runChatCompletionAux(NonOpenAIModelId.llama2)
+      _ <- runChatCompletionAux(Models.ollama.llama2)
 
       // runs on Fireworks AI
-      _ <- runChatCompletionAux(fireworksModelPrefix + NonOpenAIModelId.llama_v2_13b_chat)
+      _ <- runChatCompletionAux(Models.fireworks.llama_v2_13b_chat)
 
       // runs on Anthropic
-      _ <- runChatCompletionAux(NonOpenAIModelId.claude_haiku_4_5)
+      _ <- runChatCompletionAux(Models.anthropic.claude_haiku_4_5)
 
       // runs on Azure AI
-      _ <- runChatCompletionAux(NonOpenAIModelId.cohere_command_r_plus)
+      _ <- runChatCompletionAux(Models.cohere.cohere_command_r_plus)
 
       // runs on Groq
-      _ <- runChatCompletionAux(NonOpenAIModelId.llama3_70b_8192)
+      _ <- runChatCompletionAux(Models.groq.graveyard.llama3_70b_8192)
 
       // runs on OpenAI
-      _ <- runChatCompletionAux(ModelId.gpt_5_4_mini)
+      _ <- runChatCompletionAux(Models.openai.gpt_5_4_mini)
     } yield ()).andThen {
       // the routed services on the shared engine don't close it when they close - it's closed
       // exactly once, here

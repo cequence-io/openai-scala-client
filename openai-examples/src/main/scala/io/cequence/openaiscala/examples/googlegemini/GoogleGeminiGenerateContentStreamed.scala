@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.googlegemini
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.Content
@@ -29,7 +29,7 @@ object GoogleGeminiGenerateContentStreamed extends ExampleBase[GeminiService] {
       .generateContentStreamed(
         contents,
         settings = GenerateContentSettings(
-          model = NonOpenAIModelId.gemini_2_5_flash,
+          model = Models.google.gemini_3_5_flash_lite,
           systemInstruction = Some(systemPrompt),
           generationConfig = Some(
             GenerationConfig(

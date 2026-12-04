@@ -11,8 +11,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   AnthropicCreateSessionSettings,
   AnthropicUpdateSessionSettings
 }
-import io.cequence.openaiscala.domain.NonOpenAIModelId
-
+import io.cequence.openaiscala.domain.Models
 import scala.concurrent.Future
 
 /**
@@ -28,7 +27,7 @@ object AnthropicManagedSessionsLive extends AnthropicManagedAgentsExample {
       agent <- service.createAgent(
         AnthropicCreateAgentSettings(
           name = "openai-scala-client smoke session agent",
-          model = AgentModelConfig(NonOpenAIModelId.claude_opus_4_6),
+          model = AgentModelConfig(Models.anthropic.claude_opus_4_6),
           system = Some("You are a concise assistant."),
           tools = Seq(AgentTool.Toolset())
         )

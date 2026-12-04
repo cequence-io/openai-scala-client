@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
 import io.cequence.openaiscala.domain.{
@@ -217,7 +219,7 @@ object PerplexityDeciderSmokeTest {
       _ = show("pplx-decider (the default, v1.3)", native)
 
       // the launch id, which the API answers alike
-      launch <- pplx.systemOne(review, questions, DecisionModelId.pplx_decider_v1_27b)
+      launch <- pplx.systemOne(review, questions, Models.perplexity.pplx_decider_v1_27b)
       _ = show("pplx-decider v1", launch)
 
       square <- pplx.systemOne(
@@ -248,7 +250,7 @@ object PerplexityDeciderSmokeTest {
 
       triage <- pplxAsOpenAI.createChatCompletionWithJSON[Review](
         Seq(UserMessage(review.toString)),
-        CreateChatCompletionSettings(model = DecisionModelId.pplx_decider_v1_2)
+        CreateChatCompletionSettings(model = Models.perplexity.pplx_decider_v1_2)
           .withJsonSchema(reviewSchema)
       )
       _ = println(s"[via OpenAI] $triage")
@@ -259,7 +261,7 @@ object PerplexityDeciderSmokeTest {
             TextContent("Which color is the square?") +: VLMContent.of(blue, "square.png")
           )
         ),
-        CreateChatCompletionSettings(model = DecisionModelId.pplx_decider_v1_2)
+        CreateChatCompletionSettings(model = Models.perplexity.pplx_decider_v1_2)
           .withJsonSchema(squareSchema)
       )
       _ = println(s"[via OpenAI, image] $squareViaOpenAI")

@@ -36,7 +36,7 @@ object GroqCreateChatCompletionServiceTierFlex
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.openai_gpt_oss_120b
+  private val modelId = Models.together.openai_gpt_oss_120b
 
   override protected def run: Future[_] =
     service

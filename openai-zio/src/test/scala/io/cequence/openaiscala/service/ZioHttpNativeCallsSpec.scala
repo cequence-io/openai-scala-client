@@ -3,7 +3,7 @@ package io.cequence.openaiscala.service
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtraZIO._
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.typesafe.service.DecisionServiceExtraZIO._
@@ -178,7 +178,7 @@ class ZioHttpNativeCallsSpec extends AnyWordSpec with Matchers with BeforeAndAft
     )
 
   private val messages = Seq(UserMessage("hi"))
-  private val gpt54 = CreateChatCompletionSettings(ModelId.gpt_5_4)
+  private val gpt54 = CreateChatCompletionSettings(Models.openai.gpt_5_4)
   private val weather = FunctionTool(
     "get_weather",
     parameters = JsonSchema.Object(properties = Seq("location" -> JsonSchema.String()))
@@ -200,7 +200,7 @@ class ZioHttpNativeCallsSpec extends AnyWordSpec with Matchers with BeforeAndAft
           messages,
           Seq(weather),
           None,
-          CreateChatCompletionSettings(ModelId.gpt_6_astra)
+          CreateChatCompletionSettings(Models.openai.gpt_6_astra)
         )
       )
 

@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.anthropic
 import io.cequence.openaiscala.OpenAIScalaClientTimeoutException
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
 
@@ -11,8 +11,8 @@ import scala.concurrent.{ExecutionContext, Future}
 
 object AnthropicTestHelper {
 
-  val FailingModel: String = NonOpenAIModelId.claude_sonnet_4_5
-  val WorkingModel: String = NonOpenAIModelId.claude_haiku_4_5
+  val FailingModel: String = Models.anthropic.graveyard.claude_sonnet_4_5
+  val WorkingModel: String = Models.anthropic.claude_haiku_4_5
 
   def timoutingService(
     implicit ec: ExecutionContext

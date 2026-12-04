@@ -29,21 +29,19 @@ object FireworksAICreateChatCompletionWithDeepseek
 
   override val service: OpenAIChatCompletionService = ChatCompletionProvider.fireworks
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
-
   private val messages = Seq(
     SystemMessage("You are a helpful assistant."),
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.deepseek_v4p1_flash
+  private val modelId = Models.fireworks.deepseek_v4p1_flash
 
   override protected def run: Future[_] =
     service
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = fireworksModelPrefix + modelId,
+          model = modelId,
           temperature = Some(0.1),
           max_tokens = Some(2048),
           top_p = Some(0.9),

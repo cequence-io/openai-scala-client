@@ -8,7 +8,8 @@ import io.cequence.openaiscala.domain.{
   UserSeqMessage
 }
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
-import io.cequence.openaiscala.typesafe.domain.{ChoiceQuestion, DecisionImage, DecisionModelId}
+import io.cequence.openaiscala.typesafe.domain.{ChoiceQuestion, DecisionImage}
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
 import play.api.libs.json.{JsValue, Json}
 
@@ -61,7 +62,7 @@ object LiquidD1ImagesSmokeTest {
       args
         .find(_.startsWith("model="))
         .map(_.drop("model=".length))
-        .getOrElse(DecisionModelId.liquid_d1_1)
+        .getOrElse(Models.liquid.d1_1)
     val d1 = TypeSafeServiceFactory.liquid(defaultModel = model)
     val d1AsOpenAI = TypeSafeServiceFactory.liquidAsOpenAI(defaultModel = model)
 

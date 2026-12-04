@@ -21,7 +21,6 @@ object ChatCompletionInputAdapterForFireworksAI
 
   private val adapters = OpenAIServiceAdapters.forChatCompletionService
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   private val fireworksService = OpenAIChatCompletionServiceFactory(
     coreUrl = "https://api.fireworks.ai/inference/v1/",
     WsRequestContext(
@@ -30,7 +29,7 @@ object ChatCompletionInputAdapterForFireworksAI
   )
 
   private val modelId =
-    NonOpenAIModelId.mixtral_8x22b_instruct // or gemma_7b_it which also doesn't support system messages
+    Models.fireworks.mixtral_8x22b_instruct // or gemma_7b_it which also doesn't support system messages
 
   // gemma-7b-it model doesn't support system messages so we need to convert them to user ones
   private val handleSystemMessages = (messages: Seq[BaseMessage]) => {
@@ -98,7 +97,7 @@ object ChatCompletionInputAdapterForFireworksAI
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = fireworksModelPrefix + modelId,
+          model = modelId,
           temperature = Some(0.1),
           max_tokens = Some(512),
           top_p = Some(0.9),

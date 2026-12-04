@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.googlegemini
 
+import io.cequence.openaiscala.domain.Models
+
 import com.typesafe.scalalogging.Logger
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.response.ChatToolCompletionResponse
@@ -7,7 +9,6 @@ import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   FunctionCallSpec,
   JsonSchema,
-  NonOpenAIModelId,
   SystemMessage,
   UserMessage
 }
@@ -38,7 +39,7 @@ object GoogleGeminiCreateChatToolCompletionCachedWithOpenAIAdapter
     finally source.close()
   }
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash_lite
+  private val model = Models.google.gemini_2_5_flash_lite
 
   private val systemMessage = SystemMessage(systemPrompt + "\n" + knowledgeContent)
 

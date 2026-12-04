@@ -3,7 +3,7 @@ import io.cequence.openaiscala.domain
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.response.Assistant
 import io.cequence.openaiscala.domain.settings.CreateRunSettings
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, ThreadMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, ThreadMessage}
 
 import scala.concurrent.Future
 
@@ -11,7 +11,7 @@ object CreateRun extends Example {
 
   def createPlanner: Future[Assistant] = for {
     assistant <- service.createAssistant(
-      model = ModelId.gpt_4o,
+      model = Models.openai.gpt_4o,
       name = Some("Schedule planner"),
       instructions = Some(
         "You plan my week."
@@ -61,7 +61,7 @@ object CreateRun extends Example {
         ),
         responseToolChoice = None,
         settings = CreateRunSettings(
-          model = Some(ModelId.gpt_4o),
+          model = Some(Models.openai.gpt_4o),
           metadata = Map(
             "user_id" -> "986413"
           ),

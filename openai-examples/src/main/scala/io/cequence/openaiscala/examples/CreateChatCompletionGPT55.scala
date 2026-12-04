@@ -19,7 +19,7 @@ object CreateChatCompletionGPT55 extends Example {
           UserMessage("What is the capital of Norway? One word.")
         ),
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_5,
+          model = Models.openai.gpt_5_5,
           // All of these are illegal on gpt-5.5 raw; conversion must coerce/strip them:
           max_tokens = Some(2000), // → max_completion_tokens
           temperature = Some(0.5), // → 1

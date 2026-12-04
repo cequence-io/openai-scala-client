@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -17,7 +17,7 @@ object AnthropicBedrockCreateChatCompletionWithReasoningAndOpenAIAdapter
   // Sonnet 4.6 supports adaptive thinking via `output_config.effort` (mapped from reasoning_effort).
   // Older models (Sonnet 4.5, Opus 4.5, etc.) use the legacy `thinking.budget_tokens` path -
   // make sure `max_tokens > thinking.budget_tokens` in that case.
-  private val modelId = "eu." + NonOpenAIModelId.bedrock_claude_sonnet_4_6
+  private val modelId = "eu." + Models.bedrock.claude_sonnet_4_6
 
   private val messages = Seq(
     SystemMessage("You are a careful problem solver."),

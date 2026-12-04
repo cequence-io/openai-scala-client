@@ -5,7 +5,7 @@ import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.domain.tools.MCPServerURLDefinition
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ object AnthropicListMCPServerTools extends ExampleBase[AnthropicService] {
 
   override protected val service: AnthropicService = AnthropicServiceFactory()
 
-  private val model = NonOpenAIModelId.claude_haiku_4_5_20251001
+  private val model = Models.anthropic.claude_haiku_4_5_20251001
 
   // DeepSense CMS Coverage MCP Server
   private val cmsCoverageMcpServer = MCPServerURLDefinition(

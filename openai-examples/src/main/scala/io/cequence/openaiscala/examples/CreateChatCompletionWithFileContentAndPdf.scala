@@ -35,7 +35,7 @@ object CreateChatCompletionWithFileContentAndPdf extends Example with BufferedIm
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(model = ModelId.gpt_5_4_mini)
+        settings = CreateChatCompletionSettings(model = Models.openai.gpt_5_4_mini)
       )
       .map(printMessageContent)
 }

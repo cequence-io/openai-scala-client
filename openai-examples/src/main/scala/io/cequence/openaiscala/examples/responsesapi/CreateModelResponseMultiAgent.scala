@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.responsesapi
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.{
   AgentMessage,
   CreateModelResponseSettings,
@@ -32,7 +32,7 @@ object CreateModelResponseMultiAgent extends Example {
             "(one short line each). Then reply with a single combined line."
         ),
         settings = CreateModelResponseSettings(
-          model = ModelId.gpt_6_1_sol,
+          model = Models.openai.gpt_6_1_sol,
           multiAgent = Some(MultiAgentConfig(maxConcurrentSubagents = Some(2))),
           store = Some(false)
         )

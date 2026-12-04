@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.googlegemini
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ExampleBase}
 import io.cequence.openaiscala.gemini.domain.settings.CreateChatCompletionSettingsOps._
 import io.cequence.openaiscala.gemini.domain.{McpServer, StreamableHttpTransport, Tool}
@@ -69,7 +69,7 @@ object GoogleGeminiCreateChatToolCompletionStreamedWithMcpServers
         messages = messages,
         tools = Nil,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.gemini_2_5_flash,
+          model = Models.google.gemini_3_5_flash_lite,
           max_tokens = Some(2000)
         ).setGeminiTools(Seq(mcpServers))
       )

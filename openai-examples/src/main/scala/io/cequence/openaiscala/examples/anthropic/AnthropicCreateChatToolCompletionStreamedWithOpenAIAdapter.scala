@@ -1,15 +1,12 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.domain.tools.Tool
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 
@@ -53,7 +50,7 @@ object AnthropicCreateChatToolCompletionStreamedWithOpenAIAdapter
         messages = messages,
         tools = tools,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           max_tokens = Some(4000),
           reasoning_effort = Some(ReasoningEffort.medium)
         ).setAnthropicTools(Seq(Tool.webSearch()))

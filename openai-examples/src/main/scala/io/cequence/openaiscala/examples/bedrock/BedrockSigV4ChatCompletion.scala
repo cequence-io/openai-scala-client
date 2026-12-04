@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.bedrock
 
 import io.cequence.openaiscala.aws.AwsCredentialsProvider
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.{
   BedrockAuth,
@@ -75,7 +75,7 @@ object BedrockSigV4ChatCompletion extends ExampleBase[OpenAIService] {
           messages,
           // max_tokens is converted to max_completion_tokens for the gpt-5.x ids, Bedrock prefix included
           CreateChatCompletionSettings(
-            ModelId.bedrock_openai_gpt_5_6_luna,
+            Models.bedrock.gpt_5_6_luna,
             max_tokens = Some(50)
           )
         )
@@ -84,7 +84,7 @@ object BedrockSigV4ChatCompletion extends ExampleBase[OpenAIService] {
         "mantle v1         gpt-oss-120b",
         gptOssService.createChatCompletion(
           messages,
-          CreateChatCompletionSettings(ModelId.bedrock_openai_gpt_oss_120b)
+          CreateChatCompletionSettings(Models.bedrock.gpt_oss_120b)
         )
       )
       _ <- show(

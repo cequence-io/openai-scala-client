@@ -30,7 +30,7 @@ object GroqCreateAudioTranscription extends ExampleBase[OpenAIService] {
       .createAudioTranscription(
         new java.io.File(audioFile),
         settings = CreateTranscriptionSettings(
-          model = NonOpenAIModelId.whisper_large_v3,
+          model = Models.groq.whisper_large_v3,
           response_format = Some(TranscriptResponseFormatType.verbose_json)
         )
       )

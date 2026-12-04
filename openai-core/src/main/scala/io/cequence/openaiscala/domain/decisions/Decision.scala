@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.domain.decisions
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.UsageInfo
 import io.cequence.wsclient.domain.NamedEnumValue
 import play.api.libs.json.JsObject
@@ -203,5 +203,5 @@ final case class CreateDecisionSettings(
 object CreateDecisionSettings {
 
   /** OpenAI's decision model, sent when the settings name none. */
-  val DefaultModel: String = ModelId.gpt_6_luna
+  val DefaultModel: String = Models.openai.gpt_6_luna
 }

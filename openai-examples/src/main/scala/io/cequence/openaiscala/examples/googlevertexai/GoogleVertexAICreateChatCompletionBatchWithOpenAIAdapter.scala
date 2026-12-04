@@ -1,12 +1,9 @@
 package io.cequence.openaiscala.examples.googlevertexai
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.{
@@ -59,7 +56,7 @@ object GoogleVertexAICreateChatCompletionBatchWithOpenAIAdapter
     service
       .createChatCompletionBatchAndWaitForResults(
         requests,
-        settings = CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash_lite),
+        settings = CreateChatCompletionSettings(Models.google.gemini_2_5_flash_lite),
         pollingInterval = 30.seconds,
         deleteBatchAfterUse = true
       )

@@ -53,7 +53,7 @@ object GoogleGeminiErrorHandlingWithOpenAIAdapter
         .createChatCompletion(
           messages = messages,
           settings = CreateChatCompletionSettings(
-            model = NonOpenAIModelId.gemini_2_5_flash
+            model = Models.google.gemini_3_5_flash_lite
           )
         )
         .map { response =>

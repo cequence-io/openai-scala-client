@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.anthropic.skills
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.ChatCompletionTool.{SkillSource, SkillTool}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 import io.cequence.wsclient.service.ws.Timeouts
@@ -39,7 +39,7 @@ object AnthropicCreateChatToolCompletionWithSkillTool
         tools =
           Seq(SkillTool("pptx", version = Some("latest"), source = SkillSource.Provider)),
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_4_5_20250929,
+          model = Models.anthropic.claude_sonnet_5_5,
           max_tokens = Some(8000)
         )
       )

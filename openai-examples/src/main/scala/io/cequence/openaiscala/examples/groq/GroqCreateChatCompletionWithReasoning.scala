@@ -24,7 +24,7 @@ object GroqCreateChatCompletionWithReasoning extends ExampleBase[OpenAIChatCompl
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.groq_qwen3_8_27b
+  private val modelId = Models.groq.qwen3_8_27b
   private val reasoningFormat = ReasoningFormat.hidden
 
   override protected def run: Future[_] =

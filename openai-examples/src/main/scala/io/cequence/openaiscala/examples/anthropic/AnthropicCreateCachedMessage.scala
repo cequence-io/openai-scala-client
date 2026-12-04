@@ -6,7 +6,7 @@ import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMess
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse.UsageInfo
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -377,7 +377,7 @@ object AnthropicCreateCachedMessage extends ExampleBase[AnthropicService] {
     def exec = service.createMessage(
       systemMessages ++ messages,
       settings = AnthropicCreateMessageSettings(
-        model = NonOpenAIModelId.claude_sonnet_4_5_20250929,
+        model = Models.anthropic.claude_sonnet_5_5,
         max_tokens = 4096
       )
     )

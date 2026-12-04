@@ -46,10 +46,10 @@ object ChatCompletionStreamedRouterWithFullServiceExample
     OpenAIChatCompletionStreamedServiceRouter(
       // OpenAI service is default so no need to specify its models
       serviceModels = Map(
-        octoMLService -> Seq(NonOpenAIModelId.mixtral_8x7b_instruct),
-        ollamaService -> Seq(NonOpenAIModelId.llama2),
+        octoMLService -> Seq(Models.octoML.graveyard.mixtral_8x7b_instruct),
+        ollamaService -> Seq(Models.ollama.llama2),
         anthropicService -> Seq(
-          NonOpenAIModelId.claude_haiku_4_5
+          Models.anthropic.claude_haiku_4_5
         )
       ),
       defaultService = openAIService
@@ -67,16 +67,16 @@ object ChatCompletionStreamedRouterWithFullServiceExample
   override protected def run: Future[_] =
     for {
       // runs on OctoML
-      _ <- runChatCompletionAux(NonOpenAIModelId.mixtral_8x7b_instruct)
+      _ <- runChatCompletionAux(Models.octoML.graveyard.mixtral_8x7b_instruct)
 
       // runs on Ollama
-      _ <- runChatCompletionAux(NonOpenAIModelId.llama2)
+      _ <- runChatCompletionAux(Models.ollama.llama2)
 
       // runs on Anthropic
-      _ <- runChatCompletionAux(NonOpenAIModelId.claude_haiku_4_5)
+      _ <- runChatCompletionAux(Models.anthropic.claude_haiku_4_5)
 
       // runs on OpenAI
-      _ <- runChatCompletionAux(ModelId.gpt_4o)
+      _ <- runChatCompletionAux(Models.openai.gpt_4o)
 
       // runs on OpenAI (non-chat-completion function)
       _ <- service.listModels.map(_.foreach(println))

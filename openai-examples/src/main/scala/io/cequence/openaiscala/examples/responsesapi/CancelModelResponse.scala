@@ -3,8 +3,7 @@ package io.cequence.openaiscala.examples.responsesapi
 import scala.concurrent.Future
 import io.cequence.openaiscala.domain.responsesapi.{Inputs, CreateModelResponseSettings}
 import io.cequence.openaiscala.examples.Example
-import io.cequence.openaiscala.domain.ModelId
-
+import io.cequence.openaiscala.domain.Models
 object CancelModelResponse extends Example {
 
   override def run: Future[Unit] =
@@ -12,7 +11,7 @@ object CancelModelResponse extends Example {
       response <- service.createModelResponse(
         Inputs.Text("Write a very long story about the history of artificial intelligence."),
         settings = CreateModelResponseSettings(
-          model = ModelId.gpt_5_2,
+          model = Models.openai.gpt_5_2,
           background = Some(true)
         )
       )

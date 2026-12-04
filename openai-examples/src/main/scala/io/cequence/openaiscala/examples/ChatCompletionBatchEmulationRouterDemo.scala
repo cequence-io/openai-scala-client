@@ -1,11 +1,9 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  NonOpenAIModelId,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.perplexity.service.SonarServiceFactory
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
@@ -34,8 +32,8 @@ import scala.concurrent.{Await, ExecutionContext, Future}
  */
 object ChatCompletionBatchEmulationRouterDemo {
 
-  private val geminiModel = NonOpenAIModelId.gemini_2_5_flash
-  private val sonarModel = NonOpenAIModelId.sonar
+  private val geminiModel = Models.google.gemini_3_5_flash_lite
+  private val sonarModel = Models.perplexity.sonar
 
   private def buildRouter(
   )(

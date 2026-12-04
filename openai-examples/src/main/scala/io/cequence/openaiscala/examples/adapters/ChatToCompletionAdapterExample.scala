@@ -14,7 +14,6 @@ import scala.concurrent.Future
  */
 object ChatToCompletionAdapterExample extends ExampleBase[OpenAICoreService] {
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   override val service: OpenAICoreService =
     OpenAIServiceAdapters.forCoreService.chatToCompletion(
       OpenAICoreServiceFactory(
@@ -30,14 +29,14 @@ object ChatToCompletionAdapterExample extends ExampleBase[OpenAICoreService] {
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.mixtral_8x22b
+  private val modelId = Models.fireworks.mixtral_8x22b
 
   override protected def run: Future[_] =
     service
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = fireworksModelPrefix + modelId,
+          model = modelId,
           temperature = Some(0.1),
           max_tokens = Some(512)
         )

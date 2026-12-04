@@ -4,7 +4,7 @@ import io.cequence.openaiscala.anthropic.domain.Message
 import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMessage}
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -21,7 +21,7 @@ object AnthropicBedrockCreateMessageStreamed extends ExampleBase[AnthropicServic
     )
   )
 
-  private val modelId = "us." + NonOpenAIModelId.bedrock_claude_sonnet_5
+  private val modelId = "us." + Models.bedrock.claude_sonnet_5
 
   override protected def run: Future[_] =
     service

@@ -6,6 +6,10 @@ package io.cequence.openaiscala.domain
  * @since Jan
  *   2023
  */
+@deprecated(
+  "Use io.cequence.openaiscala.domain.Models.openai (e.g. Models.openai.gpt_6_2_sol), the retired models in Models.openai.graveyard - the same ids.",
+  "2.1.0"
+)
 object ModelId {
 
   // Ada

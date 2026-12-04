@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.typesafe.JsonFormats._
 import io.cequence.openaiscala.typesafe.domain._
 import io.cequence.openaiscala.typesafe.service.HandleTypeSafeErrorCodes.toException
@@ -68,7 +70,7 @@ class PerplexityDecisionsOpenApiConformanceSpec extends AnyWordSpec with Matcher
       val request =
         (post \ "requestBody" \ "content" \ "application/json" \ "examples" \ "mixed-questions" \ "value")
           .as[SystemOneRequest]
-      request.model shouldBe DecisionModelId.pplx_decider_v1_1_27b
+      request.model shouldBe Models.perplexity.pplx_decider_v1_1_27b
       request.questions.keySet shouldBe Set("defect", "sentiment", "severity")
       request.questions("severity") shouldBe ScoreQuestion(
         "How severe is the reported problem?",
@@ -80,7 +82,7 @@ class PerplexityDecisionsOpenApiConformanceSpec extends AnyWordSpec with Matcher
       val response =
         (post \ "responses" \ "200" \ "content" \ "application/json" \ "examples" \ "answers" \ "value")
           .as[SystemOneResponse]
-      response.model shouldBe DecisionModelId.pplx_decider_v1_1_27b
+      response.model shouldBe Models.perplexity.pplx_decider_v1_1_27b
       response.noul("defect").noul shouldBe 0.9424522889347015
       response.choice("sentiment").choice shouldBe "mixed"
       response.score("severity").mostLikelyLevel shouldBe 2
@@ -94,7 +96,7 @@ class PerplexityDecisionsOpenApiConformanceSpec extends AnyWordSpec with Matcher
       .toJson(
         SystemOneRequest(
           JsString("state"),
-          DecisionModelId.pplx_decider_v1_27b,
+          Models.perplexity.pplx_decider_v1_27b,
           Map(
             "noul" -> NoulQuestion("q", "yes", "no"),
             "choice" -> ChoiceQuestion("q", "a" -> "A"),

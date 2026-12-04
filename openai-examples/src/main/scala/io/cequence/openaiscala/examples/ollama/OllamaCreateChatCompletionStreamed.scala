@@ -29,7 +29,7 @@ object OllamaCreateChatCompletionStreamed
       .createChatCompletionStreamed(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.llama2,
+          model = Models.ollama.llama2,
           temperature = Some(0.1),
           max_tokens = Some(512),
           top_p = Some(0.9),

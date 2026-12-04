@@ -87,7 +87,7 @@ object MistralLarge4SmokeTest {
 
     val mistral =
       OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.mistral)
-    val model = NonOpenAIModelId.mistral_large_4
+    val model = Models.mistral.mistral_large_4
     val settings = CreateChatCompletionSettings(model = model, max_tokens = Some(2000))
     val arithmetic = Seq(UserMessage("What is 17*23? Answer with the number only."))
     val failures = new AtomicInteger(0)

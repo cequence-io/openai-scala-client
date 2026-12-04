@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.anthropic.service.impl.toAnthropicSettings
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
@@ -52,14 +52,14 @@ object AnthropicOpus48ReasoningEffortMapping extends ExampleBase[OpenAIChatCompl
   }
 
   override protected def run: Future[_] = Future {
-    report(NonOpenAIModelId.claude_opus_4_8)
-    report(NonOpenAIModelId.bedrock_claude_opus_4_8)
+    report(Models.anthropic.claude_opus_4_8)
+    report(Models.bedrock.claude_opus_4_8)
 
     // Opus 4.6 rejects xhigh (downgraded to high) but accepts max (live-verified 2026-07-11),
     // so xhigh and max map differently here
-    report(NonOpenAIModelId.claude_opus_4_6)
+    report(Models.anthropic.claude_opus_4_6)
 
     // sanity: a non-output-effort model (Sonnet 4.5) still uses the legacy thinking-budget path
-    report(NonOpenAIModelId.claude_sonnet_4_5)
+    report(Models.anthropic.graveyard.claude_sonnet_4_5)
   }
 }

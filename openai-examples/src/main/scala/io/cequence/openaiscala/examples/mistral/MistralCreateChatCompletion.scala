@@ -17,7 +17,7 @@ object MistralCreateChatCompletion extends ExampleBase[OpenAIChatCompletionServi
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.open_mistral_nemo
+  private val modelId = Models.mistral.graveyard.open_mistral_nemo
 
   override protected def run: Future[_] =
     service

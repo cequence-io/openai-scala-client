@@ -1,11 +1,12 @@
 package io.cequence.openaiscala.examples.googlegemini
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.response.ChatCompletionResponse
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
   ChatCompletionBatchResultItem,
-  NonOpenAIModelId,
   SystemMessage,
   UserMessage
 }
@@ -52,7 +53,7 @@ object GoogleGeminiCreateChatCompletionBatchWithCachingAndOpenAIAdapter
   override val service: OpenAIChatCompletionService with OpenAIChatCompletionBatchService =
     GeminiServiceFactory.asOpenAI()
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash
+  private val model = Models.google.gemini_3_5_flash_lite
 
   // ~5k tokens of deterministic shared context - well above Gemini 2.5 Flash's 1024-token
   // minimum cacheable size

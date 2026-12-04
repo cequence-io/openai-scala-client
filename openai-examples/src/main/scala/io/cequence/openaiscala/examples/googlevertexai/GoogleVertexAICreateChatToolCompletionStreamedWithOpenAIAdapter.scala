@@ -1,13 +1,10 @@
 package io.cequence.openaiscala.examples.googlevertexai
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 import io.cequence.openaiscala.vertexai.domain.Tool
@@ -32,7 +29,7 @@ object GoogleVertexAICreateChatToolCompletionStreamedWithOpenAIAdapter
 
   override val service: OpenAIChatCompletionStreamedService = VertexAIServiceFactory.asOpenAI()
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash
+  private val model = Models.google.graveyard.gemini_2_5_flash
 
   private val weatherTool = FunctionTool(
     name = "get_weather",

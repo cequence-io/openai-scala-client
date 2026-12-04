@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIChatCompletionServiceRouter
 import io.cequence.wsclient.domain.WsRequestContext
@@ -31,7 +31,7 @@ object CreateChatCompletionWithRouter extends ExampleBase[OpenAIChatCompletionSe
       octoMLService -> Seq("mixtral-8x7b-instruct"),
       ollamaService -> Seq("llama2"),
       // it's default so no need to specify all the models
-      openAIService -> Seq(ModelId.gpt_5_4_mini)
+      openAIService -> Seq(Models.openai.gpt_5_4_mini)
     ),
     defaultService = openAIService
   )
@@ -45,7 +45,7 @@ object CreateChatCompletionWithRouter extends ExampleBase[OpenAIChatCompletionSe
     for {
       _ <- runChatCompletionAux("mixtral-8x7b-instruct")
       _ <- runChatCompletionAux("llama2")
-      _ <- runChatCompletionAux(ModelId.gpt_5_4_mini)
+      _ <- runChatCompletionAux(Models.openai.gpt_5_4_mini)
     } yield ()
 
   private def runChatCompletionAux(model: String) = {

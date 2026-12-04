@@ -21,9 +21,10 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
 
 /**
- * Live walkthrough of Gemini 4 Argon (`gemini-4-argon`, on the Gemini API since 2026-10-13)
- * through the OpenAI adapter (`GeminiServiceFactory.asOpenAI`, `GOOGLE_API_KEY`): a chat
- * completion, the reasoning efforts (thinking levels LOW / MEDIUM / HIGH - `none` and
+ * Live walkthrough of a Gemini 4 model - Gemini 4 Carbon by default (`model=` for another; it
+ * was written for Gemini 4 Argon, `gemini-4-argon`, which Google routes to Carbon from
+ * 2026-12-15) through the OpenAI adapter (`GeminiServiceFactory.asOpenAI`, `GOOGLE_API_KEY`):
+ * a chat completion, the reasoning efforts (thinking levels LOW / MEDIUM / HIGH - `none` and
  * `minimal` go as LOW, since MINIMAL is a 400), `createChatCompletionWithJSON` with the schema
  * inferred from a case class, a tool call answered in a second turn, an image, the typed
  * stream with its thinking, Google Search grounding and a `max_tokens` over the listed 32,768
@@ -70,7 +71,7 @@ object Gemini4ArgonSmokeTest {
     val model = args
       .find(_.startsWith("model="))
       .map(_.drop("model=".length))
-      .getOrElse(NonOpenAIModelId.gemini_4_argon)
+      .getOrElse(Models.google.gemini_4_carbon)
 
     val group = args.find(_.startsWith("group=")).map(_.drop("group=".length))
 

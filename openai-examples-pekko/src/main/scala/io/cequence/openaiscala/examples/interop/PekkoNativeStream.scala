@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.interop
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.wsclient.service.ws.stream.PlayWSStreamClientEngine
@@ -37,7 +37,7 @@ object PekkoNativeStream {
           SystemMessage("You are a helpful assistant."),
           UserMessage("Name three Norwegian fjords.")
         ),
-        settings = CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        settings = CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       )
       .toSource
       .map(_.contentHead.getOrElse(""))

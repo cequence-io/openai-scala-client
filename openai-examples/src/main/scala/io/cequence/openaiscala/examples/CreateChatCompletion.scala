@@ -21,7 +21,7 @@ object CreateChatCompletion extends Example {
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_1,
+          model = Models.openai.gpt_6_2_sol,
           max_tokens = Some(1000),
           temperature = Some(0.1),
           service_tier = Some(ServiceTier.auto),

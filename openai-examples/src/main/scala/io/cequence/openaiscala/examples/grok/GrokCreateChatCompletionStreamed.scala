@@ -18,7 +18,7 @@ object GrokCreateChatCompletionStreamed
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.grok_3_beta
+  private val modelId = Models.xai.graveyard.grok_3_beta
 
   override protected def run: Future[_] =
     service

@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 
 /**
  * Constants of [[AnthropicService]], mostly defaults
@@ -22,7 +22,7 @@ trait AnthropicServiceConsts {
   object DefaultSettings {
 
     val CreateMessage = AnthropicCreateMessageSettings(
-      model = NonOpenAIModelId.claude_haiku_4_5,
+      model = Models.anthropic.claude_haiku_4_5,
       max_tokens = 2048
     )
   }
@@ -42,24 +42,24 @@ trait AnthropicServiceConsts {
    * freshly-verified numbers for) keep the flat 2048 fallback rather than a guessed value.
    */
   private val maxOutputTokensByModel: Seq[(String, Int)] = Seq(
-    NonOpenAIModelId.claude_fable_5_2 -> 128000,
-    NonOpenAIModelId.claude_fable_5_1 -> 128000,
-    NonOpenAIModelId.claude_fable_5 -> 128000,
-    NonOpenAIModelId.claude_mythos_5_2 -> 128000,
-    NonOpenAIModelId.claude_mythos_5_1 -> 128000,
-    NonOpenAIModelId.claude_mythos_5 -> 128000,
-    NonOpenAIModelId.claude_opus_5_5 -> 128000,
-    NonOpenAIModelId.claude_opus_5 -> 128000,
-    NonOpenAIModelId.claude_opus_4_8 -> 128000,
-    NonOpenAIModelId.claude_opus_4_7 -> 128000,
-    NonOpenAIModelId.claude_opus_4_6 -> 128000,
-    NonOpenAIModelId.claude_sonnet_5_5 -> 128000,
-    NonOpenAIModelId.claude_sonnet_5 -> 128000,
-    NonOpenAIModelId.claude_sonnet_4_6 -> 128000,
-    NonOpenAIModelId.claude_haiku_5_5 -> 128000,
-    NonOpenAIModelId.claude_opus_4_5 -> 64000,
-    NonOpenAIModelId.claude_sonnet_4_5 -> 64000,
-    NonOpenAIModelId.claude_haiku_4_5 -> 64000
+    Models.anthropic.claude_fable_5_2 -> 128000,
+    Models.anthropic.claude_fable_5_1 -> 128000,
+    Models.anthropic.claude_fable_5 -> 128000,
+    Models.anthropic.claude_mythos_5_2 -> 128000,
+    Models.anthropic.claude_mythos_5_1 -> 128000,
+    Models.anthropic.claude_mythos_5 -> 128000,
+    Models.anthropic.claude_opus_5_5 -> 128000,
+    Models.anthropic.claude_opus_5 -> 128000,
+    Models.anthropic.claude_opus_4_8 -> 128000,
+    Models.anthropic.claude_opus_4_7 -> 128000,
+    Models.anthropic.claude_opus_4_6 -> 128000,
+    Models.anthropic.claude_sonnet_5_5 -> 128000,
+    Models.anthropic.claude_sonnet_5 -> 128000,
+    Models.anthropic.claude_sonnet_4_6 -> 128000,
+    Models.anthropic.claude_haiku_5_5 -> 128000,
+    Models.anthropic.claude_opus_4_5 -> 64000,
+    Models.anthropic.graveyard.claude_sonnet_4_5 -> 64000,
+    Models.anthropic.claude_haiku_4_5 -> 64000
   )
 
   protected def defaultMaxTokens(model: String): Int = {

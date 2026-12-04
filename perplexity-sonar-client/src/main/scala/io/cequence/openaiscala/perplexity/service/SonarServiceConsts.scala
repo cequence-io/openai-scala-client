@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.perplexity.service
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.perplexity.domain.agent.{
   AgentPreset,
   CreateAgentResponseSettings
@@ -16,7 +16,7 @@ trait SonarServiceConsts extends SonarConsts {
   object DefaultSettings {
 
     val CreateChatCompletion = SonarCreateChatCompletionSettings(
-      model = NonOpenAIModelId.sonar
+      model = Models.perplexity.sonar
     )
 
     // the Agent API equivalent of the `sonar` model

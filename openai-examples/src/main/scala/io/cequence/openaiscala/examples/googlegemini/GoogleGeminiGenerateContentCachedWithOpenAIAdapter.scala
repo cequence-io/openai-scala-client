@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.googlegemini
 import com.typesafe.scalalogging.Logger
 import io.cequence.openaiscala.domain.response.ChatCompletionResponse
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.response.GenerateContentResponse
 import io.cequence.openaiscala.gemini.domain.settings.CreateChatCompletionSettingsOps._
@@ -33,7 +33,7 @@ object GoogleGeminiGenerateContentCachedWithOpenAIAdapter
     finally source.close()
   }
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash_lite
+  private val model = Models.google.gemini_2_5_flash_lite
 
   private val systemMessage = SystemMessage(systemPrompt + "\n" + knowledgeContent)
 

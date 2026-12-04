@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.anthropic.service.impl.{
   toAnthropicSettings,
@@ -12,12 +14,7 @@ import io.cequence.openaiscala.domain.settings.{
   JsonSchemaDef,
   ReasoningEffort
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra.OpenAIChatCompletionImplicits
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps.RichCreateChatCompletionSettings
 import play.api.libs.json.{JsObject, Json}
@@ -42,7 +39,7 @@ object AnthropicFable51JsonSchemaReasoningAndToolChoiceLive {
 
   implicit val ec: ExecutionContext = ExecutionContext.Implicits.global
 
-  private val model = NonOpenAIModelId.claude_fable_5_1
+  private val model = Models.anthropic.claude_fable_5_1
 
   private val weatherSchema: JsonSchema = JsonSchema.Object(
     properties = Seq(
@@ -103,7 +100,7 @@ object AnthropicFable51JsonSchemaReasoningAndToolChoiceLive {
     try {
       // 1. network-free mapping checks
       reportMapping(model)
-      reportMapping(NonOpenAIModelId.bedrock_claude_fable_5_1)
+      reportMapping(Models.bedrock.claude_fable_5_1)
 
       // 2. live JSON schema
       println(s"\n=== live: JSON schema ($model) ===")

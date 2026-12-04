@@ -1,10 +1,11 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
-  NonOpenAIModelId,
   SystemMessage,
   TextContent,
   UserMessage,
@@ -49,7 +50,7 @@ object AnthropicBedrockCreateChatCompletionBatchVLMSmokeTest {
 
   // EU cross-region inference profile prefix - matches the region the S3 bucket/IAM role are
   // scoped to
-  private val model = "eu." + NonOpenAIModelId.bedrock_claude_haiku_4_5_20251001_v1_0
+  private val model = "eu." + Models.bedrock.claude_haiku_4_5_20251001_v1_0
 
   // see the sibling text example's scaladoc - tune to your account's actual minimum
   private val minBatchSize = 100

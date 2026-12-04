@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -33,7 +33,6 @@ object ChatCompletionRouterAdapterExample extends ExampleBase[OpenAIService] {
   )
 
   // Fireworks AI
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   private val fireworksService = OpenAIChatCompletionServiceFactory(
     coreUrl = "https://api.fireworks.ai/inference/v1/",
     WsRequestContext(
@@ -51,16 +50,16 @@ object ChatCompletionRouterAdapterExample extends ExampleBase[OpenAIService] {
     OpenAIServiceAdapters.forFullService.chatCompletionRouter(
       // OpenAI service is default so no need to specify its models here
       serviceModels = Map(
-        octoMLService -> Seq(NonOpenAIModelId.mixtral_8x22b_instruct),
-        ollamaService -> Seq(NonOpenAIModelId.llama2),
+        octoMLService -> Seq(Models.octoML.graveyard.mixtral_8x22b_instruct),
+        ollamaService -> Seq(Models.ollama.llama2),
         fireworksService -> Seq(
-          fireworksModelPrefix + NonOpenAIModelId.llama_v3_8b_instruct,
-          fireworksModelPrefix + NonOpenAIModelId.drbx_instruct
+          Models.fireworks.llama_v3_8b_instruct,
+          Models.fireworks.drbx_instruct
         ),
         anthropicService -> Seq(
-          NonOpenAIModelId.claude_sonnet_5,
-          NonOpenAIModelId.claude_opus_5,
-          NonOpenAIModelId.claude_haiku_4_5
+          Models.anthropic.claude_sonnet_5,
+          Models.anthropic.claude_opus_5,
+          Models.anthropic.claude_haiku_4_5
         )
       ),
       openAIService
@@ -74,22 +73,22 @@ object ChatCompletionRouterAdapterExample extends ExampleBase[OpenAIService] {
   override protected def run: Future[_] =
     for {
       // runs on OctoML
-      _ <- runChatCompletionAux(NonOpenAIModelId.mixtral_8x22b_instruct)
+      _ <- runChatCompletionAux(Models.octoML.graveyard.mixtral_8x22b_instruct)
 
       // runs on Ollama
-      _ <- runChatCompletionAux(NonOpenAIModelId.llama2)
+      _ <- runChatCompletionAux(Models.ollama.llama2)
 
       // runs on Fireworks AI
-      _ <- runChatCompletionAux(fireworksModelPrefix + NonOpenAIModelId.llama_v3_8b_instruct)
+      _ <- runChatCompletionAux(Models.fireworks.llama_v3_8b_instruct)
 
       // runs on Fireworks AI
-      _ <- runChatCompletionAux(fireworksModelPrefix + NonOpenAIModelId.drbx_instruct)
+      _ <- runChatCompletionAux(Models.fireworks.drbx_instruct)
 
       // runs on Anthropic
-      _ <- runChatCompletionAux(NonOpenAIModelId.claude_haiku_4_5)
+      _ <- runChatCompletionAux(Models.anthropic.claude_haiku_4_5)
 
       // runs on OpenAI
-      _ <- runChatCompletionAux(ModelId.gpt_5_4_mini)
+      _ <- runChatCompletionAux(Models.openai.gpt_5_4_mini)
 
       // runs on OpenAI (non-chat-completion function)
       _ <- service.listModels.map(_.foreach(println))

@@ -18,9 +18,9 @@ object CreateChatCompletionWithFailover extends Example {
       .createChatCompletionWithFailover(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_6_luna + "x" // initentionally to trigger a failure
+          model = Models.openai.gpt_5_6_luna + "x" // initentionally to trigger a failure
         ),
-        failoverModels = Seq(ModelId.gpt_5_6_sol, ModelId.gpt_4o),
+        failoverModels = Seq(Models.openai.gpt_5_6_sol, Models.openai.gpt_4o),
         retryOnAnyError = true, // if this is what you want
         failureMessage = "Weather assistant failed to provide a response"
       )

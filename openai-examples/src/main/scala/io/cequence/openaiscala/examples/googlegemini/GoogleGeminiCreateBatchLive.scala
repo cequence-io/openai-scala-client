@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.googlegemini
 
 import io.cequence.wsclient.concurrent.Futures
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.gemini.domain.settings.GenerateContentSettings
 import io.cequence.openaiscala.gemini.domain.{
   BatchRequestItem,
@@ -45,7 +45,7 @@ object GoogleGeminiCreateBatchLive extends ExampleBase[GeminiService] {
             )
           )
         ),
-        settings = GenerateContentSettings(model = NonOpenAIModelId.gemini_2_5_flash_lite)
+        settings = GenerateContentSettings(model = Models.google.gemini_2_5_flash_lite)
       )
       _ = println(s"created: name=${batch.name} state=${batch.state}")
 

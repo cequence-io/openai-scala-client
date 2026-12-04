@@ -65,7 +65,7 @@ object GoogleGeminiCreateChatCompletionWithMultipleNamedFilesAsFileContent
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.gemini_2_5_pro,
+          model = Models.google.gemini_3_8_flash,
           max_tokens = Some(2000)
         )
       )

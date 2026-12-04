@@ -43,7 +43,7 @@ object CreateRunWithCodeInterpretation extends Example with PollingHelperCore {
         responseToolChoice = Some(ToolChoice.EnforcedTool(RunTool.CodeInterpreterTool)),
         tools = Seq(CodeInterpreterTool),
         settings = CreateRunSettings(
-          model = Some(ModelId.gpt_4o),
+          model = Some(Models.openai.gpt_4o),
           temperature = Some(0.0),
           topP = Some(1.0),
           maxPromptTokens = Some(4000),

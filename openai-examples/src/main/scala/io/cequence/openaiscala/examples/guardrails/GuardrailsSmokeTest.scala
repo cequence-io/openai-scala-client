@@ -4,12 +4,12 @@ import io.cequence.openaiscala.OpenAIScalaGuardrailException
 import io.cequence.openaiscala.domain.guardrails._
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{BaseMessage, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{BaseMessage, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
 import io.cequence.openaiscala.service.guardrails.ModelGuardrail
-import io.cequence.openaiscala.typesafe.domain.DecisionModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
 
 import scala.concurrent.duration._
@@ -91,7 +91,7 @@ object GuardrailsSmokeTest {
     val llmGuard = ModelGuardrail(
       openAI,
       ModelGuardrailSettings(
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         name = "llm",
         adjustSettings = _.copy(reasoning_effort = Some(ReasoningEffort.none))
       )
@@ -100,7 +100,7 @@ object GuardrailsSmokeTest {
     val jevGuard = ModelGuardrail(
       typeSafe,
       ModelGuardrailSettings(
-        DecisionModelId.jev_latest,
+        Models.typesafe.jev_latest,
         inputChecks = GuardrailCheck.inputDefaults.map(_.withThreshold(0.5)),
         outputChecks = GuardrailCheck.outputDefaults.map(_.withThreshold(0.5)),
         name = "jev"
@@ -155,7 +155,7 @@ object GuardrailsSmokeTest {
 
       // 2. the adapter around a chat service
       val settings = CreateChatCompletionSettings(
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         reasoning_effort = Some(ReasoningEffort.none)
       )
 
@@ -207,7 +207,7 @@ object GuardrailsSmokeTest {
       val streamGuard = ModelGuardrail(
         typeSafe,
         ModelGuardrailSettings(
-          DecisionModelId.jev_latest,
+          Models.typesafe.jev_latest,
           outputChecks = GuardrailCheck.outputDefaults :+
             GuardrailCheck("discount_code", "mention a discount or promo code"),
           prompts = GuardrailPrompts(

@@ -36,7 +36,7 @@ object CreateChatCompletionViaResponsesAPI extends Example {
           SystemMessage("You are a helpful assistant."),
           UserMessage("What is the capital of France?")
         ),
-        settings = CreateChatCompletionSettings(ModelId.gpt_5_mini)
+        settings = CreateChatCompletionSettings(Models.openai.gpt_6_1_terra)
       )
       .map { response =>
         println(s"Response: ${response.contentHead}")
@@ -83,7 +83,7 @@ object CreateChatCompletionViaResponsesAPI extends Example {
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          ModelId.gpt_5_mini,
+          Models.openai.gpt_6_1_terra,
           parallel_tool_calls = Some(true)
         )
       )

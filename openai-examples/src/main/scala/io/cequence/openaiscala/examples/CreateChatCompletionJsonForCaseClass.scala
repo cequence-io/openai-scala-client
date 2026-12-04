@@ -45,7 +45,7 @@ object CreateChatCompletionJsonForCaseClass extends Example with JsonSchemaRefle
       .createChatCompletionWithJSON[CapitalsResponse](
         messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_4_mini,
+          model = Models.openai.gpt_5_4_mini,
           jsonSchema = Some(jsonSchema)
         )
       )

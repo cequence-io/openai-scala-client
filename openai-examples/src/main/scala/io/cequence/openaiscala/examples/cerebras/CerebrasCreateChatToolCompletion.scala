@@ -46,7 +46,7 @@ object CerebrasCreateChatToolCompletion extends ExampleBase[OpenAIChatCompletion
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.gpt_oss_120b,
+          Models.cerebras.gpt_oss_120b,
           parallel_tool_calls = Some(true)
         )
       )

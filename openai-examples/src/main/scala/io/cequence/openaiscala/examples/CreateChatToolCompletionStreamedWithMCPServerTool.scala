@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.domain.ChatCompletionTool.MCPServerTool
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -69,8 +69,8 @@ object CreateChatToolCompletionStreamedWithMCPServerTool
 
   override protected def run: Future[_] =
     for {
-      _ <- run("OpenAI (Responses API)", openAI, ModelId.gpt_5_4)
-      _ <- run("Anthropic (MCP connector)", anthropic, NonOpenAIModelId.claude_sonnet_5)
-      _ <- run("Gemini (mcpServers)", gemini, NonOpenAIModelId.gemini_2_5_flash)
+      _ <- run("OpenAI (Responses API)", openAI, Models.openai.gpt_5_4)
+      _ <- run("Anthropic (MCP connector)", anthropic, Models.anthropic.claude_sonnet_5)
+      _ <- run("Gemini (mcpServers)", gemini, Models.google.gemini_3_5_flash_lite)
     } yield ()
 }

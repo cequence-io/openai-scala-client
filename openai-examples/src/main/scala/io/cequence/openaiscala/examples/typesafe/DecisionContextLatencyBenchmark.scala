@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.concurrent.Futures
 import io.cequence.openaiscala.domain.decisions.CreateDecisionSettings
 import io.cequence.openaiscala.typesafe.domain._
@@ -99,23 +101,23 @@ object DecisionContextLatencyBenchmark {
         "typesafe",
         Some(DecisionProviderSettings.typeSafeLongContext),
         env("TYPESAFE_API_KEY"),
-        fixed(DecisionModelId.jev_1_13_0, DecisionModelId.jev_1_14_0)
+        fixed(Models.typesafe.jev_1_13_0, Models.typesafe.jev_1_14_0)
       ),
       Host(
         "liquid",
         Some(DecisionProviderSettings.liquid),
         env("LIQUID_API_KEY"),
         fixed(
-          DecisionModelId.liquid_d1_1,
-          DecisionModelId.liquid_d1,
-          DecisionModelId.liquid_d1_ultra
+          Models.liquid.d1_1,
+          Models.liquid.d1,
+          Models.liquid.d1_ultra
         )
       ),
       Host(
         "perplexity",
         Some(DecisionProviderSettings.perplexity),
         env("PERPLEXITY_API_KEY").orElse(env("SONAR_API_KEY")),
-        fixed(DecisionModelId.pplx_decider_v1_2, DecisionModelId.pplx_decider_flash_v1_2)
+        fixed(Models.perplexity.pplx_decider_v1_2, Models.perplexity.pplx_decider_flash_v1_2)
       ),
       Host(
         "openai",
@@ -166,7 +168,7 @@ object DecisionContextLatencyBenchmark {
         env("AI_GATEWAY_API_KEY"),
         // a free-tier team gets Laya and ScaleDown (5 requests per minute); ScaleDown is timed
         // through OpenRouter
-        fixed(DecisionModelId.vercel_laya_free),
+        fixed(Models.vercel.laya_free),
         paceMs = Some(13000L)
       )
     )

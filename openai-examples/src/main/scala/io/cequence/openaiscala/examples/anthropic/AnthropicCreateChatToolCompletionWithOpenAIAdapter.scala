@@ -45,7 +45,7 @@ object AnthropicCreateChatToolCompletionWithOpenAIAdapter
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.claude_haiku_4_5,
+          Models.anthropic.claude_haiku_4_5,
           parallel_tool_calls = Some(true)
         )
       )

@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.domain.AssistantTool.FileSearchTool
-import io.cequence.openaiscala.domain.{AssistantToolResource, ModelId}
+import io.cequence.openaiscala.domain.{AssistantToolResource, Models}
 
 import scala.concurrent.Future
 
@@ -9,7 +9,7 @@ object CreateAssistantWithFileSearch extends Example {
   override protected def run: Future[Unit] =
     for {
       assistant <- service.createAssistant(
-        model = ModelId.gpt_4o,
+        model = Models.openai.gpt_4o,
         name = Some("Google 10-K Form"),
         description = Some(
           "You are a trustworthy and reliable assistant that helps businesses with their financial reporting."

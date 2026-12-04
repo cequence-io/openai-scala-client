@@ -1,18 +1,14 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.responsesapi.{CreateModelResponseSettings, Inputs}
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  ModelId,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.{OpenAIService, OpenAIServiceFactory}
 import io.cequence.wsclient.service.ws.Timeouts
 import play.api.libs.json.Json
@@ -69,27 +65,27 @@ object CreateChatCompletionViaBedrockMantleMultiProvider extends ExampleBase[Ope
     // Max output16K tokens
     // Input price$0.15 / 1M tokens
     // Output price$0.6 / 1M tokens
-    ModelId.bedrock_openai_gpt_oss_120b,
+    Models.bedrock.gpt_oss_120b,
     // Context window128K tokens
     // Max output16K tokens
     // Input price$0.07 / 1M tokens
     // Output price$0.3 / 1M tokens
-    ModelId.bedrock_openai_gpt_oss_20b,
+    Models.bedrock.gpt_oss_20b,
     // Context window256K tokens
     // Max output16K tokens
     // Input price$0.6 / 1M tokens
     // Output price$1.44 / 1M tokens
-    NonOpenAIModelId.bedrock_qwen_qwen3_coder_next,
+    Models.bedrock.qwen_qwen3_coder_next,
     // Context window256K tokens
     // Max output8K tokens
     // Input price$0.22 / 1M tokens
     // Output price$0.88 / 1M tokens
-    NonOpenAIModelId.bedrock_qwen_qwen3_235b_a22b_2507,
+    Models.bedrock.qwen_qwen3_235b_a22b_2507,
     // Context window200K tokens
     // Max output128K tokens
     // Input price$1.20 / 1M tokens
     // Output price$3.84 / 1M tokens
-    NonOpenAIModelId.bedrock_zai_glm_5
+    Models.bedrock.zai_glm_5
   )
 
   private val question = "What is the capital of Norway? One word."
@@ -124,7 +120,7 @@ object CreateChatCompletionViaBedrockMantleMultiProvider extends ExampleBase[Ope
     }
 
     // gemma-4 is Responses-API-only on mantle
-    val gemmaModel = NonOpenAIModelId.bedrock_google_gemma_4_31b
+    val gemmaModel = Models.bedrock.google_gemma_4_31b
     val plainSweep =
       chatCompletions.flatMap(_ =>
         reportingErrors(gemmaModel)(gemmaViaResponsesAPI(gemmaModel))

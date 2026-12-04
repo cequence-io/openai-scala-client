@@ -17,22 +17,20 @@ object FireworksAICreateChatCompletion extends ExampleBase[OpenAIChatCompletionS
 
   override val service: OpenAIChatCompletionService = ChatCompletionProvider.fireworks
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
-
   private val messages = Seq(
     SystemMessage("You are a helpful assistant."),
     UserMessage("What is the weather like in Norway?")
   )
 
-//  private val modelId = NonOpenAIModelId.deepseek_r1
-  private val modelId = NonOpenAIModelId.gpt_oss_20b
+//  private val modelId = Models.fireworks.deepseek_r1
+  private val modelId = Models.fireworks.gpt_oss_20b
 
   override protected def run: Future[_] =
     service
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = fireworksModelPrefix + modelId,
+          model = modelId,
           temperature = Some(0.1),
           max_tokens = Some(4000),
           top_p = Some(0.9),

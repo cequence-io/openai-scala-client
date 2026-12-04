@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.service
 
 import io.cequence.openaiscala.aws.{AwsCredentialsProvider, RecordingEngine}
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -43,7 +43,7 @@ class BedrockFactorySpec extends AnyWordSpec with Matchers {
       Await.result(
         service.createChatCompletion(
           Seq(UserMessage("hi")),
-          CreateChatCompletionSettings(ModelId.bedrock_openai_gpt_oss_120b)
+          CreateChatCompletionSettings(Models.bedrock.gpt_oss_120b)
         ),
         10.seconds
       )

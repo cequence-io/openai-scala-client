@@ -32,7 +32,7 @@ object CreateThreadAndRunScenario extends Example with PollingHelperCore {
       )
 
       assistant <- service.createAssistant(
-        model = ModelId.gpt_4o,
+        model = Models.openai.gpt_4o,
         name = Some("Customer Relationship Assistant"),
         description = Some(
           "You are a trustworthy and reliable assistant that helps businesses with their customer relationship agreements."

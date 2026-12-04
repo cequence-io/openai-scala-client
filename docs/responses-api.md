@@ -73,7 +73,7 @@ web search, function calls, MCP) and server-hosted multi-agent execution.
     .createModelResponse(
       Inputs.Text("What are the attributes of an ancient brown dragon?"),
       settings = CreateModelResponseSettings(
-        model = ModelId.gpt_5_4_mini,
+        model = Models.openai.gpt_5_4_mini,
         tools = Seq(
           FileSearchTool(
             vectorStoreIds = Seq("vs_1234567890"),
@@ -107,7 +107,7 @@ web search, function calls, MCP) and server-hosted multi-agent execution.
     .createModelResponse(
       Inputs.Text("What was a positive news story from today?"),
       settings = CreateModelResponseSettings(
-        model = ModelId.gpt_5_4_mini,
+        model = Models.openai.gpt_5_4_mini,
         tools = Seq(WebSearchTool())
       )
     )
@@ -134,7 +134,7 @@ web search, function calls, MCP) and server-hosted multi-agent execution.
     .createModelResponse(
       Inputs.Text("What is the weather like in Boston today?"),
       settings = CreateModelResponseSettings(
-        model = ModelId.gpt_5_4_mini,
+        model = Models.openai.gpt_5_4_mini,
         tools = Seq(
           FunctionTool(
             name = "get_current_weather",
@@ -186,7 +186,7 @@ web search, function calls, MCP) and server-hosted multi-agent execution.
     .createModelResponse(
       Inputs.Text("Search for information about Scala programming language."),
       settings = CreateModelResponseSettings(
-        model = ModelId.gpt_5_4_mini,
+        model = Models.openai.gpt_5_4_mini,
         tools = Seq(
           Tool.mcp(
             serverLabel = "deepwiki",
@@ -213,7 +213,7 @@ web search, function calls, MCP) and server-hosted multi-agent execution.
     .createModelResponse(
       Inputs.Text("Use two subagents: one lists three fruits, the other three vegetables. Then combine."),
       settings = CreateModelResponseSettings(
-        model = ModelId.gpt_6_1_sol,
+        model = Models.openai.gpt_6_1_sol,
         multiAgent = Some(MultiAgentConfig(maxConcurrentSubagents = Some(2)))
       )
     )

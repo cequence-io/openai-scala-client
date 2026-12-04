@@ -21,7 +21,7 @@ object GoogleGeminiCreateChatCompletionWithOpenAIAdapter
     UserMessage("Explain AI to a 5-year-old.")
   )
 
-  private val modelId = NonOpenAIModelId.gemini_3_1_flash_lite_preview
+  private val modelId = Models.google.gemini_3_5_flash_lite
 
   override protected def run: Future[_] =
     service

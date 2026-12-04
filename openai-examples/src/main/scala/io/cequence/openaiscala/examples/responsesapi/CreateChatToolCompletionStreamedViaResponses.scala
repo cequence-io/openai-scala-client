@@ -8,7 +8,7 @@ import io.cequence.openaiscala.domain.responsesapi.tools.{
 }
 import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -58,7 +58,7 @@ object CreateChatToolCompletionStreamedViaResponses
         messages = messages,
         tools = tools,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_4,
+          model = Models.openai.gpt_5_4,
           reasoning_effort = Some(ReasoningEffort.low)
         ).setResponsesTools(
           Seq(

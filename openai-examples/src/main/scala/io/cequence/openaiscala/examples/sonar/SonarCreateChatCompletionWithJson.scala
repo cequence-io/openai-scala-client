@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.sonar
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.perplexity.domain.Message.{SystemMessage, UserMessage}
 import io.cequence.openaiscala.perplexity.domain.settings.{
@@ -23,7 +23,7 @@ object SonarCreateChatCompletionWithJson extends ExampleBase[SonarService] {
     UserMessage("Tell me about Michael Jordan. Please output a JSON object and nothing else.")
   )
 
-  private val modelId = NonOpenAIModelId.sonar
+  private val modelId = Models.perplexity.sonar
 
   override protected def run: Future[_] =
     service

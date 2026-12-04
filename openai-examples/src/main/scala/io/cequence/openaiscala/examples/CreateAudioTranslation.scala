@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.{
   CreateTranslationSettings,
   TranscriptResponseFormatType
@@ -21,7 +21,7 @@ object CreateAudioTranslation extends Example {
         file = new java.io.File(audioFile),
         prompt = Some("Translate to English"),
         settings = CreateTranslationSettings(
-          model = ModelId.whisper_1,
+          model = Models.openai.whisper_1,
           temperature = Some(1),
           response_format = Some(TranscriptResponseFormatType.text)
         )

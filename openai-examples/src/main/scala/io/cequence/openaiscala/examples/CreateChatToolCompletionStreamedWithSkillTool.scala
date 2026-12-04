@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.domain.ChatCompletionTool.SkillTool
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIStreamedService
@@ -31,9 +31,9 @@ object CreateChatToolCompletionStreamedWithSkillTool
   override protected def run: Future[_] =
     service
       .createChatToolCompletionStreamed(
-        messages = Seq(UserMessage("Greet the Scala developer named Peter using your skill.")),
+        messages = Seq(UserMessage("Greet the Scala developer named Alex using your skill.")),
         tools = Seq(SkillTool(skillId, version = Some("latest"))),
-        settings = CreateChatCompletionSettings(model = ModelId.gpt_6_astra)
+        settings = CreateChatCompletionSettings(model = Models.openai.gpt_6_astra)
       )
       .runForeach(chunk => println(ChatChunkPrinter.describe(chunk)))
 }

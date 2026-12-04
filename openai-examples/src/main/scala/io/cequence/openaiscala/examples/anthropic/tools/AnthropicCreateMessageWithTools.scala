@@ -5,7 +5,7 @@ import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.domain.tools.Tool
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.{JsonSchema, NonOpenAIModelId}
+import io.cequence.openaiscala.domain.{JsonSchema, Models}
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -15,7 +15,7 @@ object AnthropicCreateMessageWithTools extends ExampleBase[AnthropicService] {
 
   override protected val service: AnthropicService = AnthropicServiceFactory()
 
-  private val model = NonOpenAIModelId.claude_sonnet_4_5_20250929
+  private val model = Models.anthropic.claude_sonnet_5_5
 
   // Example 1: Custom tool (get_weather)
   private val weatherTool = Tool.custom(

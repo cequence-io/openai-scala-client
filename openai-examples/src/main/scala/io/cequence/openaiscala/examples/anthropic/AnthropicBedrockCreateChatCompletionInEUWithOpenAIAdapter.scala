@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -18,11 +18,11 @@ object AnthropicBedrockCreateChatCompletionInEUWithOpenAIAdapter
     UserMessage("What is the weather like in Norway?")
   )
 
-  //  "eu." + NonOpenAIModelId.bedrock_claude_opus_4_7
-  //  "eu." + NonOpenAIModelId.bedrock_claude_opus_4_6_v1
+  //  "eu." + Models.bedrock.claude_opus_4_7
+  //  "eu." + Models.bedrock.claude_opus_4_6_v1
 
   private val modelId =
-    "eu." + NonOpenAIModelId.bedrock_claude_sonnet_5 // Fable 5 is only a global.* profile in the EU
+    "eu." + Models.bedrock.claude_sonnet_5 // Fable 5 is only a global.* profile in the EU
 
   override protected def run: Future[_] =
     service

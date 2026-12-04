@@ -33,7 +33,7 @@ object GrokCreateChatCompletionWithImage
     )
   )
 
-  private val modelId = NonOpenAIModelId.grok_2_vision_latest
+  private val modelId = Models.xai.graveyard.grok_2_vision_latest
 
   override protected def run: Future[_] =
     service

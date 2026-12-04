@@ -22,7 +22,7 @@ import io.cequence.openaiscala.domain.settings.{
 }
 import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.response.{AssembledChatCompletion, ChatChunk}
-import io.cequence.openaiscala.domain.{BaseMessage, JsonSchema, ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{BaseMessage, JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.wsclient.domain.WsRequestContext
 import io.cequence.openaiscala.testkit.{StreamSpecSupport, TestEngines}
@@ -123,7 +123,7 @@ class ResponsesOnlySettingsWireSpec
           val streamed = (body \ "stream").asOpt[Boolean].contains(true)
           val pro = (body \ "reasoning" \ "mode").asOpt[String].contains("pro")
           val multiAgent = (body \ "multi_agent").isDefined
-          val luna = (body \ "model").asOpt[String].contains(ModelId.gpt_6_luna)
+          val luna = (body \ "model").asOpt[String].contains(Models.openai.gpt_6_luna)
 
           val (contentType, response) =
             if (!path.endsWith("/responses"))
@@ -184,12 +184,12 @@ class ResponsesOnlySettingsWireSpec
 
   private val ultrafast =
     CreateChatCompletionSettings(
-      ModelId.gpt_6_astra,
+      Models.openai.gpt_6_astra,
       service_tier = Some(ServiceTier.ultrafast)
     )
 
   private val pro = CreateChatCompletionSettings(
-    ModelId.gpt_6_1_sol,
+    Models.openai.gpt_6_1_sol,
     reasoning_effort = Some(ReasoningEffort.none)
   ).setResponsesReasoningMode(ReasoningMode.pro)
 
@@ -265,7 +265,7 @@ class ResponsesOnlySettingsWireSpec
       await(
         full.createChatCompletion(
           messages,
-          CreateChatCompletionSettings(ModelId.gpt_6_sol)
+          CreateChatCompletionSettings(Models.openai.gpt_6_sol)
             .setResponsesReasoningMode(ReasoningMode.standard)
         )
       )
@@ -298,7 +298,7 @@ class ResponsesOnlySettingsWireSpec
 
   "reasoning summaries (setResponsesReasoningSummary)" should {
 
-    val luna = CreateChatCompletionSettings(ModelId.gpt_6_luna)
+    val luna = CreateChatCompletionSettings(Models.openai.gpt_6_luna)
     val summarized = luna.setResponsesReasoningSummary()
     val high = luna.copy(reasoning_effort = Some(ReasoningEffort.high))
     // the summaries of the recorded replies (two calls - two summaries)
@@ -384,7 +384,7 @@ class ResponsesOnlySettingsWireSpec
 
     "go to the Responses API for an OpenAI reasoning model only, and be ignored chat-only" in {
       // the Responses API does not serve gpt-5-search-api (400)
-      Seq(ModelId.gpt_4_1_mini, ModelId.gpt_5_search_api).foreach { model =>
+      Seq(Models.openai.gpt_4_1_mini, Models.openai.gpt_5_search_api).foreach { model =>
         withClue(model) {
           await(
             full.createChatCompletion(
@@ -426,7 +426,7 @@ class ResponsesOnlySettingsWireSpec
 
     "go through the Responses API even with reasoning_effort 'none', and fail fast chat-only" in {
       val none = CreateChatCompletionSettings(
-        ModelId.gpt_6_1_sol,
+        Models.openai.gpt_6_1_sol,
         reasoning_effort = Some(ReasoningEffort.none)
       )
       await(full.createChatToolCompletion(messages, Seq(weather), None, none))
@@ -453,7 +453,7 @@ class ResponsesOnlySettingsWireSpec
         full.createChatCompletion(
           messages,
           CreateChatCompletionSettings(
-            ModelId.gpt_6_1_sol,
+            Models.openai.gpt_6_1_sol,
             max_tokens = Some(100),
             temperature = Some(0.2),
             reasoning_effort = Some(ReasoningEffort.max)
@@ -470,7 +470,7 @@ class ResponsesOnlySettingsWireSpec
 
   "multi-agent execution (beta)" should {
     val multiAgentSettings = CreateModelResponseSettings(
-      model = ModelId.gpt_6_1_sol,
+      model = Models.openai.gpt_6_1_sol,
       multiAgent = Some(MultiAgentConfig(maxConcurrentSubagents = Some(2)))
     )
     val rootAnswer = "Fruits: apple, banana, orange; vegetables: carrots, broccoli, spinach."
@@ -501,7 +501,10 @@ class ResponsesOnlySettingsWireSpec
       )
       lastBetaHeaders shouldBe Nil
       await(
-        full.createChatCompletion(messages, CreateChatCompletionSettings(ModelId.gpt_6_sol))
+        full.createChatCompletion(
+          messages,
+          CreateChatCompletionSettings(Models.openai.gpt_6_sol)
+        )
       )
       last._1 should endWith("/chat/completions")
       lastBetaHeaders shouldBe Nil
@@ -509,7 +512,7 @@ class ResponsesOnlySettingsWireSpec
 
     "route setResponsesMultiAgent through the Responses API, answering with the root agent" in {
       val settings = CreateChatCompletionSettings(
-        ModelId.gpt_6_1_sol,
+        Models.openai.gpt_6_1_sol,
         reasoning_effort = Some(ReasoningEffort.low)
       ).setResponsesMultiAgent()
 
@@ -530,7 +533,8 @@ class ResponsesOnlySettingsWireSpec
     }
 
     "be refused where the chat completions API would serve the call" in {
-      val settings = CreateChatCompletionSettings(ModelId.gpt_6_1_sol).setResponsesMultiAgent()
+      val settings =
+        CreateChatCompletionSettings(Models.openai.gpt_6_1_sol).setResponsesMultiAgent()
       val before = requests.size
       Seq[() => Any](
         () => await(chatOnly.createChatCompletion(messages, settings)),
@@ -554,7 +558,7 @@ class ResponsesOnlySettingsWireSpec
         full.createModelResponse(
           Inputs.Text("Say hi in two words."),
           CreateModelResponseSettings(
-            model = ModelId.gpt_6_astra,
+            model = Models.openai.gpt_6_astra,
             serviceTier = Some("ultrafast")
           )
         )
@@ -572,7 +576,7 @@ class ResponsesOnlySettingsWireSpec
         full.createModelResponse(
           Inputs.Text("Say hi in two words."),
           CreateModelResponseSettings(
-            model = ModelId.gpt_6_1_sol,
+            model = Models.openai.gpt_6_1_sol,
             reasoning = Some(
               ReasoningConfig(
                 effort = Some(ReasoningEffort.low),

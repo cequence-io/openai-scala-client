@@ -1,13 +1,10 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.{
@@ -52,7 +49,7 @@ object AnthropicCreateChatCompletionBatchWithOpenAIAdapter
     service
       .createChatCompletionBatchAndWaitForResults(
         requests,
-        settings = CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_4_5),
+        settings = CreateChatCompletionSettings(Models.anthropic.claude_haiku_4_5),
         pollingInterval = 10.seconds,
         deleteBatchAfterUse = true
       )

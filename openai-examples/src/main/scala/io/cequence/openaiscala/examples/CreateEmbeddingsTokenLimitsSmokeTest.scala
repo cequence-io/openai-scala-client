@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.OpenAIScalaTokenCountExceededException
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.CreateEmbeddingsSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 
@@ -26,7 +26,7 @@ object CreateEmbeddingsTokenLimitsSmokeTest {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
     val service = OpenAIServiceFactory()
-    val settings = CreateEmbeddingsSettings(ModelId.text_embedding_3_small)
+    val settings = CreateEmbeddingsSettings(Models.openai.text_embedding_3_small)
     val failures = new AtomicInteger(0)
 
     def section(

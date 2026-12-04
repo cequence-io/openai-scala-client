@@ -5,7 +5,7 @@ import io.cequence.openaiscala.domain.settings.{
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{JsonSchema, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service._
@@ -49,7 +49,7 @@ object JsonSchemaModelsSmokeTest {
              (
                "gemini",
                () => GeminiServiceFactory.asOpenAI(),
-               NonOpenAIModelId.gemini_2_5_flash_lite
+               Models.google.gemini_2_5_flash_lite
              )
            )
          else Nil) ++
@@ -58,7 +58,7 @@ object JsonSchemaModelsSmokeTest {
              (
                "grok",
                () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.grok),
-               NonOpenAIModelId.grok_4_7
+               Models.xai.grok_4_7
              )
            )
          else Nil) ++

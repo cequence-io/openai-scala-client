@@ -16,6 +16,7 @@ services, their methods, the domain classes, the settings and the factories are 
 - logback is no longer a dependency.
 
 2.0.0 is not binary compatible with 1.x: recompile. The complete list of changes is in the [changelog](../CHANGELOG.md).
+The snippets name their model with `Models` (since 2.1.0); on 2.0.x write `ModelId.gpt_5_4_mini` instead.
 The 1.x line (1.7.x) stays on Akka, and 1.7.2 is its last release - new models and fixes go to 2.x only.
 
 ## Which part applies to you
@@ -131,7 +132,7 @@ val answer: Future[JsObject] = service.createChatCompletionWithJSON[JsObject](me
 After (2.0.0):
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.OpenAIServiceFactory
@@ -146,7 +147,7 @@ val service = OpenAIServiceFactory() // runs on the jdk engine
 val answer: Future[JsObject] =
   service.createChatCompletionWithJSON[JsObject](
     Seq(UserMessage("""What is the capital of Norway? Answer as {"capital": "..."}""")),
-    CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+    CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
   ) // retries wait on the default AsyncScheduler
 ```
 
@@ -243,7 +244,7 @@ After (2.0.0):
 ```scala
 import akka.actor.ActorSystem
 import akka.stream.scaladsl.Sink
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -259,7 +260,7 @@ val service = OpenAIServiceFactory.withStreaming() // on play-akka-stream, found
 service
   .createChatCompletionStreamed(
     Seq(UserMessage("Name three Norwegian fjords.")),
-    CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+    CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
   )
   .toSource // the engine's own Source - no bridge
   .runWith(Sink.foreach(chunk => print(chunk.contentHead.getOrElse(""))))
@@ -328,7 +329,7 @@ libraryDependencies += "io.cequence" %% "ws-client-play-pekko-stream" % "1.2.2" 
 ```
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -346,7 +347,7 @@ val service = OpenAIServiceFactory.withStreaming() // on play-pekko-stream (prio
 service
   .createChatCompletionStreamedTyped(
     Seq(UserMessage("Name three Norwegian fjords.")),
-    CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+    CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
   )
   .texts
   .toSource // the engine's own Pekko Source - no bridge
@@ -400,7 +401,7 @@ libraryDependencies += "io.cequence" %% "openai-scala-zio" % "2.0.1" // Scala 2.
 ```
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{OpenAIServiceFactory, OpenAIStreamedServiceZIO}
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -413,17 +414,19 @@ val program: Task[Unit] =
     .serviceWithZIO[OpenAIStreamedServiceZIO](
       _.createChatCompletionStreamedTyped(
         Seq(UserMessage("Name three Norwegian fjords.")),
-        CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       ).runForeach(chunk => Console.printLine(chunk))
     )
     .provide(OpenAIStreamedServiceZIO.layer(() => OpenAIServiceFactory.withStreaming()))
 ```
 
-- With the `zio-http` engine (`ws-client-zio-http`, Scala 2.12 / 2.13) a service stream is the engine's own `ZStream`, with
-  the library's operators as ZIO stages - no bridge. On `jdk` each HTTP response crosses one bridge.
+- With the `zio-http` engine (`ws-client-zio-http`, Scala 2.12 / 2.13; since 2.1.0 also Scala 3) a service stream is the
+  engine's own `ZStream`, with the library's operators as ZIO stages - no bridge. On `jdk` each HTTP response crosses one
+  bridge.
 - The provider views (`AnthropicServiceZIO`, `GeminiServiceZIO`, ...) need their provider module, which the ZIO module
   does not bring.
-- A call is `ZIO.fromFuture` over the service's `Future`: interrupting it does not abort its request.
+- A call is `ZIO.fromFuture` over the service's `Future`: interrupting it does not abort its request. (Since 2.1.0 a call
+  runs natively - on zio-http the engine's own effect, and interrupting it aborts the request; see [zio.md](zio.md).)
 - Without the module, `import io.cequence.wsclient.stream.ZioInterop._` (ws-client-zio) converts any stream:
   `stream.toZStream`, a download's body with `toZByteStream`.
 

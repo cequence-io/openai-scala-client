@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 
@@ -10,8 +10,8 @@ import scala.concurrent.Future
 
 object AnthropicRetryAdapterExample extends ExampleBase[OpenAIChatCompletionService] {
 
-  private val failingModel = NonOpenAIModelId.claude_sonnet_4_5
-  private val workingModel = NonOpenAIModelId.claude_haiku_4_5
+  private val failingModel = Models.anthropic.graveyard.claude_sonnet_4_5
+  private val workingModel = Models.anthropic.claude_haiku_4_5
 
   override protected val service: OpenAIChatCompletionService =
     AnthropicTestHelper.timoutingService

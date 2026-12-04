@@ -24,8 +24,7 @@ object FireworksAIMiniMaxM2Test {
     implicit val ec: ExecutionContext = ExecutionContext.Implicits.global
 
     val service = ChatCompletionProvider.fireworks
-    val fireworksModelPrefix = "accounts/fireworks/models/"
-    val modelId = fireworksModelPrefix + NonOpenAIModelId.minimax_m2p7
+    val modelId = Models.fireworks.minimax_m2p7
 
     try {
       println("=" * 80)

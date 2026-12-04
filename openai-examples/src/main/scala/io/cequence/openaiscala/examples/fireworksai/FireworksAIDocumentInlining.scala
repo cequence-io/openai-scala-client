@@ -15,7 +15,6 @@ import scala.concurrent.Future
  */
 object FireworksAIDocumentInlining extends ExampleBase[OpenAIChatCompletionService] {
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   override val service: OpenAIChatCompletionService = ChatCompletionProvider.fireworks
 
   private val messages: Seq[BaseMessage] = Seq(
@@ -35,7 +34,7 @@ object FireworksAIDocumentInlining extends ExampleBase[OpenAIChatCompletionServi
       .createChatCompletion(
         messages,
         settings = CreateChatCompletionSettings(
-          model = fireworksModelPrefix + NonOpenAIModelId.llama_v3p3_70b_instruct,
+          model = Models.fireworks.llama_v3p3_70b_instruct,
           temperature = Some(0),
           max_tokens = Some(1000)
         )

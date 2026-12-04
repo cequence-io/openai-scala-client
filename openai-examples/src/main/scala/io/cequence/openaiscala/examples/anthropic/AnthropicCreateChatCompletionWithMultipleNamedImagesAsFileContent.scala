@@ -60,7 +60,7 @@ object AnthropicCreateChatCompletionWithMultipleNamedImagesAsFileContent
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_4_5_20250929,
+          model = Models.anthropic.claude_sonnet_5_5,
           max_tokens = Some(2000)
         )
       )

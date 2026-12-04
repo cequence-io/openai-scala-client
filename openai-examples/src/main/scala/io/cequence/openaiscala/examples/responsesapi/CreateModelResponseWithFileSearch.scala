@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.responsesapi
 import scala.concurrent.Future
 import io.cequence.openaiscala.domain.responsesapi.{Inputs, CreateModelResponseSettings}
 import io.cequence.openaiscala.examples.Example
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.tools.FileSearchTool
 import io.cequence.openaiscala.domain.responsesapi.Annotation
 import io.cequence.openaiscala.domain.responsesapi.OutputMessageContent.OutputText
@@ -15,7 +15,7 @@ object CreateModelResponseWithFileSearch extends Example {
       .createModelResponse(
         Inputs.Text("What are the attributes of an ancient brown dragon?"),
         settings = CreateModelResponseSettings(
-          model = ModelId.gpt_5_mini,
+          model = Models.openai.gpt_6_1_terra,
           tools = Seq(
             FileSearchTool(
               vectorStoreIds = Seq("vs_1234567890"),

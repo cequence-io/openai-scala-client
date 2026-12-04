@@ -24,7 +24,7 @@ object CerebrasCreateChatCompletion extends ExampleBase[OpenAIChatCompletionServ
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.cerebras_qwen_3_8_27b
+  private val modelId = Models.cerebras.qwen_3_8_27b
 
   override protected def run: Future[_] =
     service

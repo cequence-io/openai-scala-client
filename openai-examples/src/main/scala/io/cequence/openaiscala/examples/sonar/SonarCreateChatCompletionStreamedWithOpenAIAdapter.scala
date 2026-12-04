@@ -22,7 +22,7 @@ object SonarCreateChatCompletionStreamedWithOpenAIAdapter
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.sonar_reasoning_pro
+  private val modelId = Models.perplexity.sonar_reasoning_pro
 
   override protected def run: Future[_] =
     service

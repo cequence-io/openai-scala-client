@@ -1,12 +1,12 @@
 package io.cequence.openaiscala.examples.typesafe
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.domain.settings.JsonSchemaDef
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.{OpenAIChatCompletionService, OpenAIServiceFactory}
-import io.cequence.openaiscala.typesafe.domain.DecisionModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
 import play.api.libs.json.{Format, Json}
 
@@ -42,7 +42,7 @@ object TypeSafeVsOpenAIBenchmark extends ExampleBase[OpenAIChatCompletionService
   private val openAI = OpenAIServiceFactory()
 
   private val reps = sys.env.getOrElse("REPS", "5").toInt
-  private val openAIModel = sys.env.getOrElse("OPENAI_MODEL", ModelId.gpt_5_6_luna)
+  private val openAIModel = sys.env.getOrElse("OPENAI_MODEL", Models.openai.gpt_5_6_luna)
 
   private case class Triage(
     department: String,
@@ -136,7 +136,7 @@ object TypeSafeVsOpenAIBenchmark extends ExampleBase[OpenAIChatCompletionService
       _ <- timed(
         "Jev via TypeSafeServiceFactory.asOpenAI()",
         service,
-        DecisionModelId.jev_latest
+        Models.typesafe.jev_latest
       )
       _ <- timed("OpenAI via OpenAIServiceFactory()", openAI, openAIModel)
     } yield openAI.close()

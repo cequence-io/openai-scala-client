@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings._
 import io.cequence.openaiscala.domain.responsesapi.{
   CreateModelResponseSettings,
@@ -21,7 +21,7 @@ trait OpenAIServiceConsts {
   object DefaultSettings {
 
     val CreateJsonCompletion = CreateCompletionSettings(
-      model = ModelId.gpt_4_1,
+      model = Models.openai.gpt_4_1,
       temperature = Some(0.0),
       max_tokens = Some(4000)
     )
@@ -35,31 +35,31 @@ trait OpenAIServiceConsts {
     )
 
     val CreateRun = CreateRunSettings(
-      model = Some(ModelId.gpt_4o_mini),
+      model = Some(Models.openai.gpt_4o_mini),
       maxPromptTokens = Some(4000)
     )
 
     val CreateThreadAndRun = CreateThreadAndRunSettings(
-      model = Some(ModelId.gpt_5_4_mini)
+      model = Some(Models.openai.gpt_5_4_mini)
     )
 
     val CreateChatCompletion = CreateChatCompletionSettings(
-      model = ModelId.gpt_5_4_mini,
+      model = Models.openai.gpt_5_4_mini,
       max_tokens = Some(4000)
     )
 
     val CreateChatWebSearchCompletion = CreateChatCompletionSettings(
-      model = ModelId.gpt_5_search_api,
+      model = Models.openai.gpt_5_search_api,
       max_tokens = Some(4000)
     )
 
     val CreateChatFunCompletion = CreateChatCompletionSettings(
-      model = ModelId.gpt_5_4_mini,
+      model = Models.openai.gpt_5_4_mini,
       max_tokens = Some(4000)
     )
 
     val CreateChatToolCompletion = CreateChatCompletionSettings(
-      model = ModelId.gpt_5_4_mini,
+      model = Models.openai.gpt_5_4_mini,
       max_tokens = Some(4000)
     )
 
@@ -73,9 +73,10 @@ trait OpenAIServiceConsts {
     )
 
     // the API no longer defaults the model (dall-e-2/3 are shut down) - otherwise keep OpenAI's defaults
-    val CreateImage = CreateImageSettings(model = Some(ModelId.gpt_image_2))
+    val CreateImage = CreateImageSettings(model = Some(Models.openai.gpt_image_2_6_sunburst))
 
-    val CreateImageEdit = CreateImageEditSettings(model = Some(ModelId.gpt_image_2))
+    val CreateImageEdit =
+      CreateImageEditSettings(model = Some(Models.openai.gpt_image_2_6_sunburst))
 
     @deprecated(
       "The /v1/images/variations endpoint is gone - use createImageEdit with a gpt-image model",
@@ -84,16 +85,19 @@ trait OpenAIServiceConsts {
     val CreateImageVariation = CreateImageEditSettings()
 
     val CreateEmbeddings = CreateEmbeddingsSettings(
-      model = ModelId.text_embedding_ada_002
+      model = Models.openai.text_embedding_ada_002
     )
 
+    // gpt-4o-mini-tts / tts-1 / tts-1-hd shut down on 2027-01-06 (OpenAI's successor is a Realtime
+    // model, not a speech-endpoint one); the 1106 snapshot is not on the list - live 2026-12-03 it
+    // refuses the ballad / verse voices (a 400), ignores `instructions` and answers sse with audio
     val CreateSpeech = CreateSpeechSettings(
-      model = ModelId.gpt_4o_mini_tts,
+      model = Models.openai.tts_1_1106,
       voice = VoiceType.shimmer
     )
 
     val CreateTranscription = CreateTranscriptionSettings(
-      model = ModelId.gpt_transcribe,
+      model = Models.openai.gpt_transcribe,
       language = Some("en")
     )
 
@@ -105,18 +109,20 @@ trait OpenAIServiceConsts {
       model = "whisper-1"
     )
 
+    // OpenAI is winding fine-tuning down: no new training jobs after 2026-12-15, and every base model
+    // that takes one (gpt-4o, gpt-4.1, gpt-4.1-mini snapshots) shuts down on 2027-01-14 - no successor
     val CreateFineTune = CreateFineTuneSettings(
-      model = ModelId.gpt_4o_2024_08_06
+      model = Models.openai.gpt_4o_2024_08_06
     )
 
     val CreateModeration = CreateModerationSettings()
 
     val CreateModelResponse = CreateModelResponseSettings(
-      model = ModelId.gpt_5_4_mini
+      model = Models.openai.gpt_5_4_mini
     )
 
     val CreateModelResponseInputTokensCount = GetInputTokensCountSettings(
-      model = Some(ModelId.gpt_5_4_mini)
+      model = Some(Models.openai.gpt_5_4_mini)
     )
   }
 }

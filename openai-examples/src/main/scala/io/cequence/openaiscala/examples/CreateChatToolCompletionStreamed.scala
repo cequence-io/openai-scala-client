@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.response.ChatChunk._
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
@@ -44,7 +44,7 @@ object CreateChatToolCompletionStreamed extends ExampleBase[OpenAIStreamedServic
         messages = messages,
         tools = tools,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_4,
+          model = Models.openai.gpt_5_4,
           // GPT-5.4 accepts function tools on the chat completions API only without reasoning
           reasoning_effort = Some(ReasoningEffort.none)
         )

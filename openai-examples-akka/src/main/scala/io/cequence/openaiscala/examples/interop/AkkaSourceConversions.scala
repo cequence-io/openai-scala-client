@@ -7,7 +7,7 @@ import akka.stream.scaladsl.Source
 import io.cequence.openaiscala.RetryHelpers
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.wsclient.concurrent.ActorSchedulers._
@@ -51,7 +51,7 @@ object AkkaSourceConversions extends RetryHelpers {
     val texts: AsyncStream[String] = service
       .createChatCompletionStreamed(
         messages = Seq(UserMessage("Describe the Oslofjord in two sentences.")),
-        settings = CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        settings = CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       )
       .map(_.contentHead.getOrElse(""))
 

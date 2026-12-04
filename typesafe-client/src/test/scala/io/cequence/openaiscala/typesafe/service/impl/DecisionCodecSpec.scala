@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.typesafe.JsonFormats._
 import io.cequence.openaiscala.typesafe.domain._
 import io.cequence.openaiscala.typesafe.service.DecisionProviderSettings
@@ -159,22 +161,22 @@ class DecisionCodecSpec extends AnyWordSpec with Matchers {
       (bodyFor(
         DecisionProviderSettings.openRouter,
         state,
-        DecisionModelId.openrouter_scaledown_classify_1
+        Models.openRouter.scaledown_classify_1
       ) \ "state").get shouldBe asText
       (bodyFor(
         DecisionProviderSettings.vercel,
         state,
-        DecisionModelId.vercel_scaledown_classify_1
+        Models.vercel.scaledown_classify_1
       ) \ "state").get shouldBe asText
 
       // the hosts' other models take any JSON
       (bodyFor(
         DecisionProviderSettings.openRouter,
         state,
-        DecisionModelId.openrouter_jev_latest
+        Models.openRouter.jev_latest
       ) \ "state").get shouldBe state
       DecisionProviderSettings.openRouter.protocolFor(
-        DecisionModelId.openrouter_liquid_d1
+        Models.openRouter.liquid_d1
       ) shouldBe
         DecisionProtocol.SystemOne
     }
@@ -379,7 +381,7 @@ class DecisionCodecSpec extends AnyWordSpec with Matchers {
       val openRouter =
         DecisionCodec(
           DecisionProviderSettings.openRouter,
-          DecisionModelId.openrouter_jev_latest
+          Models.openRouter.jev_latest
         )
       val body =
         openRouter.body(SystemOneRequest(Json.arr(red), "m", questions.toMap), questions)

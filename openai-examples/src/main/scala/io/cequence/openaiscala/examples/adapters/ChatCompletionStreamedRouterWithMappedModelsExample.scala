@@ -45,14 +45,14 @@ object ChatCompletionStreamedRouterWithMappedModelsExample
       serviceModels = Map(
         octoMLService -> Seq(
           MappedModel(
-            "octoML-" + NonOpenAIModelId.llama_2_13b_chat,
-            NonOpenAIModelId.llama_2_13b_chat
+            "octoML-" + Models.octoML.graveyard.llama_2_13b_chat,
+            Models.octoML.graveyard.llama_2_13b_chat
           )
         ),
         ollamaService -> Seq(
           MappedModel(
-            "ollama-" + NonOpenAIModelId.llama2,
-            NonOpenAIModelId.llama2
+            "ollama-" + Models.ollama.llama2,
+            Models.ollama.llama2
           )
         )
       ),
@@ -67,13 +67,13 @@ object ChatCompletionStreamedRouterWithMappedModelsExample
   override protected def run: Future[_] =
     for {
       // runs on OctoML
-      _ <- runChatCompletionAux("octoML-" + NonOpenAIModelId.llama_2_13b_chat)
+      _ <- runChatCompletionAux("octoML-" + Models.octoML.graveyard.llama_2_13b_chat)
 
       // runs on Ollama
-      _ <- runChatCompletionAux("ollama-" + NonOpenAIModelId.llama2)
+      _ <- runChatCompletionAux("ollama-" + Models.ollama.llama2)
 
       // runs on OpenAI
-      _ <- runChatCompletionAux(ModelId.gpt_4o)
+      _ <- runChatCompletionAux(Models.openai.gpt_4o)
     } yield ()
 
   private def runChatCompletionAux(model: String) = {

@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples
 
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId}
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.ResponseStreamEvent._
 import io.cequence.openaiscala.domain.responsesapi.tools.Tool
 import io.cequence.openaiscala.domain.responsesapi.{
@@ -68,7 +68,7 @@ object StreamedLargeFramesSmokeTest {
           .createModelResponseStreamed(
             Inputs.Text(prompt),
             CreateModelResponseSettings(
-              model = ModelId.gpt_5_4_mini,
+              model = Models.openai.gpt_5_4_mini,
               tools = Seq(
                 Tool.imageGeneration(
                   quality = Some("medium"),
@@ -106,7 +106,7 @@ object StreamedLargeFramesSmokeTest {
           .generateContentStreamed(
             Seq(Content.textPart(prompt, ChatRole.User)),
             GenerateContentSettings(
-              NonOpenAIModelId.gemini_2_5_flash_image,
+              Models.google.gemini_2_5_flash_image,
               generationConfig = Some(
                 GenerationConfig(responseModalities = Some(Seq(Modality.TEXT, Modality.IMAGE)))
               )

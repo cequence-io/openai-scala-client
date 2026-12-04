@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.responsesapi
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.tools.Tool
 import io.cequence.openaiscala.domain.responsesapi.tools.mcp.{
   MCPApprovalRequest,
@@ -14,7 +14,7 @@ import scala.concurrent.Future
 
 object CreateModelResponseWithMCPTool extends Example {
 
-  private val model = ModelId.gpt_5_mini
+  private val model = Models.openai.gpt_6_1_terra
 
   // NOTE: OpenAI's MCP connector needs streamable-HTTP server URLs (e.g. `.../mcp`); the older
   // SSE endpoints (`.../sse`) are rejected with "424 Failed Dependency".

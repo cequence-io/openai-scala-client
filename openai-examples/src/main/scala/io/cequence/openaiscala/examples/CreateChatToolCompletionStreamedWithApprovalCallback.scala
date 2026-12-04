@@ -9,7 +9,7 @@ import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.ChatCompletionTool.MCPServerTool
 import io.cequence.openaiscala.domain.response.{ChatChunk, ToolApprovalDecision}
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{ChatCompletionTool, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{ChatCompletionTool, Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
@@ -140,7 +140,7 @@ object CreateChatToolCompletionStreamedWithApprovalCallback {
             )
           ),
           Nil,
-          CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_4_6)
+          CreateChatCompletionSettings(Models.anthropic.claude_sonnet_4_6)
         )
       else Future.successful(println("[managed-agent] skipped - no ANTHROPIC_API_KEY"))
 

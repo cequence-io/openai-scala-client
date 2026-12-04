@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
 import io.cequence.openaiscala.domain.{
   JsonSchema,
@@ -108,9 +110,9 @@ object OpenRouterDecisionsSmokeTest {
 
   // the models that read an image through OpenRouter (live 2026-10-10)
   private val imageModels = Seq(
-    DecisionModelId.openrouter_clef_omni,
-    DecisionModelId.openrouter_liquid_d1,
-    DecisionModelId.openrouter_gpt_6_luna_decisions
+    Models.openRouter.clef_omni,
+    Models.openRouter.liquid_d1,
+    Models.openRouter.gpt_6_luna_decisions
   )
 
   private case class Square(color: String)
@@ -211,7 +213,7 @@ object OpenRouterDecisionsSmokeTest {
 
       triage <- asOpenAI.createChatCompletionWithJSON[Review](
         Seq(UserMessage(review.toString)),
-        CreateChatCompletionSettings(model = DecisionModelId.openrouter_liquid_d1)
+        CreateChatCompletionSettings(model = Models.openRouter.liquid_d1)
           .withJsonSchema(reviewSchema)
       )
       _ = println(s"[via OpenAI, d1] $triage")
@@ -252,7 +254,7 @@ object OpenRouterDecisionsSmokeTest {
             TextContent("Which color is the square?") +: VLMContent.of(blue, "square.png")
           )
         ),
-        CreateChatCompletionSettings(model = DecisionModelId.openrouter_clef_omni)
+        CreateChatCompletionSettings(model = Models.openRouter.clef_omni)
           .withJsonSchema(squareSchema)
       )
       _ = println(s"[via OpenAI, image, clef-omni] $squareViaOpenAI")
@@ -263,7 +265,7 @@ object OpenRouterDecisionsSmokeTest {
           DecisionModelBenchmark.run(
             answered
               .filterNot(isSpan)
-              .filterNot(_ == DecisionModelId.openrouter_jev_1_13)
+              .filterNot(_ == Models.openRouter.jev_1_13)
               .map(model => model.split('/').last -> serviceFor(model)),
             Json.stringify(review),
             questions,

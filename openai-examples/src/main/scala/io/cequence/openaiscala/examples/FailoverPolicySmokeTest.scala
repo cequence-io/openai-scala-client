@@ -6,7 +6,7 @@ import io.cequence.openaiscala.{
 }
 import io.cequence.openaiscala.domain.response.ChatCompletionResponse
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{ModelId, ProviderSettings, UserMessage}
+import io.cequence.openaiscala.domain.{Models, ProviderSettings, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service._
 import play.api.libs.json.{Format, Json}
@@ -114,8 +114,9 @@ object FailoverPolicySmokeTest {
     }
 
     val slow =
-      CreateChatCompletionSettings(ModelId.gpt_5_4).withReasoningEffort(ReasoningEffort.xhigh)
-    val fast = CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+      CreateChatCompletionSettings(Models.openai.gpt_5_4)
+        .withReasoningEffort(ReasoningEffort.xhigh)
+    val fast = CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       .withReasoningEffort(ReasoningEffort.none)
 
     val run = for {
@@ -136,8 +137,8 @@ object FailoverPolicySmokeTest {
           )
           .map { response =>
             check(
-              response.model.startsWith(ModelId.gpt_5_4_mini),
-              s"expected an answer of ${ModelId.gpt_5_4_mini}, got ${response.model}"
+              response.model.startsWith(Models.openai.gpt_5_4_mini),
+              s"expected an answer of ${Models.openai.gpt_5_4_mini}, got ${response.model}"
             )
             val lateText = Try(Await.result(late.future, 3.minutes)) match {
               case Success(r) => s"late answer of ${r.model} arrived (${usageOf(r)})"
@@ -152,7 +153,7 @@ object FailoverPolicySmokeTest {
           .createChatCompletionWithJSONFullResponse[Capital](
             Seq(UserMessage("What is the capital of Slovakia?")),
             CreateChatCompletionSettings("no-such-model-xyz"),
-            failoverModels = Seq(ModelId.gpt_5_4_mini),
+            failoverModels = Seq(Models.openai.gpt_5_4_mini),
             maxRetries = Some(1),
             policy = FailoverPolicy(onAttempt = printing())
           )
@@ -238,7 +239,7 @@ object FailoverPolicySmokeTest {
                   call: () => Future[ChatCompletionResponse]
                 ): Future[ChatCompletionResponse] = {
                   calls.incrementAndGet()
-                  if (info.requestedModel == ModelId.gpt_5_4)
+                  if (info.requestedModel == Models.openai.gpt_5_4)
                     Future.failed(
                       new OpenAIScalaModelSkippedException(
                         "the guard rules this model out",
@@ -253,8 +254,8 @@ object FailoverPolicySmokeTest {
           )
           .map { response =>
             check(
-              response.model.startsWith(ModelId.gpt_5_4_mini),
-              s"expected an answer of ${ModelId.gpt_5_4_mini}, got ${response.model}"
+              response.model.startsWith(Models.openai.gpt_5_4_mini),
+              s"expected an answer of ${Models.openai.gpt_5_4_mini}, got ${response.model}"
             )
             // one skipped try (never retried, even with retryOnAnyError) + one answered
             check(calls.get == 2, s"expected 2 tries, got ${calls.get}")

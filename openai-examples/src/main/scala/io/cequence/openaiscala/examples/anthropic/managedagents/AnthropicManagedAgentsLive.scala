@@ -5,8 +5,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   AnthropicCreateAgentSettings,
   AnthropicUpdateAgentSettings
 }
-import io.cequence.openaiscala.domain.NonOpenAIModelId
-
+import io.cequence.openaiscala.domain.Models
 import scala.concurrent.Future
 
 /**
@@ -20,7 +19,7 @@ object AnthropicManagedAgentsLive extends AnthropicManagedAgentsExample {
       created <- service.createAgent(
         AnthropicCreateAgentSettings(
           name = "openai-scala-client smoke agent",
-          model = AgentModelConfig(NonOpenAIModelId.claude_fable_5),
+          model = AgentModelConfig(Models.anthropic.claude_fable_5),
           system = Some("You are a concise assistant."),
           tools = Seq(AgentTool.Toolset()),
           metadata = Map("source" -> "smoke-test")

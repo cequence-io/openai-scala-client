@@ -14,7 +14,7 @@ object CreateChatCompletionWithLogprobsWithSpecialChars extends Example {
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_4o,
+          model = Models.openai.gpt_4o,
           temperature = Some(0),
           max_tokens = Some(100),
           logprobs = Some(true),

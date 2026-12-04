@@ -180,7 +180,7 @@ object CreateChatCompletionWithCaching extends Example {
     def exec(city: String) = service.createChatCompletion(
       messages = messages(city),
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_2,
+        model = Models.openai.gpt_5_2,
         temperature = Some(0),
         max_tokens = Some(4000),
         extra_params = Map("prompt_cache_key" -> "weather-demo-v1")

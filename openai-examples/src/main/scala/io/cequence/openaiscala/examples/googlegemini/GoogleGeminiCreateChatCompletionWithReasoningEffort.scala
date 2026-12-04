@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.googlegemini
 
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
@@ -13,7 +13,8 @@ import scala.concurrent.Future
  * adapter using the reasoning_effort parameter.
  *
  * For Gemini 3.x models the reasoning_effort is converted to Gemini's thinkingLevel:
- *   - none/minimal -> MINIMAL (most Flash variants; Pro and Gemini 3.7 Flash floor at LOW)
+ *   - none/minimal -> MINIMAL (most Flash variants; Pro and Gemini 3.7 / 3.8 Flash floor at
+ *     LOW)
  *   - low -> LOW
  *   - medium -> MEDIUM
  *   - high/xhigh/max -> HIGH
@@ -28,7 +29,7 @@ object GoogleGeminiCreateChatCompletionWithReasoningEffort
     extends ExampleBase[OpenAIChatCompletionService] {
 
   private val settings = CreateChatCompletionSettings(
-    model = NonOpenAIModelId.gemini_3_7_flash,
+    model = Models.google.gemini_3_8_flash,
     // temperature/top_p/top_k are deprecated and ignored as of Gemini 3.6+
     max_tokens = Some(10000)
   )
@@ -50,7 +51,7 @@ object GoogleGeminiCreateChatCompletionWithReasoningEffort
       response1 <- service.createChatCompletion(
         messages,
         settings.copy(
-          // Gemini 3.x cannot fully disable thinking. Gemini 3.7 Flash dropped MINIMAL, so
+          // Gemini 3.x cannot fully disable thinking. Gemini 3.7 / 3.8 Flash dropped MINIMAL, so
           // this is converted to thinkingLevel: LOW (a warning is logged); on 3.6 Flash and
           // earlier Flash variants it would still map to MINIMAL.
           reasoning_effort = Some(ReasoningEffort.none)
@@ -72,7 +73,7 @@ object GoogleGeminiCreateChatCompletionWithReasoningEffort
       response2 <- service.createChatCompletion(
         messages,
         settings.copy(
-          // Converted to thinkingLevel: LOW on Gemini 3.7 Flash (MINIMAL is not supported and
+          // Converted to thinkingLevel: LOW on Gemini 3.8 Flash (MINIMAL is not supported and
           // a warning is logged); on 3.6 Flash and earlier Flash variants this maps to MINIMAL.
           reasoning_effort = Some(ReasoningEffort.minimal)
         )

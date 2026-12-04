@@ -1,6 +1,10 @@
 package io.cequence.openaiscala.domain
 
 // TODO: split by providers
+@deprecated(
+  "Use io.cequence.openaiscala.domain.Models - by maker and host (e.g. Models.anthropic.claude_haiku_5_5, Models.bedrock.claude_haiku_5_5), the retired models in a provider's graveyard (Models.bedrock.graveyard) - the same ids, except Fireworks', complete there (accounts/fireworks/models/...).",
+  "2.1.0"
+)
 object NonOpenAIModelId {
 
   // Anthropic

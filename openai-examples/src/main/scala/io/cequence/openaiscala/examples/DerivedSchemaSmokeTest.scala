@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.JsonFormats.jsonSchemaFormat
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{
@@ -11,8 +13,6 @@ import io.cequence.openaiscala.domain.{
   JsonSchema,
   JsonSchemaDescription,
   JsonSchemaIgnore,
-  ModelId,
-  NonOpenAIModelId,
   UserMessage
 }
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
@@ -171,19 +171,19 @@ object DerivedSchemaSmokeTest {
       (
         "openai",
         "OPENAI_SCALA_CLIENT_API_KEY",
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         () => OpenAIServiceFactory()
       ),
       (
         "openai-responses",
         "OPENAI_SCALA_CLIENT_API_KEY",
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         () => OpenAIServiceFactory().responsesAsChatCompletion
       ),
       (
         "anthropic",
         "ANTHROPIC_API_KEY",
-        NonOpenAIModelId.claude_haiku_5_5,
+        Models.anthropic.claude_haiku_5_5,
         () => AnthropicServiceFactory.asOpenAI()
       ),
       (
@@ -195,25 +195,25 @@ object DerivedSchemaSmokeTest {
       (
         "gemini",
         "GOOGLE_API_KEY",
-        NonOpenAIModelId.gemini_2_5_flash,
+        Models.google.gemini_2_5_flash_lite,
         () => GeminiServiceFactory.asOpenAI()
       ),
       (
         "groq",
         "GROQ_API_KEY",
-        NonOpenAIModelId.openai_gpt_oss_120b,
+        Models.together.openai_gpt_oss_120b,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.groq)
       ),
       (
         "cerebras",
         "CEREBRAS_API_KEY",
-        NonOpenAIModelId.gpt_oss_120b,
+        Models.cerebras.gpt_oss_120b,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.cerebras)
       ),
       (
         "mistral",
         "MISTRAL_API_KEY",
-        NonOpenAIModelId.mistral_large_4,
+        Models.mistral.mistral_large_4,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.mistral)
       )
     ).filter { case (name, env, _, _) => has(env) && only.forall(_.contains(name)) }
@@ -330,13 +330,13 @@ object DerivedSchemaSmokeTest {
       service
         .createChatCompletionWithJSON[Triage](
           Seq(UserMessage("You charged me twice this month!!! Fix it now or I cancel.")),
-          CreateChatCompletionSettings(NonOpenAIModelId.jev_latest)
+          CreateChatCompletionSettings(Models.typesafe.jev_latest)
         )
         .transform {
           case Success(triage) =>
             val ok =
               triage.team == Team.billing && triage.angry.isDefined && triage.note.isEmpty
-            Success(resultLine(ok, "jev", NonOpenAIModelId.jev_latest, triage.toString))
+            Success(resultLine(ok, "jev", Models.typesafe.jev_latest, triage.toString))
           case Failure(e) =>
             Success(
               (s"FAIL jev: ${e.getClass.getSimpleName}: ${e.getMessage.take(300)}", false)

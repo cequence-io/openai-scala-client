@@ -6,7 +6,7 @@ import io.cequence.openaiscala.domain.settings.{
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.service.{OpenAIChatCompletionService, OpenAIServiceFactory}
 import play.api.libs.json.Json
 
@@ -93,84 +93,84 @@ object NumericSchemaBoundsProbe {
       _ <- probe(
         "openai 5.4-mini strict=true  int min/max",
         openAI,
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         bounded,
         true
       )
       _ <- probe(
         "openai 5.4-mini strict=false int min/max",
         openAI,
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         bounded,
         false
       )
       _ <- probe(
         "openai 5.4-mini strict=true  int enum",
         openAI,
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         enumerated,
         true
       )
       _ <- probe(
         "openai 5.4-mini strict=true  num min/max",
         openAI,
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         numberBounded,
         true
       )
       _ <- probe(
         "openai 5.4-mini strict=true  num enum",
         openAI,
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         numberEnum,
         true
       )
       _ <- probe(
         "openai 6-astra  strict=true  int min/max",
         openAI,
-        ModelId.gpt_6_astra,
+        Models.openai.gpt_6_astra,
         bounded,
         true
       )
       _ <- probe(
         "openai 6-astra  strict=true  num enum",
         openAI,
-        ModelId.gpt_6_astra,
+        Models.openai.gpt_6_astra,
         numberEnum,
         true
       )
       _ <- probe(
         "anthropic haiku4.5 int min/max",
         anthropic,
-        NonOpenAIModelId.claude_haiku_4_5,
+        Models.anthropic.claude_haiku_4_5,
         bounded,
         false
       )
       _ <- probe(
         "anthropic haiku4.5 num min/max",
         anthropic,
-        NonOpenAIModelId.claude_haiku_4_5,
+        Models.anthropic.claude_haiku_4_5,
         numberBounded,
         false
       )
       _ <- probe(
         "anthropic haiku4.5 int enum",
         anthropic,
-        NonOpenAIModelId.claude_haiku_4_5,
+        Models.anthropic.claude_haiku_4_5,
         enumerated,
         false
       )
       _ <- probe(
         "anthropic haiku4.5 num enum",
         anthropic,
-        NonOpenAIModelId.claude_haiku_4_5,
+        Models.anthropic.claude_haiku_4_5,
         numberEnum,
         false
       )
       _ <- probe(
         "anthropic fable5.1 int min/max",
         anthropic,
-        NonOpenAIModelId.claude_fable_5_1,
+        Models.anthropic.claude_fable_5_1,
         bounded,
         false
       )

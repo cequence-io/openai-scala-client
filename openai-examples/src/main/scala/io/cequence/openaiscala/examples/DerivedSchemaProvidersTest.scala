@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{
@@ -14,8 +16,6 @@ import io.cequence.openaiscala.domain.{
   JsonSchemaDescription,
   JsonSchemaIgnore,
   JsonSchemaRange,
-  ModelId,
-  NonOpenAIModelId,
   UserMessage
 }
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
@@ -256,32 +256,32 @@ object DerivedSchemaProvidersTest {
       Llm(
         "openai",
         "OPENAI_SCALA_CLIENT_API_KEY",
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         () => OpenAIServiceFactory()
       ),
       Llm(
         "openai-gpt6",
         "OPENAI_SCALA_CLIENT_API_KEY",
-        ModelId.gpt_6_luna,
+        Models.openai.gpt_6_luna,
         () => OpenAIServiceFactory(),
         settings = _.copy(reasoning_effort = Some(ReasoningEffort.low))
       ),
       Llm(
         "openai-responses",
         "OPENAI_SCALA_CLIENT_API_KEY",
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         () => OpenAIServiceFactory().responsesAsChatCompletion
       ),
       Llm(
         "anthropic",
         "ANTHROPIC_API_KEY",
-        NonOpenAIModelId.claude_haiku_5_5,
+        Models.anthropic.claude_haiku_5_5,
         () => AnthropicServiceFactory.asOpenAI()
       ),
       Llm(
         "anthropic-sonnet",
         "ANTHROPIC_API_KEY",
-        NonOpenAIModelId.claude_sonnet_5_5,
+        Models.anthropic.claude_sonnet_5_5,
         () => AnthropicServiceFactory.asOpenAI()
       ),
       Llm(
@@ -293,38 +293,38 @@ object DerivedSchemaProvidersTest {
       Llm(
         "gemini",
         "GOOGLE_API_KEY",
-        NonOpenAIModelId.gemini_2_5_flash,
+        Models.google.gemini_2_5_flash_lite,
         () => GeminiServiceFactory.asOpenAI()
       ),
       Llm(
         "gemini-3",
         "GOOGLE_API_KEY",
-        NonOpenAIModelId.gemini_3_8_flash,
+        Models.google.gemini_3_8_flash,
         () => GeminiServiceFactory.asOpenAI(),
         settings = _.copy(reasoning_effort = Some(ReasoningEffort.low))
       ),
       Llm(
         "groq",
         "GROQ_API_KEY",
-        NonOpenAIModelId.openai_gpt_oss_120b,
+        Models.together.openai_gpt_oss_120b,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.groq)
       ),
       Llm(
         "cerebras",
         "CEREBRAS_API_KEY",
-        NonOpenAIModelId.gpt_oss_120b,
+        Models.cerebras.gpt_oss_120b,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.cerebras)
       ),
       Llm(
         "mistral",
         "MISTRAL_API_KEY",
-        NonOpenAIModelId.mistral_large_4,
+        Models.mistral.mistral_large_4,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.mistral)
       ),
       Llm(
         "xai",
         "GROK_API_KEY",
-        NonOpenAIModelId.grok_4_3,
+        Models.xai.grok_4_3,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.grok)
       ),
       Llm(
@@ -336,13 +336,13 @@ object DerivedSchemaProvidersTest {
       Llm(
         "together",
         "TOGETHERAI_API_KEY",
-        NonOpenAIModelId.openai_gpt_oss_120b,
+        Models.together.openai_gpt_oss_120b,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.togetherAI)
       ),
       Llm(
         "meta",
         "MODEL_API_KEY",
-        NonOpenAIModelId.muse_spark_1_3_contributor,
+        Models.meta.muse_spark_1_3_contributor,
         () => OpenAIChatCompletionServiceFactory(ChatProviderSettings.meta)
       ),
       Llm(

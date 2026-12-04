@@ -15,7 +15,7 @@ ws-client 1.2.0 (package `io.cequence.wsclient.stream`, in `ws-client-core`): it
 [Migrating to 2.0](migration-2.0.md).
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
@@ -30,7 +30,7 @@ val service = OpenAIServiceFactory.withStreaming()
 
 val chunks: AsyncStream[ChatChunk] = service.createChatCompletionStreamedTyped(
   Seq(UserMessage("Name three Norwegian fjords.")),
-  CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+  CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
 ) // a plan: nothing is sent yet
 
 val printed: Future[Unit] = chunks.texts.runForeach(print) // the request goes out now
@@ -334,7 +334,7 @@ val publisher: Flow.Publisher[ChatChunk] = chunks.toPublisher
     .createChatToolCompletionStreamed(
       messages = Seq(UserMessage("What is the weather in Oslo? Use get_weather.")),
       tools = Seq(weather),
-      settings = CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_5, reasoning_effort = Some(ReasoningEffort.medium))
+      settings = CreateChatCompletionSettings(Models.anthropic.claude_sonnet_5, reasoning_effort = Some(ReasoningEffort.medium))
     )
     .runForeach {
       case Thinking(t)                       => print(s"[thinking] $t")
@@ -386,7 +386,7 @@ val publisher: Flow.Publisher[ChatChunk] = chunks.toPublisher
         MCPServerTool("deepwiki", "https://mcp.deepwiki.com/mcp"),          // the provider calls it
         SkillTool("pptx", version = Some("latest"), source = SkillSource.Provider) // Anthropic's built-in skill
       ),
-      settings = CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_5)
+      settings = CreateChatCompletionSettings(Models.anthropic.claude_sonnet_5)
     )
     .texts
     .runForeach(print) // a stream is cold: the request goes out when it is run
@@ -435,7 +435,7 @@ val publisher: Flow.Publisher[ChatChunk] = chunks.toPublisher
     .createChatToolCompletionStreamedViaResponses(
       messages = Seq(UserMessage("Search the news about Jupiter missions, then call get_weather for Oslo.")),
       tools = Seq(weather),
-      settings = CreateChatCompletionSettings(ModelId.gpt_5_5, reasoning_effort = Some(ReasoningEffort.low))
+      settings = CreateChatCompletionSettings(Models.openai.gpt_5_5, reasoning_effort = Some(ReasoningEffort.low))
         .setResponsesTools(Seq(WebSearchTool(), CodeInterpreterTool(container = CodeInterpreterContainer.Auto())))
     )
     .runForeach(println)
@@ -469,7 +469,7 @@ val publisher: Flow.Publisher[ChatChunk] = chunks.toPublisher
       tools = Seq(
         ChatCompletionTool.MCPServerTool("deepwiki", "https://mcp.deepwiki.com/mcp", requireApproval = true)
       ),
-      settings = CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+      settings = CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
     ) { request =>
       println(s"approving ${request.toolName}(${request.arguments})")
       Future.successful(request.approve)

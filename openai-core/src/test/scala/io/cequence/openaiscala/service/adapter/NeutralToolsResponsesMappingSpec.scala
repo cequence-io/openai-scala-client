@@ -22,7 +22,7 @@ import io.cequence.openaiscala.domain.responsesapi.tools.{
 }
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOps._
-import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema, ModelId}
+import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema, Models}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.Json
@@ -53,31 +53,31 @@ class NeutralToolsResponsesMappingSpec extends AnyWordSpec with Matchers {
     timeout = Some(2.minutes)
   )
 
-  private val settings = CreateChatCompletionSettings(ModelId.gpt_5_4)
+  private val settings = CreateChatCompletionSettings(Models.openai.gpt_5_4)
 
   "chatToolsRequireResponsesAPI(model, tools)" should {
 
     "stay with the chat completions API for function tools on a chat-capable model" in {
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_5_4,
+        Models.openai.gpt_5_4,
         Seq(weather)
       ) shouldBe false
     }
 
     "route to the Responses API for a neutral MCP server or skill, whatever the model" in {
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_5_4,
+        Models.openai.gpt_5_4,
         Seq(weather, deepwiki)
       ) shouldBe true
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_5_4,
+        Models.openai.gpt_5_4,
         Seq(SkillTool("sk_1"))
       ) shouldBe true
     }
 
     "keep the GPT-6 rule" in {
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_6_astra,
+        Models.openai.gpt_6_astra,
         Seq(weather)
       ) shouldBe true
     }

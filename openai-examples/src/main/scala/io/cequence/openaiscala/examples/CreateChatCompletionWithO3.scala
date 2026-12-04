@@ -24,7 +24,7 @@ object CreateChatCompletionWithO3 extends Example {
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.o3,
+          model = Models.openai.o3,
           temperature = Some(0.1),
           response_format_type = Some(ChatCompletionResponseFormatType.json_object),
           max_tokens = Some(10000),

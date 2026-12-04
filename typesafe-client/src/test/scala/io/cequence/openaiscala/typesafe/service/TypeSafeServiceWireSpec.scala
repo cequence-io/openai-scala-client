@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service
 
+import io.cequence.openaiscala.domain.Models
+
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.domain.decisions.JsonFormats.createDecisionBody
 import io.cequence.openaiscala.domain.decisions.{
@@ -215,10 +217,10 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       respond(200, quickStartResponse)
 
       val state = Json.obj("subject" -> "Duplicate charge", "message" -> "Please help.")
-      await(service.systemOne(state, questions, model = DecisionModelId.jev_preview))
+      await(service.systemOne(state, questions, model = Models.typesafe.jev_preview))
 
       val body = Json.parse(received.get.body).as[JsObject]
-      (body \ "model").as[String] shouldBe DecisionModelId.jev_preview
+      (body \ "model").as[String] shouldBe Models.typesafe.jev_preview
       (body \ "state").get shouldBe state
     }
 
@@ -247,7 +249,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.path shouldBe "/decisions/v1/systemone"
       received.get.headers("authorization") shouldBe "Bearer liquid_k"
       // d1.1, Liquid's own default since 2026-10-27
-      (Json.parse(received.get.body) \ "model").as[String] shouldBe DecisionModelId.liquid_d1_1
+      (Json.parse(received.get.body) \ "model").as[String] shouldBe Models.liquid.d1_1
       liquid.close()
     }
 
@@ -261,7 +263,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         engine,
         "liquid_k",
         baseUrl = baseUrl + "/decisions",
-        defaultModel = DecisionModelId.liquid_d1
+        defaultModel = Models.liquid.d1
       )
       val (red, blue) = (pngDataUrl(64, 64), pngDataUrl(32, 32))
       val colours: Map[String, Question] =
@@ -325,7 +327,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.path shouldBe "/v1/systemone"
       received.get.headers.get("authorization") shouldBe None
       val body = Json.parse(received.get.body)
-      (body \ "model").as[String] shouldBe DecisionModelId.liquid_d1_3b_gguf
+      (body \ "model").as[String] shouldBe Models.liquid.d1_3b_gguf
       (body \ "images").get shouldBe Json.arr(pngDataUrl(64, 64))
 
       respond(
@@ -357,7 +359,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       val body = Json.parse(received.get.body).as[JsObject]
       // the Decisions API answers 400 to any other field
       body.keys shouldBe Set("model", "state", "questions")
-      (body \ "model").as[String] shouldBe DecisionModelId.pplx_decider_v1_3
+      (body \ "model").as[String] shouldBe Models.perplexity.pplx_decider_v1_3
       (body \ "state" \ "review").as[String] shouldBe review
 
       response.requestId shouldBe Some("7a1504a6-a884-48e6-af6e-0c3140aeb6db")
@@ -832,7 +834,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.path shouldBe "/api/v1/systemone"
       received.get.headers("authorization") shouldBe "Bearer or_k"
       (Json.parse(received.get.body) \ "model").as[String] shouldBe
-        DecisionModelId.openrouter_jev_latest
+        Models.openRouter.jev_latest
       response.requestId shouldBe Some("gen-dec-1790947149-W0Aj")
 
       respond(200, openRouterModels)
@@ -880,7 +882,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         await(vercel.systemOne("I was charged twice and want my money back.", refund))
       received.get.path shouldBe "/typesafe/v1/systemone"
       received.get.headers("authorization") shouldBe "Bearer vck_k"
-      (Json.parse(received.get.body) \ "model").as[String] shouldBe DecisionModelId.vercel_jev
+      (Json.parse(received.get.body) \ "model").as[String] shouldBe Models.vercel.jev
       response.model shouldBe "convaiinnovations/laya-free"
       response.noul("refund").noul shouldBe 0.9504
       response.usage.input_tokens shouldBe Some(44)
@@ -926,7 +928,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.headers("authorization") shouldBe "Bearer subq_k"
       val body = Json.parse(received.get.body)
       // SubQ Snap 1.2, the preset's default
-      (body \ "model").as[String] shouldBe DecisionModelId.subq_snap_1_2
+      (body \ "model").as[String] shouldBe Models.subq.subq_snap_1_2
       // the image lifted out of the state, as an object with the bare base64
       (body \ "state").get shouldBe Json.arr("A photo.", "[image 1]")
       (body \ "images").get shouldBe Json.arr(
@@ -943,10 +945,10 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       respond(200, "{}")
       await(subq.listModels).map(_.name) shouldBe
         Seq(
-          DecisionModelId.subq_snap_1_2,
-          DecisionModelId.subq_snap_latest,
-          DecisionModelId.subq_snap_1_1,
-          DecisionModelId.subq_snap_preview
+          Models.subq.subq_snap_1_2,
+          Models.subq.subq_snap_latest,
+          Models.subq.subq_snap_1_1,
+          Models.subq.subq_snap_preview
         )
       received shouldBe None
 
@@ -1213,7 +1215,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.headers("x-api-key") shouldBe "sd_k"
       received.get.headers.get("authorization") shouldBe None
       val body = Json.parse(received.get.body)
-      (body \ "model").as[String] shouldBe DecisionModelId.scaledown_classify_1
+      (body \ "model").as[String] shouldBe Models.scaledown.classify_1
       // the state as text - the image lifted into the document, a marker in its place
       (body \ "state").get shouldBe Json.obj(
         "text" -> Json.prettyPrint(Json.obj("review" -> review, "photo" -> "[image 1]")),
@@ -1276,7 +1278,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
             io.cequence.openaiscala.domain.UserMessage(review)
           ),
           io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings(
-            model = DecisionModelId.scaledown_classify_1,
+            model = Models.scaledown.classify_1,
             response_format_type = Some(
               io.cequence.openaiscala.domain.settings.ChatCompletionResponseFormatType.json_schema
             ),
@@ -1371,7 +1373,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         received.get.headers("x-goog-api-key") shouldBe "gm_k"
         received.get.headers.get("authorization") shouldBe None
         val body = Json.parse(received.get.body)
-        (body \ "model").as[String] shouldBe DecisionModelId.gemini_decision_1
+        (body \ "model").as[String] shouldBe Models.google.gemini_decision_1
         (body \ "input").get shouldBe JsString(review)
         // the names the API takes as they are, the dotted one keyed q<n>
         val keys = (body \ "questions").as[JsObject].keys
@@ -1382,7 +1384,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         (body \ "questions" \ "severity" \ "criteria").get shouldBe
           Json.arr("Cosmetic", "Inconvenient", "Product unusable")
 
-        response.model shouldBe DecisionModelId.gemini_decision_1
+        response.model shouldBe Models.google.gemini_decision_1
         response.answers.keySet shouldBe Set("defect", "sentiment", "severity", "customer.vip")
         response.noul("customer.vip").noul shouldBe 0.98
         response.choice("sentiment").choice shouldBe "positive"
@@ -1434,7 +1436,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received shouldBe None
 
       // the one model, without a request
-      await(gemini.listModels).map(_.name) shouldBe Seq(DecisionModelId.gemini_decision_1)
+      await(gemini.listModels).map(_.name) shouldBe Seq(Models.google.gemini_decision_1)
       received shouldBe None
 
       // a bad key: Google's own 400
@@ -1458,8 +1460,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
 
       respond(200, scaleDownResponse.replace("defect", "refund"))
       await(
-        openRouter
-          .systemOne(state, refund, model = DecisionModelId.openrouter_scaledown_classify_1)
+        openRouter.systemOne(state, refund, model = Models.openRouter.scaledown_classify_1)
       )
       received.get.headers("authorization") shouldBe "Bearer or_k"
       (Json.parse(received.get.body) \ "state").get shouldBe JsString(Json.prettyPrint(state))
@@ -1486,7 +1487,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         service.systemOne(
           Json.obj("photo" -> DecisionImage.part(png)),
           boxQuestions,
-          DecisionModelId.jev_1_14_0
+          Models.typesafe.jev_1_14_0
         )
       )
       received.get.path shouldBe "/v1/systemone"
@@ -1631,7 +1632,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
           service.systemOne(
             JsString("A photo."),
             Map("mug" -> BoxQuestion("the coffee mug")),
-            DecisionModelId.jev_latest
+            Models.typesafe.jev_latest
           )
         )
       )
@@ -1697,7 +1698,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
           )
         ),
         io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings(
-          model = DecisionModelId.jev_latest,
+          model = Models.typesafe.jev_latest,
           response_format_type = Some(
             io.cequence.openaiscala.domain.settings.ChatCompletionResponseFormatType.json_schema
           ),
@@ -1861,7 +1862,7 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
             )
           ),
           Seq(DecisionQuestion.Predicate("Is the shape in the photo red?", Some("red"))),
-          CreateDecisionSettings(Some(DecisionModelId.jev_1_14_0))
+          CreateDecisionSettings(Some(Models.typesafe.jev_1_14_0))
         )
       )
 
@@ -2099,12 +2100,12 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         TypeSafeServiceFactory.perplexityWithEngine(engine, "pplx_k", baseUrl = baseUrl)
 
       await(perplexity.listModels).map(_.name) shouldBe Seq(
-        DecisionModelId.pplx_decider_v1_3,
-        DecisionModelId.pplx_decider_flash_v1_3,
-        DecisionModelId.pplx_decider_v1_2,
-        DecisionModelId.pplx_decider_flash_v1_2,
-        DecisionModelId.pplx_decider_v1_1_27b,
-        DecisionModelId.pplx_decider_v1_27b
+        Models.perplexity.pplx_decider_v1_3,
+        Models.perplexity.pplx_decider_flash_v1_3,
+        Models.perplexity.pplx_decider_v1_2,
+        Models.perplexity.pplx_decider_flash_v1_2,
+        Models.perplexity.pplx_decider_v1_1_27b,
+        Models.perplexity.pplx_decider_v1_27b
       )
       received shouldBe None
       perplexity.close()

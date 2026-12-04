@@ -1,12 +1,9 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  ModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.{OpenAIService, OpenAIServiceFactory}
 
 import scala.concurrent.Future
@@ -62,7 +59,7 @@ object CreateChatCompletionBatchSplitFlow extends ExampleBase[OpenAIService] {
                 )
               )
             ),
-            settings = CreateChatCompletionSettings(ModelId.gpt_4o_mini)
+            settings = CreateChatCompletionSettings(Models.openai.gpt_4o_mini)
           )
           .map(info =>
             // persist this id - it is all that is needed to pick the batch up later

@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.{MappedModel, OpenAIServiceAdapters}
@@ -40,14 +40,14 @@ object ChatCompletionRouterAdapterWithMappedModelsExample extends ExampleBase[Op
       serviceModels = Map(
         octoMLService -> Seq(
           MappedModel(
-            "octoML-" + NonOpenAIModelId.llama_2_13b_chat,
-            NonOpenAIModelId.llama_2_13b_chat
+            "octoML-" + Models.octoML.graveyard.llama_2_13b_chat,
+            Models.octoML.graveyard.llama_2_13b_chat
           )
         ),
         ollamaService -> Seq(
           MappedModel(
-            "ollama-" + NonOpenAIModelId.llama2,
-            NonOpenAIModelId.llama2
+            "ollama-" + Models.ollama.llama2,
+            Models.ollama.llama2
           )
         )
       ),
@@ -62,13 +62,13 @@ object ChatCompletionRouterAdapterWithMappedModelsExample extends ExampleBase[Op
   override protected def run: Future[_] =
     for {
       // runs on OctoML
-      _ <- runChatCompletionAux("octoML-" + NonOpenAIModelId.llama_2_13b_chat)
+      _ <- runChatCompletionAux("octoML-" + Models.octoML.graveyard.llama_2_13b_chat)
 
       // runs on Ollama
-      _ <- runChatCompletionAux("ollama-" + NonOpenAIModelId.llama2)
+      _ <- runChatCompletionAux("ollama-" + Models.ollama.llama2)
 
       // runs on OpenAI
-      _ <- runChatCompletionAux(ModelId.gpt_5_4_mini)
+      _ <- runChatCompletionAux(Models.openai.gpt_5_4_mini)
 
       // runs on OpenAI (non-chat-completion function)
       _ <- service.listModels.map(_.foreach(println))
