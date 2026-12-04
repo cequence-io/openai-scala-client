@@ -1,6 +1,7 @@
 package io.cequence.openaiscala.typesafe.service
 
-import io.cequence.openaiscala.JsonFormats.eitherJsonSchemaWrites
+import io.cequence.openaiscala.service.RawJsonSchemas
+import io.cequence.openaiscala.JsonFormats.{eitherJsonSchemaWrites, jsonSchemaFormat}
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain._
 import io.cequence.openaiscala.domain.settings.JsonSchemaDef
@@ -110,7 +111,46 @@ object TypeSafeChatMapping {
   // the adapter's own plan (it also needs the slots to assemble the answers); a schema System
   // One cannot answer fails the way every other misuse here does
   private[typesafe] def plan(schema: JsonSchemaDef): SchemaQuestions.Plan =
-    plan(Json.toJson(schema.structure))
+    plan(schemaJson(schema))
+
+  // the schema the questions are planned from - one as written with its local refs resolved
+  private[typesafe] def schemaJson(schema: JsonSchemaDef): JsValue =
+    schema.structure match {
+      case Left(raw: JsonSchema.Raw) => Json.toJson(RawJsonSchemas.typed(raw)._1)
+      case other                     => resolved(Json.toJson(other))
+    }
+
+  /**
+   * A schema JSON as the planner takes it: one in a form only a schema as written has - with
+   * `$ref` / `$defs`, `oneOf` or `const`, or one the typed reader cannot read as it is (an
+   * enum without a type, a tuple, a free-form object) - from a prompt (the JSON helper's
+   * JSON-object fallback), a `JsonSchemaOf` or a raw part inside a typed schema - read into
+   * the typed form ([[RawJsonSchemas.typed]]), as on the json_schema path; any other as it is.
+   */
+  private[typesafe] def resolved(schema: JsValue): JsValue =
+    schema match {
+      case obj: JsObject if hasWrittenOnlyKeywords(obj) || obj.validate[JsonSchema].isError =>
+        Json.toJson(RawJsonSchemas.typed(JsonSchema.Raw(obj))._1)
+
+      case other =>
+        other
+    }
+
+  private val writtenOnlyKeywords = Set("$ref", "$defs", "definitions", "oneOf", "const")
+
+  private def hasWrittenOnlyKeywords(json: JsValue): Boolean =
+    json match {
+      case obj: JsObject =>
+        obj.fields.exists { case (key, value) =>
+          writtenOnlyKeywords.contains(key) || hasWrittenOnlyKeywords(value)
+        }
+
+      case JsArray(items) =>
+        items.exists(hasWrittenOnlyKeywords)
+
+      case _ =>
+        false
+    }
 
   private[typesafe] def plan(schema: JsValue): SchemaQuestions.Plan =
     try SchemaQuestions.plan(schema)
@@ -123,8 +163,8 @@ object TypeSafeChatMapping {
     images: Boolean
   ): JsValue = {
     val parts: Seq[Either[String, String]] = content.map {
-      case TextContent(text)    => Left(text)
-      case ImageURLContent(url) => Right(url)
+      case TextContent(text)       => Left(text)
+      case ImageURLContent(url, _) => Right(url)
       case other =>
         fail(
           s"Only text and image content are supported; got ${other.getClass.getSimpleName}."

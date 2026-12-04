@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.JsonFormats._
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
@@ -8,7 +10,6 @@ import io.cequence.openaiscala.domain.{
   ChatCompletionTool,
   ChatRole,
   JsonSchema,
-  ModelId,
   ReasoningBlock,
   ReasoningMessage
 }
@@ -213,7 +214,11 @@ private[service] trait OpenAIChatCompletionServiceImpl
 
     execPOSTCall(
       EndPoint.chat_completions,
-      bodyParams = coreParams ++ createToolBodyParams(tools, responseToolChoice)
+      bodyParams = coreParams ++ createToolBodyParams(
+        tools,
+        responseToolChoice,
+        ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode
+      )
     ).map { json =>
       val response = json.asSafeJson[ChatToolCompletionResponse]
       response.choices.foreach(choice =>
@@ -278,7 +283,8 @@ trait ChatCompletionBodyMaker {
   // `tools` / `tool_choice` body params shared by the sync and streamed tool completions
   protected def createToolBodyParams(
     tools: Seq[ChatCompletionTool],
-    responseToolChoice: Option[String]
+    responseToolChoice: Option[String],
+    toolChoiceMode: Option[ToolChoiceMode] = None
   ): Seq[(Param, Option[JsValue])] = {
     val toolJsons: Seq[Map[String, Object]] = tools.map {
       case tool: AssistantTool.FunctionTool =>
@@ -306,12 +312,18 @@ trait ChatCompletionBodyMaker {
 
     JsonUtil.jsonBodyParams(
       Param.tools -> Some(toolJsons),
-      Param.tool_choice -> responseToolChoice.map(name =>
-        Map(
-          "type" -> "function",
-          "function" -> Map("name" -> name)
+      // a forced function wins over a mode (ToolChoiceSettingsOps)
+      Param.tool_choice -> responseToolChoice
+        .map(name =>
+          Map(
+            "type" -> "function",
+            "function" -> Map("name" -> name)
+          ): Any
         )
-      )
+        .orElse(toolChoiceMode.map {
+          case ToolChoiceMode.Required => "required"
+          case ToolChoiceMode.Disabled => "none"
+        })
     )
   }
 
@@ -365,7 +377,7 @@ trait ChatCompletionBodyMaker {
         o1Preview(settings)
       else if (isOSeries(model))
         o(settings)
-      else if (model == ModelId.chat_latest)
+      else if (model == Models.openai.chat_latest)
         chatLatest(settings)
       else if (isGpt6ReasoningAlwaysOn(model)) // Astra, 6.1+ Sol
         gpt6SingleChoice(model)(gpt6(settings))
@@ -385,6 +397,10 @@ trait ChatCompletionBodyMaker {
         museSparkOpen(model)(settings)
       else if (isMuseReasoning(model))
         muse(settings)
+      else if (isAmazonErgo(model))
+        amazonErgo(settings)
+      else if (isSubQSavant(model))
+        subqSavant(settings)
       else if (isMiniMaxFlash(model))
         miniMaxFlash(settings)
       else if (isMiniMaxM3(model))
@@ -445,9 +461,11 @@ trait ChatCompletionBodyMaker {
       Param.metadata -> (if (settingsFinal.metadata.nonEmpty) Some(settingsFinal.metadata)
                          else None),
       Param.extra_params -> {
-        // the adapter-only keys (consumed by the Responses adapter, never an API parameter)
+        // the adapter-only keys (consumed by the Responses / observe adapters, never an API
+        // parameter)
         val extraParams = settingsFinal.extra_params --
-          ResponsesChatCompletionSettingsOps.knownParams -- ToolApprovalSettingsOps.knownParams
+          ResponsesChatCompletionSettingsOps.knownParams -- ToolApprovalSettingsOps.knownParams --
+          AdapterOnlyParams.keys
         if (extraParams.nonEmpty) Some(extraParams) else None
       }
     )

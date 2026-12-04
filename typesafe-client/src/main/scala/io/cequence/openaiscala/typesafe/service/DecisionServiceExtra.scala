@@ -80,7 +80,10 @@ object DecisionServiceExtra {
           noulThreshold >= 0 && noulThreshold <= 1,
           s"The noul threshold must be within 0..1, got $noulThreshold."
         )
-        val plan = SchemaQuestions.plan(Json.toJson(JsonSchemaOf[T].schema))
+        val plan =
+          SchemaQuestions.plan(
+            TypeSafeChatMapping.resolved(Json.toJson(JsonSchemaOf[T].schema))
+          )
 
         service.systemOneCall(state, plan.questions, model).map { response =>
           SchemaQuestions.assemble(plan, response.answers, noulThreshold).validate[T] match {

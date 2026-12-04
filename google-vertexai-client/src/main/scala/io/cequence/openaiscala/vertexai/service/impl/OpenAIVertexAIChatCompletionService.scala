@@ -1,5 +1,9 @@
 package io.cequence.openaiscala.vertexai.service.impl
 
+import io.cequence.openaiscala.service.RawJsonSchemas
+import io.cequence.openaiscala.domain.settings.{ToolChoiceMode, ToolChoiceSettingsOps}
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import com.google.cloud.vertexai.VertexAI
 import com.google.cloud.vertexai.api.{GenerateContentResponse, GenerationConfig}
@@ -46,6 +50,7 @@ import io.cequence.openaiscala.domain.response.{
 }
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{
+  CancellableCalls,
   OpenAIChatCompletionBatchService,
   OpenAIChatCompletionService,
   OpenAIChatCompletionStreamedServiceExtra,
@@ -101,24 +106,33 @@ private[service] class OpenAIVertexAIChatCompletionService(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The Vertex AI adapter") {
-      val model = createModel(messages, settings, requestedThoughts(settings))
+    createChatCompletionCall(messages, settings).toFuture
 
-      val javaFuture = model.generateContentAsync(
-        toNonSystemVertexAI(
-          messages.filter(message =>
-            message.role != ChatRole.System && message.role != ChatRole.Developer
-          ),
-          producedReasoning.contains
-        )
-      )
-      val scalaFuture: Future[GenerateContentResponse] = toScalaFuture(javaFuture)
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(settings, "The Vertex AI adapter") {
+        val model = createModel(messages, settings, requestedThoughts(settings))
 
-      scalaFuture.map { response =>
-        val openAIResponse = toOpenAI(response, settings.model)
-        openAIResponse.choices.foreach(choice => producedReasoning.remember(choice.reasoning))
-        openAIResponse
-      }.recoverWith(repackAsOpenAIException)
+        sdkCall(
+          model.generateContentAsync(
+            toNonSystemVertexAI(
+              messages.filter(message =>
+                message.role != ChatRole.System && message.role != ChatRole.Developer
+              ),
+              producedReasoning.contains
+            )
+          )
+        ).map { response =>
+          val openAIResponse = toOpenAI(response, settings.model)
+          openAIResponse.choices.foreach(choice =>
+            producedReasoning.remember(choice.reasoning)
+          )
+          openAIResponse
+        }.mapError(toOpenAIException)
+      }
     }
 
   override def createChatToolCompletion(
@@ -127,26 +141,35 @@ private[service] class OpenAIVertexAIChatCompletionService(
     responseToolChoice: Option[String],
     settings: CreateChatCompletionSettings
   ): Future[ChatToolCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The Vertex AI adapter") {
-      val model = createModel(
-        messages,
-        toVertexAIToolSettings(tools, responseToolChoice, settings),
-        requestedThoughts(settings)
-      )
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
 
-      val javaFuture = model.generateContentAsync(
-        toNonSystemVertexAI(
-          messages.filter(message =>
-            message.role != ChatRole.System && message.role != ChatRole.Developer
-          ),
-          producedReasoning.contains
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(settings, "The Vertex AI adapter") {
+        val model = createModel(
+          messages,
+          toVertexAIToolSettings(tools, responseToolChoice, settings),
+          requestedThoughts(settings)
         )
-      )
-      val scalaFuture: Future[GenerateContentResponse] = toScalaFuture(javaFuture)
 
-      scalaFuture.map { response =>
-        toOpenAIToolResponse(response, settings.model)
-      }.recoverWith(repackAsOpenAIException)
+        sdkCall(
+          model.generateContentAsync(
+            toNonSystemVertexAI(
+              messages.filter(message =>
+                message.role != ChatRole.System && message.role != ChatRole.Developer
+              ),
+              producedReasoning.contains
+            )
+          )
+        ).map { response =>
+          toOpenAIToolResponse(response, settings.model)
+        }.mapError(toOpenAIException)
+      }
     }
 
   // a sync call asks for thoughts (its reply's reasoning) only when told to
@@ -193,7 +216,15 @@ private[service] class OpenAIVertexAIChatCompletionService(
         mode = Some(FunctionCallingMode.ANY),
         allowedFunctionNames = Some(Seq(name))
       )
-    }.orElse(settings.getVertexAIToolConfig)
+    }.orElse(ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode.map { mode =>
+      ToolConfig.FunctionCallingConfig(
+        mode = Some(mode match {
+          case ToolChoiceMode.Required => FunctionCallingMode.ANY
+          case ToolChoiceMode.Disabled => FunctionCallingMode.NONE
+        }),
+        allowedFunctionNames = None
+      )
+    }).orElse(settings.getVertexAIToolConfig)
       .orElse(
         if (functionDeclarations.isEmpty) None
         else
@@ -237,6 +268,11 @@ private[service] class OpenAIVertexAIChatCompletionService(
 
   private def toVertexAISchema(jsonSchema: JsonSchema): VertexAISchema =
     jsonSchema match {
+      case raw: JsonSchema.Raw =>
+        toVertexAISchema(
+          RawJsonSchemas.typedWarned(raw, logger.warn(_), "Vertex AI's tool parameters")
+        )
+
       case JsonSchema.String(description, enumVals) =>
         VertexAISchema(
           `type` = VertexAISchemaType.STRING,
@@ -378,6 +414,14 @@ private[service] class OpenAIVertexAIChatCompletionService(
   // the Vertex SDK opens the gRPC stream (and fetches credentials) inside generateContentStream
   // and reads it by blocking, so each run opens its own stream on the blocking pool and closes
   // it when the run ends, fails or is cancelled
+  // one SDK call per run, cancelled (its gRPC call) when the run is - a cancellable leaf, not
+  // a ws-client call (since 2.1.0)
+  private def sdkCall[T](start: => ApiFuture[T]): AsyncCall[T] =
+    CancellableCalls("vertexai") { () =>
+      val apiFuture = start
+      (toScalaFuture(apiFuture), () => { apiFuture.cancel(true); () })
+    }
+
   // the SDK's future completes on a gRPC thread; nothing waits for it on a pool thread
   private def toScalaFuture[T](apiFuture: ApiFuture[T]): Future[T] = {
     val promise = Promise[T]()
@@ -473,166 +517,214 @@ private[service] class OpenAIVertexAIChatCompletionService(
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionBatchInfo] =
-    withBatchSupport { support =>
-      val protoPrinter = JsonFormat.printer().omittingInsignificantWhitespace()
-      val batchDirName =
-        s"${support.gcsPathPrefix}/batch-${java.util.UUID.randomUUID().toString}"
-      val inputObjectName = s"$batchDirName/input.jsonl"
+    createChatCompletionBatchCall(requests, settings).toFuture
 
-      val generationConfigJson = Json.parse(protoPrinter.print(toVertexAI(settings)))
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      withBatchSupport { support =>
+        val protoPrinter = JsonFormat.printer().omittingInsignificantWhitespace()
+        val batchDirName =
+          s"${support.gcsPathPrefix}/batch-${java.util.UUID.randomUUID().toString}"
+        val inputObjectName = s"$batchDirName/input.jsonl"
 
-      val lines = requests.map { request =>
-        val systemInstruction = toSystemVertexAI(request.messages)
-        val contents = toNonSystemVertexAI(
-          request.messages.filter(message =>
-            message.role != ChatRole.System && message.role != ChatRole.Developer
-          )
-        )
+        val generationConfigJson = Json.parse(protoPrinter.print(toVertexAI(settings)))
 
-        val requestJson = JsObject(
-          Seq(
-            "contents" -> JsArray(
-              contents.map(content => Json.parse(protoPrinter.print(content)))
-            ),
-            "generationConfig" -> generationConfigJson,
-            "labels" -> Json.obj(customIdLabel -> request.customId)
-          ) ++ systemInstruction.map(content =>
-            "systemInstruction" -> Json.parse(protoPrinter.print(content))
-          )
-        )
-
-        Json.obj("request" -> requestJson).toString()
-      }
-
-      for {
-        // validation is run here (inside the Future chain) rather than eagerly at the top of
-        // this closure, so a failure surfaces as a failed Future - not a synchronous throw that
-        // would escape .recover/retry adapters
-        _ <- Future.fromTry(
-          scala.util.Try {
-            require(requests.nonEmpty, "At least one batch request expected.")
-            // custom ids ride as GCP request labels, which are restricted to [a-z0-9_-]
-            require(
-              requests.forall(_.customId.matches("[a-z0-9_-]{1,63}")),
-              "Vertex AI batch custom ids must match [a-z0-9_-]{1,63} (GCP label-value constraints)."
+        val lines = requests.map { request =>
+          val systemInstruction = toSystemVertexAI(request.messages)
+          val contents = toNonSystemVertexAI(
+            request.messages.filter(message =>
+              message.role != ChatRole.System && message.role != ChatRole.Developer
             )
-          }
-        )
-
-        _ <- gcsStorage.upload(support.gcsBucket, inputObjectName, lines.mkString("\n"))
-
-        job <- support.batchService.createBatchPredictionJob(
-          CreateBatchPredictionJobSettings(
-            displayName = "openai-scala-client chat-completion batch",
-            model = settings.model,
-            input = BatchJobInput.Gcs(s"gs://${support.gcsBucket}/$inputObjectName"),
-            output = BatchJobOutput.Gcs(s"gs://${support.gcsBucket}/$batchDirName/output")
           )
-        )
-      } yield toBatchInfo(job)
+
+          val requestJson = JsObject(
+            Seq(
+              "contents" -> JsArray(
+                contents.map(content => Json.parse(protoPrinter.print(content)))
+              ),
+              "generationConfig" -> generationConfigJson,
+              "labels" -> Json.obj(customIdLabel -> request.customId)
+            ) ++ systemInstruction.map(content =>
+              "systemInstruction" -> Json.parse(protoPrinter.print(content))
+            )
+          )
+
+          Json.obj("request" -> requestJson).toString()
+        }
+
+        for {
+          // validation is run here (inside the call) rather than eagerly at the top of
+          // this closure, so a failure surfaces as a failed call - not a synchronous throw that
+          // would escape .recover/retry adapters
+          _ <- AsyncCall.fromTry(
+            scala.util.Try {
+              require(requests.nonEmpty, "At least one batch request expected.")
+              // custom ids ride as GCP request labels, which are restricted to [a-z0-9_-]
+              require(
+                requests.forall(_.customId.matches("[a-z0-9_-]{1,63}")),
+                "Vertex AI batch custom ids must match [a-z0-9_-]{1,63} (GCP label-value constraints)."
+              )
+            }
+          )
+
+          _ <- gcsStorage.upload(support.gcsBucket, inputObjectName, lines.mkString("\n"))
+
+          job <- support.batchService.createBatchPredictionJobCall(
+            CreateBatchPredictionJobSettings(
+              displayName = "openai-scala-client chat-completion batch",
+              model = settings.model,
+              input = BatchJobInput.Gcs(s"gs://${support.gcsBucket}/$inputObjectName"),
+              output = BatchJobOutput.Gcs(s"gs://${support.gcsBucket}/$batchDirName/output")
+            )
+          )
+        } yield toBatchInfo(job)
+      }
     }
 
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    withBatchSupport(_.batchService.getBatchPredictionJob(batchId).map(toBatchInfo))
+    getChatCompletionBatchCall(batchId, model).toFuture
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      withBatchSupport(_.batchService.getBatchPredictionJobCall(batchId).map(toBatchInfo))
+    }
 
   override def retrieveChatCompletionBatchResults(
     batchId: String,
     model: String
   ): Future[Seq[ChatCompletionBatchResultItem]] =
-    withBatchSupport { support =>
-      for {
-        job <- support.batchService.getBatchPredictionJob(batchId)
+    retrieveChatCompletionBatchResultsCall(batchId, model).toFuture
 
-        outputDirectory = job.outputInfo
-          .flatMap(_.gcsOutputDirectory)
-          .getOrElse(
-            throw new OpenAIScalaClientException(
-              s"Batch prediction job '$batchId' has no GCS output directory (state: ${job.state.map(_.toString).getOrElse("unknown")})."
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer {
+      withBatchSupport { support =>
+        for {
+          job <- support.batchService.getBatchPredictionJobCall(batchId)
+
+          outputDirectory = job.outputInfo
+            .flatMap(_.gcsOutputDirectory)
+            .getOrElse(
+              throw new OpenAIScalaClientException(
+                s"Batch prediction job '$batchId' has no GCS output directory (state: ${job.state.map(_.toString).getOrElse("unknown")})."
+              )
             )
+
+          (bucket, prefix) = parseGsUri(outputDirectory)
+
+          objectNames <- gcsStorage.listObjects(bucket, prefix)
+
+          predictionFiles = objectNames.filter(name =>
+            name.endsWith(".jsonl") && name.contains("prediction")
           )
 
-        (bucket, prefix) = parseGsUri(outputDirectory)
-
-        objectNames <- gcsStorage.listObjects(bucket, prefix)
-
-        predictionFiles = objectNames.filter(name =>
-          name.endsWith(".jsonl") && name.contains("prediction")
-        )
-
-        fileContents <- Future.traverse(predictionFiles)(gcsStorage.download(bucket, _))
-      } yield fileContents
-        .flatMap(_.split("\n").toSeq.map(_.trim).filter(_.nonEmpty))
-        .map(Json.parse)
-        .zipWithIndex
-        .map((toBatchResultItem _).tupled)
+          fileContents <- AsyncCall.traverse(
+            predictionFiles.toList,
+            parallelism = math.max(predictionFiles.size, 1)
+          )(gcsStorage.download(bucket, _))
+        } yield fileContents
+          .flatMap(_.split("\n").toSeq.map(_.trim).filter(_.nonEmpty))
+          .map(Json.parse)
+          .zipWithIndex
+          .map((toBatchResultItem _).tupled)
+      }
     }
 
   override def cancelChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    withBatchSupport { support =>
-      for {
-        _ <- support.batchService.cancelBatchPredictionJob(batchId)
-        job <- support.batchService.getBatchPredictionJob(batchId)
-      } yield toBatchInfo(job)
+    cancelChatCompletionBatchCall(batchId, model).toFuture
+
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      withBatchSupport { support =>
+        for {
+          _ <- support.batchService.cancelBatchPredictionJobCall(batchId)
+          job <- support.batchService.getBatchPredictionJobCall(batchId)
+        } yield toBatchInfo(job)
+      }
     }
 
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] =
-    withBatchSupport { support =>
-      for {
-        job <- support.batchService.getBatchPredictionJob(batchId)
+    deleteChatCompletionBatchCall(batchId, model).toFuture
 
-        // a running job still owns its staged input/output objects - deleting them out from
-        // under it would corrupt the job, so refuse unless it has reached a terminal state
-        _ <-
-          if (job.isTerminated)
-            Future.successful(())
-          else {
-            val state = job.state.map(_.toString).getOrElse("unknown")
-            Future.failed(
-              new OpenAIScalaClientException(
-                s"Batch prediction job '$batchId' is still running ('$state') - cancel it before deleting its files."
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      withBatchSupport { support =>
+        for {
+          job <- support.batchService.getBatchPredictionJobCall(batchId)
+
+          // a running job still owns its staged input/output objects - deleting them out from
+          // under it would corrupt the job, so refuse unless it has reached a terminal state
+          _ <-
+            if (job.isTerminated)
+              AsyncCall.successful(())
+            else {
+              val state = job.state.map(_.toString).getOrElse("unknown")
+              AsyncCall.failed(
+                new OpenAIScalaClientException(
+                  s"Batch prediction job '$batchId' is still running ('$state') - cancel it before deleting its files."
+                )
               )
-            )
+            }
+
+          // the staged input file plus everything the job wrote under its output directory
+          inputObjects = job.input.toSeq.collect { case BatchJobInput.Gcs(uris) =>
+            uris
+          }.flatten
+
+          outputObjects <- job.outputInfo.flatMap(_.gcsOutputDirectory) match {
+            case Some(outputDirectory) =>
+              val (bucket, prefix) = parseGsUri(outputDirectory)
+              gcsStorage.listObjects(bucket, prefix).map(_.map(name => s"gs://$bucket/$name"))
+            case None =>
+              AsyncCall.successful(Nil)
           }
 
-        // the staged input file plus everything the job wrote under its output directory
-        inputObjects = job.input.toSeq.collect { case BatchJobInput.Gcs(uris) => uris }.flatten
-
-        outputObjects <- job.outputInfo.flatMap(_.gcsOutputDirectory) match {
-          case Some(outputDirectory) =>
-            val (bucket, prefix) = parseGsUri(outputDirectory)
-            gcsStorage.listObjects(bucket, prefix).map(_.map(name => s"gs://$bucket/$name"))
-          case None =>
-            Future.successful(Nil)
-        }
-
-        // best-effort cleanup of the staged objects before deleting the job itself
-        _ <- Future.traverse(inputObjects ++ outputObjects) { uri =>
-          val (bucket, objectName) = parseGsUri(uri)
-          gcsStorage.delete(bucket, objectName).recover { case e =>
-            logger.warn(s"Failed to delete the staged batch object '$uri': ${e.getMessage}")
+          // best-effort cleanup of the staged objects before deleting the job itself
+          _ <- AsyncCall.traverse(
+            (inputObjects ++ outputObjects).toList,
+            parallelism = math.max(inputObjects.size + outputObjects.size, 1)
+          ) { uri =>
+            val (bucket, objectName) = parseGsUri(uri)
+            gcsStorage.delete(bucket, objectName).recover { case e =>
+              logger.warn(s"Failed to delete the staged batch object '$uri': ${e.getMessage}")
+            }
           }
-        }
 
-        _ <- support.batchService.deleteBatchPredictionJob(batchId)
-      } yield ()
+          _ <- support.batchService.deleteBatchPredictionJobCall(batchId)
+        } yield ()
+      }
     }
 
   private def withBatchSupport[T](
-    fun: VertexAIBatchSupport => Future[T]
-  ): Future[T] =
+    fun: VertexAIBatchSupport => AsyncCall[T]
+  ): AsyncCall[T] =
     batchSupport
-      .map(fun(_).recoverWith(repackAsOpenAIException))
+      .map(fun(_).mapError(toOpenAIException))
       .getOrElse(
-        Future.failed(
+        AsyncCall.failed(
           new OpenAIScalaClientException(
             "Vertex AI batch processing requires a Cloud Storage staging bucket - create the service via VertexAIServiceFactory.asOpenAIWithBatchSupport(...)."
           )

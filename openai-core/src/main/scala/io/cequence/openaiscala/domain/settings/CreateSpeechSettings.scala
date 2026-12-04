@@ -21,7 +21,7 @@ case class CreateSpeechSettings(
   speed: Option[Double] = None,
 
   // The format to stream the audio in. Supported formats are sse and audio.
-  // sse is not supported for tts-1 or tts-1-hd.
+  // sse is not supported for tts-1 or tts-1-hd (tts-1-1106, the default, answers it with audio).
   // Defaults to audio.
   stream_format: Option[StreamFormatType] = None
 )

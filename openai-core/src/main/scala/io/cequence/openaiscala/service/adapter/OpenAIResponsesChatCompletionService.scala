@@ -104,9 +104,10 @@ private[service] class OpenAIResponsesChatCompletionService(
           case Success(Right((items, responsesSettings))) =>
             streamResponse(streamed, items, responsesSettings, settings)
           case Success(Left(lookup)) =>
-            // nothing is sent before the stream is run - the lookup runs per run
-            AsyncStream.futureStream(
-              completeRequest(lookup).toFuture.map { case (items, responsesSettings) =>
+            // nothing is sent before the stream is run - the lookup runs per run (a call
+            // ahead of the stream, native on ZIO)
+            AsyncStream.unwrapCall(
+              AsyncCall.defer(completeRequest(lookup)).map { case (items, responsesSettings) =>
                 streamResponse(streamed, items, responsesSettings, settings)
               }
             )
@@ -220,7 +221,14 @@ private[service] class OpenAIResponsesChatCompletionService(
           )
         Some(ToolChoice.FunctionTool(name))
       case None =>
-        if (allTools.isEmpty) None else Some(ToolChoice.Mode.Auto)
+        if (allTools.isEmpty)
+          None
+        else
+          Some(ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode match {
+            case Some(ToolChoiceMode.Required) => ToolChoice.Mode.Required
+            case Some(ToolChoiceMode.Disabled) => ToolChoice.Mode.None
+            case None                          => ToolChoice.Mode.Auto
+          })
     }
 
     val responsesSettings =
@@ -478,8 +486,8 @@ private[service] class OpenAIResponsesChatCompletionService(
       case UserSeqMessage(contents, _) =>
         val inputContents = contents.map {
           case TextContent(t) => InputMessageContent.Text(t)
-          case ImageURLContent(url) =>
-            InputMessageContent.Image(imageUrl = Some(url))
+          case ImageURLContent(url, detail) =>
+            InputMessageContent.Image(imageUrl = Some(url), detail = detail.map(_.toString))
           case FileContent(fileId, fileData, filename) =>
             InputMessageContent.File(
               fileData = fileData,
@@ -569,7 +577,7 @@ private[service] class OpenAIResponsesChatCompletionService(
       logger.warn("Responses API adapter: 'seed' parameter is not supported, ignoring")
     if (
       (settings.extra_params.keySet -- ResponsesChatCompletionSettingsOps.knownParams --
-        ToolApprovalSettingsOps.knownParams).nonEmpty
+        ToolApprovalSettingsOps.knownParams -- AdapterOnlyParams.keys).nonEmpty
     )
       logger.warn(
         "Responses API adapter: 'extra_params' parameter is not supported, ignoring"

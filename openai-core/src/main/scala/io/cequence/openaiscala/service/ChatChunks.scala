@@ -50,92 +50,99 @@ object ChatChunks {
    * value stays in `providerReason`.
    */
   def fromOpenAIChunks: AsyncPipe[ChatCompletionChunkResponse, ChatChunk] =
-    AsyncPipe.of[ChatCompletionChunkResponse].statefulMapConcat { () =>
-      var started = false
-      val pending = mutable.LinkedHashMap.empty[Int, PendingToolCall]
-      // some providers (e.g. Groq) put the usage on the final content chunk AND on the trailing
-      // usage-only chunk requested via stream_options - emit each distinct usage once
-      var lastUsage: Option[ChatUsageInfo] = None
+    AsyncPipe.of[ChatCompletionChunkResponse].statefulMapConcat(() => openAIChunkMapper())
 
-      (chunk: ChatCompletionChunkResponse) => {
-        val out = mutable.ListBuffer.empty[ChatChunk]
+  /**
+   * The mapping of [[fromOpenAIChunks]] as a function with its own state - one per stream run,
+   * fed the chunks in order (e.g. to observe a stream without a second pipe).
+   */
+  private[openaiscala] def openAIChunkMapper()
+    : ChatCompletionChunkResponse => List[ChatChunk] = {
+    var started = false
+    val pending = mutable.LinkedHashMap.empty[Int, PendingToolCall]
+    // some providers (e.g. Groq) put the usage on the final content chunk AND on the trailing
+    // usage-only chunk requested via stream_options - emit each distinct usage once
+    var lastUsage: Option[ChatUsageInfo] = None
 
-        if (!started) {
-          started = true
-          out += Start(chunk.id, chunk.model)
-        }
+    (chunk: ChatCompletionChunkResponse) => {
+      val out = mutable.ListBuffer.empty[ChatChunk]
 
-        chunk.choices.foreach { choice =>
-          if (choice.index != 0)
-            out += Other(s"choice[${choice.index}]", Json.toJson(choice))
-          else {
-            val delta = choice.delta
+      if (!started) {
+        started = true
+        out += Start(chunk.id, chunk.model)
+      }
 
-            delta.reasoningText.filter(_.nonEmpty).foreach(t => out += Thinking(t))
-            delta.content.filter(_.nonEmpty).foreach(t => out += Text(t))
-            // a chunked content's other kinds (Mistral's `reference` citations), never dropped
-            delta.content_chunks.getOrElse(Nil).foreach { raw =>
-              out += Other(s"content.${(raw \ "type").asOpt[String].getOrElse("chunk")}", raw)
-            }
+      chunk.choices.foreach { choice =>
+        if (choice.index != 0)
+          out += Other(s"choice[${choice.index}]", Json.toJson(choice))
+        else {
+          val delta = choice.delta
 
-            delta.tool_calls.getOrElse(Nil).foreach { tc =>
-              val name = tc.function.flatMap(_.name)
-              val args = tc.function.flatMap(_.arguments).getOrElse("")
+          delta.reasoningText.filter(_.nonEmpty).foreach(t => out += Thinking(t))
+          delta.content.filter(_.nonEmpty).foreach(t => out += Text(t))
+          // a chunked content's other kinds (Mistral's `reference` citations), never dropped
+          delta.content_chunks.getOrElse(Nil).foreach { raw =>
+            out += Other(s"content.${(raw \ "type").asOpt[String].getOrElse("chunk")}", raw)
+          }
 
-              pending.get(tc.index) match {
-                case None =>
-                  val call = new PendingToolCall(tc.id.getOrElse(""), name.getOrElse(""))
-                  pending.put(tc.index, call)
-                  out += ToolCallStart(
-                    tc.index,
-                    call.callId,
-                    call.toolName,
-                    serverSide = false
-                  )
-                  if (args.nonEmpty) {
-                    call.arguments.append(args)
-                    out += ToolCallDelta(tc.index, args)
-                  }
+          delta.tool_calls.getOrElse(Nil).foreach { tc =>
+            val name = tc.function.flatMap(_.name)
+            val args = tc.function.flatMap(_.arguments).getOrElse("")
 
-                case Some(call) =>
-                  if (args.nonEmpty) {
-                    call.arguments.append(args)
-                    out += ToolCallDelta(tc.index, args)
-                  }
-              }
-            }
-
-            choice.finish_reason.foreach { reason =>
-              val streamedToolCalls = pending.nonEmpty
-              pending.toSeq.sortBy(_._1).foreach { case (index, call) =>
-                out += ToolCall(
-                  index,
+            pending.get(tc.index) match {
+              case None =>
+                val call = new PendingToolCall(tc.id.getOrElse(""), name.getOrElse(""))
+                pending.put(tc.index, call)
+                out += ToolCallStart(
+                  tc.index,
                   call.callId,
                   call.toolName,
-                  if (call.arguments.isEmpty) "{}" else call.arguments.toString,
                   serverSide = false
                 )
-              }
-              pending.clear()
-              val finishReason = FinishReason.fromOpenAI(reason) match {
-                case FinishReason.stop if streamedToolCalls => FinishReason.tool_calls
-                case other                                  => other
-              }
-              out += Finish(finishReason, Some(reason))
+                if (args.nonEmpty) {
+                  call.arguments.append(args)
+                  out += ToolCallDelta(tc.index, args)
+                }
+
+              case Some(call) =>
+                if (args.nonEmpty) {
+                  call.arguments.append(args)
+                  out += ToolCallDelta(tc.index, args)
+                }
             }
           }
-        }
 
-        chunk.usage.foreach { u =>
-          if (!lastUsage.contains(u)) {
-            lastUsage = Some(u)
-            out += Usage(u)
+          choice.finish_reason.foreach { reason =>
+            val streamedToolCalls = pending.nonEmpty
+            pending.toSeq.sortBy(_._1).foreach { case (index, call) =>
+              out += ToolCall(
+                index,
+                call.callId,
+                call.toolName,
+                if (call.arguments.isEmpty) "{}" else call.arguments.toString,
+                serverSide = false
+              )
+            }
+            pending.clear()
+            val finishReason = FinishReason.fromOpenAI(reason) match {
+              case FinishReason.stop if streamedToolCalls => FinishReason.tool_calls
+              case other                                  => other
+            }
+            out += Finish(finishReason, Some(reason))
           }
         }
-
-        out.toList
       }
+
+      chunk.usage.foreach { u =>
+        if (!lastUsage.contains(u)) {
+          lastUsage = Some(u)
+          out += Usage(u)
+        }
+      }
+
+      out.toList
     }
+  }
 
   private final class ResponseItem(
     val ordinal: Int,

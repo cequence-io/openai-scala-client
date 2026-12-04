@@ -3,11 +3,15 @@ package io.cequence.openaiscala.service.impl
 import io.cequence.openaiscala.JsonFormats.chatCompletionToolFormat
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.OpenAIScalaClientException
-import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema, ModelId, UserMessage}
-import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
+import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema, Models, UserMessage}
+import io.cequence.openaiscala.domain.settings.{
+  CreateChatCompletionSettings,
+  ReasoningEffort,
+  ToolChoiceMode
+}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
-import play.api.libs.json.{JsValue, Json}
+import play.api.libs.json.{JsObject, JsValue, Json}
 
 /**
  * `ChatCompletionBodyMaker.createToolBodyParams` (shared by the sync and the typed streamed
@@ -18,9 +22,10 @@ class ChatToolBodyParamsSpec extends AnyWordSpec with Matchers {
   private object maker extends ChatCompletionBodyMaker {
     def toolParams(
       tools: Seq[ChatCompletionTool],
-      choice: Option[String]
+      choice: Option[String],
+      mode: Option[ToolChoiceMode] = None
     ): Map[String, JsValue] =
-      createToolBodyParams(tools, choice).collect { case (param, Some(json)) =>
+      createToolBodyParams(tools, choice, mode).collect { case (param, Some(json)) =>
         param.toString -> json
       }.toMap
 
@@ -51,6 +56,44 @@ class ChatToolBodyParamsSpec extends AnyWordSpec with Matchers {
   )
 
   "createToolBodyParams" should {
+
+    "send a tool choice mode - a forced function wins over it (since 2.1.0)" in {
+      maker.toolParams(Seq(weather), None, Some(ToolChoiceMode.Required))(
+        "tool_choice"
+      ) shouldBe Json.toJson("required")
+      maker.toolParams(Seq(weather), None, Some(ToolChoiceMode.Disabled))(
+        "tool_choice"
+      ) shouldBe Json.toJson("none")
+      (maker.toolParams(Seq(weather), Some("get_weather"), Some(ToolChoiceMode.Disabled))(
+        "tool_choice"
+      ) \ "function" \ "name").as[String] shouldBe "get_weather"
+      maker.toolParams(Seq(weather), None).get("tool_choice") shouldBe None
+    }
+
+    "send a raw parameter schema as written, closed in strict mode (since 2.1.0)" in {
+      val raw = Json
+        .parse(
+          """{"type":"object","properties":{"item":{"$ref":"#/$defs/Item"}},"required":["item"],
+          |"$defs":{"Item":{"type":"object","properties":{"sku":{"type":"string","pattern":"^[A-Z]+$"}},"required":["sku"]}}}""".stripMargin
+        )
+        .as[JsObject]
+
+      val loose = maker.toolParams(
+        Seq(FunctionTool("order", parameters = JsonSchema.Raw(raw))),
+        None
+      )
+      (loose("tools")(0) \ "function" \ "parameters").as[JsObject] shouldBe raw
+
+      val strict = maker.toolParams(
+        Seq(FunctionTool("order", parameters = JsonSchema.Raw(raw), strict = Some(true))),
+        None
+      )
+      val parameters = (strict("tools")(0) \ "function" \ "parameters").as[JsObject]
+      (parameters \ "additionalProperties").as[Boolean] shouldBe false
+      (parameters \ "$defs" \ "Item" \ "additionalProperties").as[Boolean] shouldBe false
+      (parameters \ "$defs" \ "Item" \ "properties" \ "sku" \ "pattern")
+        .as[String] shouldBe "^[A-Z]+$"
+    }
 
     "emit OpenAI-shaped tools and a forced tool_choice" in {
       val params = maker.toolParams(Seq(weather), Some("get_weather"))
@@ -90,7 +133,7 @@ class ChatToolBodyParamsSpec extends AnyWordSpec with Matchers {
 
     "keep reasoning_effort 'none' for gpt-6-luna/sol but lift it to 'low' for gpt-6-astra" in {
       val none = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_luna,
+        model = Models.openai.gpt_6_luna,
         max_tokens = Some(100),
         temperature = Some(0.2),
         reasoning_effort = Some(ReasoningEffort.none)
@@ -101,30 +144,30 @@ class ChatToolBodyParamsSpec extends AnyWordSpec with Matchers {
       luna.get("max_tokens") shouldBe None
       luna("temperature") shouldBe Json.toJson(1d)
 
-      maker.body(none.copy(model = ModelId.gpt_6_sol))("reasoning_effort") shouldBe
+      maker.body(none.copy(model = Models.openai.gpt_6_sol))("reasoning_effort") shouldBe
         Json.toJson("none")
-      maker.body(none.copy(model = "global." + ModelId.bedrock_openai_gpt_6_sol))(
+      maker.body(none.copy(model = "global." + Models.bedrock.gpt_6_sol))(
         "reasoning_effort"
       ) shouldBe Json.toJson("none")
-      maker.body(none.copy(model = ModelId.gpt_6_astra))("reasoning_effort") shouldBe
+      maker.body(none.copy(model = Models.openai.gpt_6_astra))("reasoning_effort") shouldBe
         Json.toJson("low")
-      maker.body(none.copy(model = ModelId.gpt_6_1_sol))("reasoning_effort") shouldBe
+      maker.body(none.copy(model = Models.openai.gpt_6_1_sol))("reasoning_effort") shouldBe
         Json.toJson("low")
     }
 
     "force reasoning_effort 'none' for gpt-6-luna/sol function tools on chat completions" in {
       val high = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_luna,
+        model = Models.openai.gpt_6_luna,
         reasoning_effort = Some(ReasoningEffort.high)
       )
 
       maker.toolSettings(high).reasoning_effort shouldBe Some(ReasoningEffort.none)
       maker
-        .toolSettings(high.copy(model = ModelId.gpt_6_sol, reasoning_effort = None))
+        .toolSettings(high.copy(model = Models.openai.gpt_6_sol, reasoning_effort = None))
         .reasoning_effort shouldBe Some(ReasoningEffort.none)
-      maker.toolsViaResponses(ModelId.gpt_6_luna) shouldBe false
-      maker.toolsViaResponses(ModelId.gpt_6_astra) shouldBe true
-      maker.toolsViaResponses(ModelId.gpt_6_1_sol) shouldBe true
+      maker.toolsViaResponses(Models.openai.gpt_6_luna) shouldBe false
+      maker.toolsViaResponses(Models.openai.gpt_6_astra) shouldBe true
+      maker.toolsViaResponses(Models.openai.gpt_6_1_sol) shouldBe true
     }
   }
 

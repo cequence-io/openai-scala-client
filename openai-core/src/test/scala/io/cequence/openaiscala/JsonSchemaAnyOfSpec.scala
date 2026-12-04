@@ -177,6 +177,42 @@ class JsonSchemaAnyOfSpec extends AnyWordSpec with Matchers {
       )
       mapForm("additionalProperties") shouldBe false
     }
+
+    "close a raw schema's nullable object - on every strict path" in {
+      val raw = JsonSchema.Raw(
+        Json.obj(
+          "type" -> "object",
+          "properties" -> Json.obj(
+            "meta" -> Json.obj("type" -> Json.arr("object", "null")),
+            "tags" -> Json.obj(
+              "type" -> "array",
+              "items" -> Json.obj("type" -> Json.arr("null", "object"))
+            )
+          ),
+          "required" -> Json.arr("meta", "tags")
+        )
+      )
+
+      def closed(json: play.api.libs.json.JsValue) =
+        Seq(
+          json \ "additionalProperties",
+          json \ "properties" \ "meta" \ "additionalProperties",
+          json \ "properties" \ "tags" \ "items" \ "additionalProperties"
+        ).map(_.toOption)
+
+      val allClosed = Seq.fill(3)(Some(play.api.libs.json.JsFalse))
+
+      // the chat completions body and the Responses API's function tools (the map walker,
+      // which reads a type array's elements wrapped in Some)
+      val strictMap = OpenAIChatCompletionExtra.toStrictSchema(Left(raw))
+      closed(io.cequence.wsclient.JsonUtil.toJson(strictMap)) shouldBe allClosed
+
+      // strict function tools and the structured output of Anthropic / the Agents adapter
+      JsonSchema.setAdditionalPropertiesToFalse(raw, overrideExisting = true) match {
+        case JsonSchema.Raw(json) => closed(json) shouldBe allClosed
+        case other                => fail(s"not raw: $other")
+      }
+    }
   }
 
   "an object schema" should {

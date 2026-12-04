@@ -1,7 +1,9 @@
 package io.cequence.openaiscala.typesafe.service.impl
 
+import io.cequence.openaiscala.domain.settings.AdapterOnlyParams
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
-import io.cequence.openaiscala.JsonFormats.eitherJsonSchemaWrites
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain._
 import io.cequence.openaiscala.domain.response.{
@@ -70,8 +72,18 @@ private[service] class OpenAITypeSafeChatCompletionService(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The TypeSafe System One adapter") {
-      Future
+    createChatCompletionCall(messages, settings).toFuture
+
+  // native: the wrapped service's systemOne call; the planning fails the call, per run
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    ToolApprovalSettingsOps.refusingDecisionsCall(
+      settings,
+      "The TypeSafe System One adapter"
+    ) {
+      AsyncCall
         .fromTry(Try {
           // the messages and the schema they are asked about - in json_object mode, the JSON
           // helper's fallback for a model it does not list as json_schema-capable, the schema
@@ -81,10 +93,13 @@ private[service] class OpenAITypeSafeChatCompletionService(
               val schemaDef = settings.jsonSchema.getOrElse(
                 fail("response_format_type is json_schema but no jsonSchema was set.")
               )
-              Some(messages -> Json.toJson(schemaDef.structure))
+              Some(messages -> TypeSafeChatMapping.schemaJson(schemaDef))
 
             case Some(ChatCompletionResponseFormatType.json_object) =>
-              OpenAIChatCompletionExtra.jsonSchemaFromPrompt(messages)
+              OpenAIChatCompletionExtra.jsonSchemaFromPrompt(messages).map {
+                case (promptMessages, promptSchema) =>
+                  promptMessages -> TypeSafeChatMapping.resolved(promptSchema)
+              }
 
             case _ => None
           }).getOrElse(
@@ -112,7 +127,7 @@ private[service] class OpenAITypeSafeChatCompletionService(
           )
         })
         .flatMap { case (plan, state, threshold) =>
-          underlying.systemOne(state, plan.questions, settings.model).map { response =>
+          underlying.systemOneCall(state, plan.questions, settings.model).map { response =>
             toChatCompletionResponse(
               response,
               SchemaQuestions.assemble(plan, response.answers, threshold)
@@ -120,7 +135,7 @@ private[service] class OpenAITypeSafeChatCompletionService(
           }
         }
         // outside the flatMap: systemOne may also refuse a request before sending, by throwing
-        .recoverWith(repackAsOpenAIException)
+        .mapError(toOpenAIException)
     }
 
   private def toChatCompletionResponse(
@@ -192,6 +207,8 @@ private[service] object OpenAITypeSafeChatCompletionService {
 
     val extra = settings.extra_params.keys.toSeq.sorted
       .filterNot(_ == CreateChatCompletionSettingsOps.NoulThresholdParam)
+      // an observation context is the observe adapter's, never sent
+      .filterNot(AdapterOnlyParams.keys.contains)
       .map(key => s"extra_params.$key")
 
     standard ++ extra

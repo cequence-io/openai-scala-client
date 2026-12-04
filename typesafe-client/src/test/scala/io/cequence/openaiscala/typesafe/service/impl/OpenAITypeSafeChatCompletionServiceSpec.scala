@@ -113,6 +113,98 @@ class OpenAITypeSafeChatCompletionServiceSpec extends AnyWordSpec with Matchers 
       stub.lastModel shouldBe Some("jev-1.14.0")
     }
 
+    "resolve a schema as written in the JSON-object fallback, as in json_schema mode" in {
+      import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
+
+      implicit val scheduler: AsyncScheduler = AsyncScheduler.default
+
+      // a Pydantic-style schema: the department an enum behind a $ref into $defs
+      val raw = JsonSchemaDef(
+        name = "triage",
+        strict = true,
+        structure = Left(
+          JsonSchema.Raw(
+            Json.obj(
+              "type" -> "object",
+              "properties" -> Json.obj(
+                "department" -> Json.obj("$ref" -> "#/$defs/Department"),
+                "is_urgent" -> Json
+                  .obj("type" -> "boolean", "description" -> "Conveys urgency")
+              ),
+              "required" -> Json.arr("department", "is_urgent"),
+              "$defs" -> Json.obj(
+                "Department" -> Json.obj(
+                  "type" -> "string",
+                  "enum" -> Json.arr("billing", "technical")
+                )
+              )
+            )
+          )
+        )
+      )
+
+      val stub = new Stub(answers)
+      val service = TypeSafeServiceFactory.asOpenAI(stub)
+
+      // an unlisted model: the schema rides in the prompt, refs and all
+      val json =
+        await(
+          service.createChatCompletionWithJSON[JsValue](
+            Seq(UserMessage("I was charged twice!")),
+            jsonSchemaSettings.copy(
+              model = "pplx-decider-v1.2",
+              response_format_type = None,
+              jsonSchema = Some(raw)
+            )
+          )
+        )
+
+      json shouldBe Json.obj("department" -> "billing", "is_urgent" -> true)
+      stub.lastQuestions("department") shouldBe
+        ChoiceQuestion.ofLabels("Department", "billing", "technical")
+    }
+
+    "read a schema as written without types in the JSON-object fallback, as in json_schema mode" in {
+      import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
+
+      implicit val scheduler: AsyncScheduler = AsyncScheduler.default
+
+      // an enum without a type - no $ref, no oneOf, no const
+      val raw = JsonSchemaDef(
+        name = "triage",
+        strict = false,
+        structure = Left(
+          JsonSchema.Raw(
+            Json.obj(
+              "type" -> "object",
+              "properties" -> Json.obj(
+                "department" -> Json.obj("enum" -> Json.arr("billing", "technical")),
+                "is_urgent" -> Json
+                  .obj("type" -> "boolean", "description" -> "Conveys urgency")
+              ),
+              "required" -> Json.arr("department", "is_urgent")
+            )
+          )
+        )
+      )
+
+      val stub = new Stub(answers)
+      val json = await(
+        TypeSafeServiceFactory
+          .asOpenAI(stub)
+          .createChatCompletionWithJSON[JsValue](
+            Seq(UserMessage("I was charged twice!")),
+            jsonSchemaSettings.copy(
+              model = "pplx-decider-v1.2",
+              response_format_type = None,
+              jsonSchema = Some(raw)
+            )
+          )
+      )
+
+      json shouldBe Json.obj("department" -> "billing", "is_urgent" -> true)
+    }
+
     "fill confidence fields from the answers instead of asking for them" in {
       val stub = new Stub(answers)
       val withConfidences = jsonSchemaSettings.copy(
