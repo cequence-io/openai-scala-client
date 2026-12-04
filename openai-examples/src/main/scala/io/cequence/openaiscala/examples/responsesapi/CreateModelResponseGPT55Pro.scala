@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.responsesapi
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.{CreateModelResponseSettings, Inputs}
 import io.cequence.openaiscala.examples.Example
 
@@ -14,7 +14,7 @@ object CreateModelResponseGPT55Pro extends Example {
     service
       .createModelResponse(
         Inputs.Text("What is the capital of Norway? One word."),
-        settings = CreateModelResponseSettings(model = ModelId.gpt_5_5_pro)
+        settings = CreateModelResponseSettings(model = Models.openai.gpt_5_5_pro)
       )
       .map { response =>
         println(s"Response: ${response.outputText.getOrElse("N/A")}")

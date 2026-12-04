@@ -26,7 +26,7 @@ Evaluating model outputs with OpenAI's graders.
         role = ChatRole.Assistant
       )
     ),
-    model = ModelId.gpt_5_4_mini,
+    model = Models.openai.gpt_5_4_mini,
     name = "helpfulness_scorer",
     range = Seq(0.0, 1.0)
   )
@@ -47,11 +47,11 @@ Evaluating model outputs with OpenAI's graders.
 An example how to count message tokens:
 ```scala
 import io.cequence.openaiscala.service.OpenAICountTokensHelper
-import io.cequence.openaiscala.domain.{AssistantMessage, BaseMessage, FunctionSpec, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{AssistantMessage, BaseMessage, FunctionSpec, Models, SystemMessage, UserMessage}
 
 class MyCompletionService extends OpenAICountTokensHelper {
   def exec = {
-    val model = ModelId.gpt_5_6_luna
+    val model = Models.openai.gpt_5_6_luna
 
     // messages to be sent to OpenAI
     val messages: Seq[BaseMessage] = Seq(
@@ -69,11 +69,11 @@ class MyCompletionService extends OpenAICountTokensHelper {
 An example how to count message tokens when a function is involved:
 ```scala
 import io.cequence.openaiscala.service.OpenAICountTokensHelper
-import io.cequence.openaiscala.domain.{BaseMessage, FunctionSpec, ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{BaseMessage, FunctionSpec, Models, SystemMessage, UserMessage}
 
 class MyCompletionService extends OpenAICountTokensHelper {
   def exec = {
-    val model = ModelId.gpt_5_6_luna
+    val model = Models.openai.gpt_5_6_luna
     
     // messages to be sent to OpenAI
     val messages: Seq[BaseMessage] = 

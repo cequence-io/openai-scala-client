@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.decisions.{
   CreateDecisionSettings,
   DecisionAnswer,
@@ -199,9 +201,9 @@ object JevDangerZoneSmokeTest {
         Future
           .sequence(
             Seq(
-              DecisionModelId.jev_preview,
-              DecisionModelId.jev_1_14_0,
-              DecisionModelId.jev_latest
+              Models.typesafe.jev_preview,
+              Models.typesafe.jev_1_14_0,
+              Models.typesafe.jev_latest
             ).map(model =>
               jev
                 .systemOne("x", Map("q" -> NoulQuestion("Is this a test?")), model)
@@ -216,7 +218,7 @@ object JevDangerZoneSmokeTest {
 
       _ <- section("an image in the state - Jev 1.13 and 1.14") {
         Future
-          .sequence(Seq(DecisionModelId.jev_1_13_0, DecisionModelId.jev_1_14_0).map { model =>
+          .sequence(Seq(Models.typesafe.jev_1_13_0, Models.typesafe.jev_1_14_0).map { model =>
             jev
               .systemOne(Json.obj("photo" -> DecisionImage(redCircle)), shapeQuestions, model)
               .map(model -> _)
@@ -261,7 +263,7 @@ object JevDangerZoneSmokeTest {
                 None
               )
             ),
-            DecisionModelId.jev_1_14_0
+            Models.typesafe.jev_1_14_0
           )
           .map { r =>
             check(
@@ -292,7 +294,7 @@ object JevDangerZoneSmokeTest {
                 Some(JsString("Which example looks like `photo`?"))
               )
             ),
-            DecisionModelId.jev_1_14_0
+            Models.typesafe.jev_1_14_0
           )
           .map { r =>
             check(
@@ -313,7 +315,7 @@ object JevDangerZoneSmokeTest {
               "green_box" -> BoxQuestion("the green triangle in `photo`"),
               "has_green" -> NoulQuestion("Is there a green triangle in `photo`?")
             ),
-            DecisionModelId.jev_1_14_0
+            Models.typesafe.jev_1_14_0
           )
           .map { r =>
             val red = r.box("red_box")
@@ -333,7 +335,7 @@ object JevDangerZoneSmokeTest {
           jev.systemOne(
             Json.obj("photo" -> DecisionImage(twoShapes)),
             Map("red_box" -> BoxQuestion("the red rectangle in `photo`")),
-            DecisionModelId.jev_1_13_0
+            Models.typesafe.jev_1_13_0
           )
         )(e =>
           e.isInstanceOf[TypeSafeScalaApiUsageException] &&
@@ -356,7 +358,7 @@ object JevDangerZoneSmokeTest {
         asOpenAI
           .createChatCompletionWithJSON[Colour](
             Seq(UserSeqMessage(Seq(TextContent("A photo."), ImageURLContent(dataUrl)))),
-            CreateChatCompletionSettings(DecisionModelId.jev_latest)
+            CreateChatCompletionSettings(Models.typesafe.jev_latest)
           )
           .map { colour =>
             check(colour.red, s"answered $colour")
@@ -370,7 +372,7 @@ object JevDangerZoneSmokeTest {
         asOpenAI
           .createChatCompletionWithJSON[Detection](
             Seq(UserSeqMessage(Seq(TextContent("A photo."), ImageURLContent(dataUrl)))),
-            CreateChatCompletionSettings(DecisionModelId.jev_1_14_0)
+            CreateChatCompletionSettings(Models.typesafe.jev_1_14_0)
           )
           .map { detection =>
             check(detection.visible, s"not visible: $detection")
@@ -386,7 +388,7 @@ object JevDangerZoneSmokeTest {
         jev
           .decide[Detection](
             Json.obj("photo" -> DecisionImage(twoShapes)),
-            DecisionModelId.jev_1_14_0
+            Models.typesafe.jev_1_14_0
           )
           .map { decision =>
             check(
@@ -423,7 +425,7 @@ object JevDangerZoneSmokeTest {
                 Some("shape")
               )
             ),
-            CreateDecisionSettings(Some(DecisionModelId.jev_1_14_0))
+            CreateDecisionSettings(Some(Models.typesafe.jev_1_14_0))
           )
           .map { decision =>
             val red = decision.answer("red").collect { case p: DecisionAnswer.Predicate =>
@@ -503,7 +505,7 @@ object JevDangerZoneSmokeTest {
         )
         Future
           .sequence(for {
-            model <- Seq(DecisionModelId.jev_1_13_0, DecisionModelId.jev_1_14_0)
+            model <- Seq(Models.typesafe.jev_1_13_0, Models.typesafe.jev_1_14_0)
             (text, expected) <- tickets
           } yield jev.systemOne(text, team, model).map { r =>
             (

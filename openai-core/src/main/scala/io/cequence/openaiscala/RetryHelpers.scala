@@ -1,7 +1,9 @@
 package io.cequence.openaiscala
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.concurrent.AsyncScheduler
-import io.cequence.openaiscala.RetryHelpers.{RetrySettings, retry}
+import io.cequence.openaiscala.RetryHelpers.{RetrySettings, retry, retryCall}
 import io.cequence.openaiscala.service.FailoverLogLevel
 import org.slf4j.LoggerFactory
 
@@ -62,6 +64,40 @@ object RetryHelpers {
     )
   }
 
+  /**
+   * [[retry]] as a lazy call (since 2.1.0): each run tries `fun()` anew, with the same ladder,
+   * lines and limits - on ZIO natively (the backoff is the runtime's sleep, interrupting the
+   * call stops the try in flight).
+   */
+  private[openaiscala] def retryCall[T](
+    fun: () => AsyncCall[T],
+    maxAttempts: Int,
+    failureMessage: Option[String] = None,
+    log: Option[String => Unit] = Some(println),
+    isRetryable: Throwable => Boolean = {
+      case Retryable(_) => true
+      case _            => false
+    },
+    includeExceptionMessage: Boolean = false
+  )(
+    implicit scheduler: AsyncScheduler,
+    retrySettings: RetrySettings
+  ): AsyncCall[T] =
+    RetryEngine.runCall[Unit, T, Nothing, T](
+      Seq(((), "")),
+      _ => fun(),
+      RetryEngine.Config[T, Nothing, T](
+        accept = (r: T) => Right(r),
+        retrySettings = retrySettings.copy(maxRetries = maxAttempts - 1),
+        isRetryable = isRetryable,
+        neverRetry = (_: Throwable) => false,
+        failureMessage = failureMessage,
+        labelLines = false,
+        includeExceptionMessage = includeExceptionMessage,
+        log = log
+      )
+    )
+
   final case class RetrySettings(
     maxRetries: Int = 5,
     delayOffset: FiniteDuration = 2.seconds,
@@ -108,6 +144,31 @@ trait RetryHelpers {
         includeExceptionMessage
       )
     }
+  }
+
+  /** [[FutureWithRetry]] for a lazy call (since 2.1.0) - see [[RetryHelpers.retryCall]]. */
+  implicit class CallWithRetry[T](op: => AsyncCall[T]) {
+
+    def retryOnFailure(
+      failureMessage: Option[String] = None,
+      log: Option[String => Unit] = Some(println),
+      isRetryable: Throwable => Boolean = {
+        case Retryable(_) => true
+        case _            => false
+      },
+      includeExceptionMessage: Boolean = false
+    )(
+      implicit retrySettings: RetrySettings,
+      scheduler: AsyncScheduler
+    ): AsyncCall[T] =
+      retryCall(
+        () => op,
+        maxAttempts = retrySettings.maxRetries + 1,
+        failureMessage,
+        log,
+        isRetryable,
+        includeExceptionMessage
+      )
   }
 
   implicit class FutureWithFailover[IN, T](

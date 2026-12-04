@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.concurrent.Futures
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.guardrails.{GuardrailCheck, ModelGuardrailSettings}
@@ -153,11 +155,11 @@ object ScaleDownSmokeTest {
     val target = arg("target").getOrElse("openrouter")
     val (provider, model) = target match {
       case "openrouter" =>
-        DecisionProviderSettings.openRouter -> DecisionModelId.openrouter_scaledown_classify_1
+        DecisionProviderSettings.openRouter -> Models.openRouter.scaledown_classify_1
       case "vercel" =>
-        DecisionProviderSettings.vercel -> DecisionModelId.vercel_scaledown_classify_1
+        DecisionProviderSettings.vercel -> Models.vercel.scaledown_classify_1
       case "scaledown" =>
-        DecisionProviderSettings.scaleDown -> DecisionModelId.scaledown_classify_1
+        DecisionProviderSettings.scaleDown -> Models.scaledown.classify_1
       case other => sys.error(s"target=$other - use openrouter, vercel or scaledown")
     }
     val pace =

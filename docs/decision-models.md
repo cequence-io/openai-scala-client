@@ -136,9 +136,9 @@ evaluated independently in one call. Requires `TYPESAFE_API_KEY` (optional `TYPE
 ```
 
 Every response carries token usage (`usage.input_tokens` is what you are billed for, `output_tokens` is currently free and
-grows with the number of questions). Model names come from `typeSafe.listModels`, or as constants from `DecisionModelId`
-(every decision model the module reaches, `jev_latest` to `vercel_laya_free`; `TypeSafeModelId`, its 1.4.0 name, still
-compiles as a deprecated alias of it); `TypeSafeServiceFactory.withEngine(engine)`
+grows with the number of questions). Model names come from `typeSafe.listModels`, or as constants from `Models.decision`
+(every decision model the module reaches, by provider - `Models.decision.typesafe.jev_latest`,
+`Models.decision.vercel.laya_free`; the deprecated `DecisionModelId` keeps 2.0.1's); `TypeSafeServiceFactory.withEngine(engine)`
 shares one engine with the other providers. The wire format is pinned against TypeSafe's published OpenAPI spec and the
 official Python SDK's fixtures in the module's tests, and `examples/typesafe/TypeSafeSmokeTest` runs every question shape,
 JSON states, parallel calls, the retry adapter and the error mapping against the live API (`jev-latest` resolves to a dated
@@ -241,7 +241,7 @@ the `SystemOneResponse`.
   import io.cequence.openaiscala.domain._
   import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
   import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
-  import io.cequence.openaiscala.typesafe.domain.{SystemOneResponse, DecisionModelId}
+  import io.cequence.openaiscala.typesafe.domain.SystemOneResponse
   import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
 
   val service = TypeSafeServiceFactory.asOpenAI()   // an OpenAIChatCompletionService; TYPESAFE_API_KEY
@@ -267,7 +267,7 @@ the `SystemOneResponse`.
       SystemMessage("You triage support tickets for a payments platform."),   // -> state.instructions
       UserMessage("My Stripe connection has been failing for 3 days. I'm losing sales, please help ASAP.")  // -> state.message
     ),
-    CreateChatCompletionSettings(model = DecisionModelId.jev_latest).withJsonSchema(triageSchema)
+    CreateChatCompletionSettings(model = Models.typesafe.jev_latest).withJsonSchema(triageSchema)
   ).map { case (triage, response) =>
     triage                                                        // Triage(technical, true, 4, List(payments, integration))
     response.originalResponse.collect { case r: SystemOneResponse =>
@@ -334,7 +334,7 @@ features - dreamer-ready, not yet production-grade in TypeSafe's words, each beh
       "mug"     -> BoxQuestion("the coffee mug in `photo`"),
       "has_mug" -> NoulQuestion("Is there a coffee mug in `photo`?")
     ),
-    DecisionModelId.jev_1_14_0
+    Models.typesafe.jev_1_14_0
   ).map { r =>
     if (r.noul("has_mug").noul > 0.5) crop(kitchen, r.box("mug").box.padded(0.05).inPixels(width, height))
   }
@@ -367,9 +367,9 @@ Decisions interface** (`TypeSafeServiceFactory.asOpenAIDecisions(DecisionProvide
 
   TypeSafeServiceFactory.asOpenAI().createChatCompletionWithJSON[Detection](
     Seq(UserSeqMessage(Seq(TextContent("A photo."), ImageURLContent(dataUrl)))),
-    CreateChatCompletionSettings(DecisionModelId.jev_1_14_0)
+    CreateChatCompletionSettings(Models.typesafe.jev_1_14_0)
   )                                                          // Detection(BoundingBox(0.49, 0.81, 0.26, 0.5), true)
-  jev.decide[Detection](Json.obj("photo" -> DecisionImage(bytes)), DecisionModelId.jev_1_14_0)
+  jev.decide[Detection](Json.obj("photo" -> DecisionImage(bytes)), Models.typesafe.jev_1_14_0)
 ```
 
 Live 2026-10-14 (`examples/typesafe/JevDangerZoneSmokeTest`, 16 sections, all passed): a red
@@ -392,7 +392,9 @@ setting in TypeSafe's console, not an API flag.
 ## Liquid AI (d1) 💧
 
 [Liquid AI](https://www.liquid.ai/)'s decision models - **d1** (launched 2026-09-30), its successor **d1.1** (2026-10-27,
-the same price) and the stronger **d1-ultra** (2026-10-15) - are served on the **same System One API as TypeSafe's Jev** - the same `state` + typed `questions` in,
+the same price) and the stronger **d1-ultra** (2026-10-15), plus **d1.2** / **d1.2-ultra** (2026-11-16) and **d1.3-ultra**
+(listed 2026-11-30; all three answered the client's questions live on 2026-12-02 - d1.2's new answer types, reading a
+text / number / date, spans, boxes and multi-select choices, and its audio input are not modelled yet) - are served on the **same System One API as TypeSafe's Jev** - the same `state` + typed `questions` in,
 calibrated probabilities out - so the TypeSafe lib (`openai-scala-typesafe-client`) talks to them unchanged; only the host,
 the key and the model differ:
 
@@ -456,7 +458,7 @@ Liquid's code (e.g. `model_unavailable`) in `errorType`. See
 **d1-ultra** (2026-10-15, [launch post](https://www.liquid.ai/blog/d1-ultra)): Liquid's strongest decision model - a
 larger open-weight base with Liquid's training, 44 languages, 65 on Artificial Analysis' Decision Index, better accuracy
 and calibration than d1 and Jev 1.14 across Liquid's 112 evaluations - on the same API, with images the same way
-(`DecisionModelId.liquid_d1_ultra`, in `models-supporting-json-schema`). It costs $0.042 per million input tokens, no
+(`Models.liquid.d1_ultra`, in `models-supporting-json-schema`). It costs $0.042 per million input tokens, no
 output; like d1, every question is billed as its own prompt - the state, its images and the question - so 40 questions
 over a short review bill 3,007 input tokens (Jev ~1,400, reading the state once). Live 2026-10-15
 (`LiquidD1SmokeTest model=d1-ultra`, `DecisionModelsLatencyBenchmark only=liquid`, `DecisionContextLatencyBenchmark
@@ -482,7 +484,7 @@ benchmark counts 20 tokens there, so 32,768 is about 31k tokens of Jev's count.
 **Images** (`d1` and `d1-ultra`, live 2026-10-07 / 2026-10-15): put `DecisionImage` parts anywhere in the state, as for Perplexity - the
 client lifts them into the top-level `images` array Liquid documents and leaves an `[image n]` marker where each stood
 (Liquid itself lifts only the parts of an array state and reads one nested in an object as text: blue at 0.56 instead of
-0.9999). Through `liquidAsOpenAI(defaultModel = DecisionModelId.liquid_d1)` the image content of user messages goes there
+0.9999). Through `liquidAsOpenAI(defaultModel = Models.liquid.d1)` the image content of user messages goes there
 too. At most 8 images, 10,000 32 x 32 patches in all and an aspect ratio of 100 - each a quick 422 - as base64 PNG, JPEG
 or WebP (a GIF is refused, despite the docs); an image costs 1.5 input tokens per patch for every question.
 
@@ -494,15 +496,15 @@ or WebP (a GIF is refused, despite the docs); an image costs 1.5 input tokens pe
   liquid.systemOne(
     Json.obj("note" -> "A photo from a customer.", "photo" -> DecisionImage(Files.readAllBytes(photo))),
     Map("damaged" -> NoulQuestion("Is the product in the photo damaged?")),
-    DecisionModelId.liquid_d1_ultra
+    Models.liquid.d1_ultra
   )
 
-  // or make it the service's default: TypeSafeServiceFactory.liquid(defaultModel = DecisionModelId.liquid_d1_ultra)
+  // or make it the service's default: TypeSafeServiceFactory.liquid(defaultModel = Models.liquid.d1_ultra)
 ```
 
 **Open d1** (2026-10-07): Liquid released the weights - d1-3B (text and images) and the experimental d1-omni-600M (text and
 images or audio) - with GGUF builds for llama.cpp's `/v1/systemone`. `DecisionProviderSettings.llamaCpp` serves them (no key,
-`http://127.0.0.1:8080/`, the router-mode ids `DecisionModelId.liquid_d1_3b_gguf` / `liquid_d1_omni_600m_gguf`), but the
+`http://127.0.0.1:8080/`, the router-mode ids `Models.liquid.d1_3b_gguf` / `liquid_d1_omni_600m_gguf`), but the
 llama.cpp release of the same day (b11476) cannot load them yet ("unsupported decision model type: d1") - the provider was
 verified live with the decision models llama.cpp does run (Julia-1, Laya). Audio is not supported here: no server takes it
 yet (Liquid's API ignores an `audio` field). See
@@ -540,8 +542,8 @@ key (`PERPLEXITY_API_KEY`, else `SONAR_API_KEY`) and the model differ. Input cos
 | `listModels` | returns the one model without a request (Perplexity's `/v1/models` lists its Agent API models) |
 
 ```scala
-  import io.cequence.openaiscala.domain.{TextContent, UserSeqMessage, VLMContent}
-  import io.cequence.openaiscala.typesafe.domain.{ChoiceQuestion, DecisionImage, NoulQuestion, ScoreQuestion, DecisionModelId}
+  import io.cequence.openaiscala.domain.{Models, TextContent, UserSeqMessage, VLMContent}
+  import io.cequence.openaiscala.typesafe.domain.{ChoiceQuestion, DecisionImage, NoulQuestion, ScoreQuestion}
   import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
   import play.api.libs.json.Json
   import java.nio.file.{Files, Paths}
@@ -581,7 +583,7 @@ key (`PERPLEXITY_API_KEY`, else `SONAR_API_KEY`) and the model differ. Input cos
 
   service.createChatCompletionWithJSON[Square](
     Seq(UserSeqMessage(TextContent("Which color is the square?") +: VLMContent.of(square, "square.png"))),
-    CreateChatCompletionSettings(model = DecisionModelId.pplx_decider_v1_1_27b).withJsonSchema(squareSchema)
+    CreateChatCompletionSettings(model = Models.perplexity.pplx_decider_v1_1_27b).withJsonSchema(squareSchema)
   )  // Square(blue, 0.99) - a `color` enum plus a `color_confidence` number
 ```
 
@@ -690,8 +692,8 @@ array, as the gateway's AI SDK sends them.
   val gateway = TypeSafeServiceFactory(DecisionProviderSettings.vercel) // AI_GATEWAY_API_KEY
 
   gateway.listModels                                                     // the six decision models
-  gateway.systemOne(review, questions, DecisionModelId.vercel_laya_free) // Laya, free tier
-  gateway.systemOne(review, questions, DecisionModelId.vercel_jev)       // Jev, with paid credits
+  gateway.systemOne(review, questions, Models.vercel.laya_free) // Laya, free tier
+  gateway.systemOne(review, questions, Models.vercel.jev)       // Jev, with paid credits
 ```
 
 Live 2026-10-10 on a free-tier team (a card on file unlocks the free credits, which cover Laya only): Laya answered the
@@ -833,7 +835,7 @@ unchanged (`decide[T]`, re-ranking, the guardrails, the OpenAI interface with sy
 
   // the same rules on OpenRouter (and Vercel) for its scaledown/ models only
   val openRouter = TypeSafeServiceFactory(DecisionProviderSettings.openRouter)
-  openRouter.systemOne(Json.obj("ticket" -> ticket), questions, DecisionModelId.openrouter_scaledown_classify_1)
+  openRouter.systemOne(Json.obj("ticket" -> ticket), questions, Models.openRouter.scaledown_classify_1)
 ```
 
 - the state: text as it is; ScaleDown's own `{text, document, document_mime_type}` as it is (a base64 PDF, TIFF or image);
@@ -872,12 +874,13 @@ through **`DecisionProviderSettings`**, the decision-model counterpart of `ChatP
 a protocol of its own; its preset translates the questions and answers, so every routine on a decision service runs on it:
 
 ```scala
-  import io.cequence.openaiscala.typesafe.domain.{DecisionProvider, DecisionModelId}
+  import io.cequence.openaiscala.domain.Models
+  import io.cequence.openaiscala.typesafe.domain.DecisionProvider
   import io.cequence.openaiscala.typesafe.service.{DecisionProviderSettings, TypeSafeServiceFactory}
 
   val openRouter = TypeSafeServiceFactory(DecisionProviderSettings.openRouter)   // OPENROUTER_API_KEY
   openRouter.listModels                                                         // its 17 decision models (2026-10-09)
-  openRouter.systemOne(state, questions, DecisionModelId.openrouter_liquid_d1)
+  openRouter.systemOne(state, questions, Models.openRouter.liquid_d1)
 
   // behind the OpenAI interface (json_schema structured output); image content goes into the state where the host reads it
   val decider = TypeSafeServiceFactory.asOpenAI(DecisionProviderSettings.perplexity)
@@ -896,8 +899,8 @@ a protocol of its own; its preset translates the questions and answers, so every
 | `liquid` | `LIQUID_API_KEY` | `d1.1` (default), `d1`, `d1-ultra` | at most 128 questions; all read images (sent in a top-level `images` array) |
 | `gemini` | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-decision-1` | Google's own protocol (mapped), `POST v1beta/decisions`, the key in `x-goog-api-key`; images, at most 1,000 questions and 262,144 tokens |
 | `perplexity` | `PERPLEXITY_API_KEY` (or `SONAR_API_KEY`) | `pplx-decider-v1.3` (default), `pplx-decider-flash-v1.3`, `pplx-decider-v1.2`, `pplx-decider-flash-v1.2`, `pplx-decider-v1.1-27b`, `pplx-decider-v1-27b` | `POST /v1/decisions`, images of any size, at most 128 questions |
-| `openRouter` | `OPENROUTER_API_KEY` | Jev, d1, Perplexity's deciders (+ the `~perplexity/pplx-decider-latest` alias), OpenAI's Luna, Microsoft-Decision-1, Cloudflare's Clef (+ Flash, Omni), Solar Decide (+ Flash), Mercury Decide (+ free), Tev1, Kev 4B, NACE's Drex (1.5, 2.0), Span-01 (+ Lite), Span-02, ScaleDown's Classify-1, Jev 1.14, d1-ultra, and since 2026-10-21 / 27 d1.1 (+ the `~liquid/d1-latest` / `~liquid/d1-ultra-latest` aliases), Baseten's Elephant-1 / Mammoth-1 and NACE's Drex Max (listed, not called - no credits), and since 2026-11 Baseten's Joey-1, Morph's Reflex, NACE's Drex Max Finance (listed, not called) and Parallel's Decisions Fast (`parallel/decisions-fast:free`, web-grounded; live 2026-11-11 it answered a noul without criteria but refused questions with criteria - so schema-planned questions fail there), and since 2026-11-11 Google's Gemini Decision 1, HeyGen's Decision 1 (+ Turbo), Parallel's paid Decisions Fast (listed, not called) and Perplexity's v1.3 deciders (free, answered) | listed with `output_modalities=decisions`; images as `image_url` parts in the state (read by Clef Omni / Flash, Perplexity's decider, Luna, d1 and Mercury Decide; the others read them as text); Span-01 takes noul questions only (Span-02 all three kinds, and object states); `scaledown/` models get ScaleDown's text-only protocol |
-| `vercel` | `AI_GATEWAY_API_KEY` | `typesafe-ai/jev` (`jev`, `jev-1.13.0`, `jev-1.14.0`), `liquid/d1`, `liquid/d1-ultra`, `microsoft/microsoft-decision-1`, `openai/gpt-6-luna-decisions`, `perplexity/pplx-decider-v1.2` (+ Flash), `baseten/elephant-1`, `baseten/mammoth-1`, `convaiinnovations/laya` (+ free), `scaledown/scaledown-classify-1`, and since 2026-11-09 `perplexity/pplx-decider-v1.3` (+ Flash), `google/gemini-decision-1`, `nace-ai/drex-max-v1.1`, `parallel/parallel-decisions-fast` | `https://ai-gateway.vercel.sh/typesafe/`, images in the state; a free-tier team gets Laya, ScaleDown, Baseten's two, d1-ultra, Perplexity's v1.2 and v1.3 deciders and Drex Max v1.1 at 5 requests per minute (live 2026-10-29 / 11-16), the rest needs paid credits (Parallel's refuses the client's criteria form, as on OpenRouter) |
+| `openRouter` | `OPENROUTER_API_KEY` | Jev, d1, Perplexity's deciders (+ the `~perplexity/pplx-decider-latest` alias), OpenAI's Luna, Microsoft-Decision-1, Cloudflare's Clef (+ Flash, Omni), Solar Decide (+ Flash), Mercury Decide (+ free), Tev1, Kev 4B, NACE's Drex (1.5, 2.0), Span-01 (+ Lite), Span-02, ScaleDown's Classify-1, Jev 1.14, d1-ultra, and since 2026-10-21 / 27 d1.1 (+ the `~liquid/d1-latest` / `~liquid/d1-ultra-latest` aliases), Baseten's Elephant-1 / Mammoth-1 and NACE's Drex Max (listed, not called - no credits), and since 2026-11 Baseten's Joey-1, Morph's Reflex, NACE's Drex Max Finance (listed, not called) and Parallel's Decisions Fast (`parallel/decisions-fast:free`, web-grounded; live 2026-11-11 it answered a noul without criteria but refused questions with criteria - so schema-planned questions fail there), and since 2026-11-11 Google's Gemini Decision 1, HeyGen's Decision 1 (+ Turbo), Parallel's paid Decisions Fast (listed, not called) and Perplexity's v1.3 deciders (free, answered), and since 2026-11-16 d1.2 / d1.2-ultra / d1.3-ultra, Microsoft-Decision-1.1, Base Labs' Bison-1 / Groundhog-1 (listed, not called) and Ant Digital's free LingDT Decision Fast (`antdigital/lingdt-decision-fast-1.0:free`, answered 2026-12-02) | listed with `output_modalities=decisions`; images as `image_url` parts in the state (read by Clef Omni / Flash, Perplexity's decider, Luna, d1 and Mercury Decide; the others read them as text); Span-01 takes noul questions only (Span-02 all three kinds, and object states); `scaledown/` models get ScaleDown's text-only protocol |
+| `vercel` | `AI_GATEWAY_API_KEY` | `typesafe-ai/jev` (`jev`, `jev-1.13.0`, `jev-1.14.0`), `liquid/d1`, `liquid/d1-ultra`, `microsoft/microsoft-decision-1`, `openai/gpt-6-luna-decisions`, `perplexity/pplx-decider-v1.2` (+ Flash), `baseten/elephant-1`, `baseten/mammoth-1`, `convaiinnovations/laya` (+ free), `scaledown/scaledown-classify-1`, and since 2026-11-09 `perplexity/pplx-decider-v1.3` (+ Flash), `google/gemini-decision-1`, `nace-ai/drex-max-v1.1`, `parallel/parallel-decisions-fast`, and since 2026-11-16 `microsoft/decision-1.1`, `modaic/mo`, `nace-ai/drex-max-v1.2`, `baseten/bison-1`, `baseten/groundhog-1`, `liquid/d1.2`, `liquid/d1.3-ultra` (all answered on the free tier, 2026-12-02) | `https://ai-gateway.vercel.sh/typesafe/`, images in the state; a free-tier team gets Laya, ScaleDown, Baseten's two, d1-ultra, Perplexity's v1.2 and v1.3 deciders and Drex Max v1.1 at 5 requests per minute (live 2026-10-29 / 11-16), the rest needs paid credits (Parallel's refuses the client's criteria form, as on OpenRouter) |
 | `subq` | `SUBQ_API_KEY` | `subq-snap-1.2` (default), `subq-snap-latest`, `subq-snap-1.1`, `subq-snap-preview` | `https://api.subq.ai/`, at most 295,957 input tokens, up to 4 images as `{mediaType, base64}` objects in a top-level `images` array |
 | `sarvam` | `SARVAM_API_KEY` | `sarvam-prism` | `https://api.sarvam.ai/`, `POST /v2/systemone`, the key in `api-subscription-key`; text only, no question cap, 32,768 tokens per question |
 | `bespoke` | `BESPOKE_API_KEY` | `nimble-latest` (default), `nimble-v4-max` | `https://api.bespokelabs.ai/`, `POST /v1/systemone`, Bearer; text only, at most 64 questions, 256k tokens per question; not verified live |

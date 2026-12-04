@@ -4,7 +4,7 @@ import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.ChatCompletionTool.{MCPServerTool, SkillTool}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{JsonSchema, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, UserMessage}
 import io.cequence.openaiscala.gemini.domain.ChatRole.Model
 import io.cequence.openaiscala.gemini.domain.response.{
   Candidate,
@@ -21,9 +21,10 @@ import io.cequence.openaiscala.gemini.domain.{
   Tool
 }
 import io.cequence.openaiscala.gemini.service.GeminiService
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentCaptor
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, verify, when}
+import org.mockito.Mockito.{verify, when}
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.time.{Millis, Seconds, Span}
@@ -89,9 +90,11 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
 
       val request =
         ChatChunk.ToolApprovalRequest("mcpr_1", "t", "{}", Some("s"), "resp_1", Json.obj())
-      val decisions = CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+      val decisions = CreateChatCompletionSettings("gemini-2.5-flash")
         .setToolApprovalDecisions(Seq(request.approve))
-      val adapter = new OpenAIGeminiChatCompletionService(mock(classOf[GeminiService]))
+      val adapter = new OpenAIGeminiChatCompletionService(
+        CallTwinMocks.mockService(classOf[GeminiService])
+      )
 
       adapter
         .createChatCompletion(Seq(UserMessage("hi")), decisions)
@@ -129,7 +132,7 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
 
     "count the neutral tools' servers as MCP servers" in {
       val rule = OpenAIGeminiChatCompletionService.mcpCallRule(
-        CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash),
+        CreateChatCompletionSettings("gemini-2.5-flash"),
         Seq(deepwiki, FunctionTool("get_weather", parameters = JsonSchema.Object(Nil)))
       )
 
@@ -142,7 +145,7 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
   "createChatToolCompletion" should {
 
     def adapter(captor: ArgumentCaptor[GenerateContentSettings]) = {
-      val underlying = mock(classOf[GeminiService])
+      val underlying = CallTwinMocks.mockService(classOf[GeminiService])
       when(underlying.generateContent(any(), any())).thenReturn(
         Future.successful(
           GenerateContentResponse(
@@ -170,7 +173,7 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
           Seq(UserMessage("hi")),
           Seq(deepwiki),
           None,
-          CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+          CreateChatCompletionSettings("gemini-2.5-flash")
         )
         .futureValue
 
@@ -199,7 +202,7 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
           Seq(UserMessage("hi")),
           Seq(FunctionTool("get_weather", Some("Weather"), parameters)),
           None,
-          CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+          CreateChatCompletionSettings("gemini-2.5-flash")
         )
         .futureValue
 
@@ -229,7 +232,7 @@ class GeminiNeutralToolsSpec extends AnyWordSpec with Matchers with ScalaFutures
           Seq(UserMessage("hi")),
           Seq(deepwiki, FunctionTool("get_weather", parameters = JsonSchema.Object(Nil))),
           None,
-          CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+          CreateChatCompletionSettings("gemini-2.5-flash")
         )
         .failed
         .futureValue

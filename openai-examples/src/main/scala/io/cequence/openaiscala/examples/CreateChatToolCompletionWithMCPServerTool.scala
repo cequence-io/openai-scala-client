@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.ChatCompletionTool.MCPServerTool
@@ -7,8 +9,6 @@ import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   ChatCompletionTool,
   JsonSchema,
-  ModelId,
-  NonOpenAIModelId,
   SystemMessage,
   UserMessage
 }
@@ -89,9 +89,14 @@ object CreateChatToolCompletionWithMCPServerTool extends ExampleBase[CloseableSe
 
   override protected def run: Future[_] =
     for {
-      _ <- run("OpenAI (Responses API)", openAI, ModelId.gpt_5_4, tools)
-      _ <- run("Anthropic (MCP connector)", anthropic, NonOpenAIModelId.claude_sonnet_5, tools)
+      _ <- run("OpenAI (Responses API)", openAI, Models.openai.gpt_5_4, tools)
+      _ <- run("Anthropic (MCP connector)", anthropic, Models.anthropic.claude_sonnet_5, tools)
       // Gemini refuses mcpServers next to any other tool type - the MCP server goes alone
-      _ <- run("Gemini (mcpServers)", gemini, NonOpenAIModelId.gemini_2_5_flash, Seq(deepwiki))
+      _ <- run(
+        "Gemini (mcpServers)",
+        gemini,
+        Models.google.gemini_3_5_flash_lite,
+        Seq(deepwiki)
+      )
     } yield ()
 }

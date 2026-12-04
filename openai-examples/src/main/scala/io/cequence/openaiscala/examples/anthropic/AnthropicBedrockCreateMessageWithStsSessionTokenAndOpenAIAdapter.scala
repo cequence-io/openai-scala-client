@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -27,7 +27,7 @@ object AnthropicBedrockCreateMessageWithStsSessionTokenAndOpenAIAdapter
   )
 
   private val modelId =
-    "eu." + NonOpenAIModelId.bedrock_claude_sonnet_4_5_20250929_v1_0
+    "eu." + Models.bedrock.claude_sonnet_4_5_20250929_v1_0
 
   override protected def run: Future[_] =
     service

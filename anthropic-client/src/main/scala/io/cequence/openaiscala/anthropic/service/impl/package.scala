@@ -1,5 +1,9 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.openaiscala.domain.Models
+
+import io.cequence.openaiscala.service.RawJsonSchemas
+import io.cequence.openaiscala.domain.settings.ToolChoiceMode
 import com.typesafe.scalalogging.Logger
 import io.cequence.openaiscala.{
   OpenAIScalaClientException,
@@ -73,7 +77,6 @@ import io.cequence.openaiscala.domain.{
   JsonSchema,
   FunctionCallSpec,
   MessageSpec,
-  NonOpenAIModelId,
   ReasoningBlock,
   ReasoningMessage,
   SystemMessage,
@@ -275,7 +278,7 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
       case OpenAITextContent(text) =>
         ContentBlockBase(TextBlock(text))
 
-      case OpenAIImageContent(url) =>
+      case OpenAIImageContent(url, _) =>
         if (url.startsWith("data:")) {
           val mediaTypeEncodingAndData = url.drop(5)
           val mediaType = mediaTypeEncodingAndData.takeWhile(_ != ';')
@@ -381,58 +384,58 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   // behaviour). Likewise "claude-opus-5" matches "claude-opus-5-5" and "claude-sonnet-5"
   // matches "claude-sonnet-5-5"; Opus 5.5 and Sonnet 5.5 are listed anyway.
   private val outputEffortModels: Set[String] = Set(
-    NonOpenAIModelId.claude_fable_5_2,
-    NonOpenAIModelId.claude_fable_5_1,
-    NonOpenAIModelId.claude_fable_5,
-    NonOpenAIModelId.claude_mythos_5_2,
-    NonOpenAIModelId.claude_mythos_5_1,
-    NonOpenAIModelId.claude_mythos_5,
-    NonOpenAIModelId.claude_opus_5_5,
-    NonOpenAIModelId.claude_opus_5,
-    NonOpenAIModelId.claude_opus_4_8,
-    NonOpenAIModelId.claude_opus_4_7,
-    NonOpenAIModelId.claude_opus_4_6,
-    NonOpenAIModelId.claude_sonnet_5_5,
-    NonOpenAIModelId.claude_sonnet_5,
-    NonOpenAIModelId.claude_sonnet_4_6,
-    NonOpenAIModelId.claude_haiku_5_5
+    Models.anthropic.claude_fable_5_2,
+    Models.anthropic.claude_fable_5_1,
+    Models.anthropic.claude_fable_5,
+    Models.anthropic.claude_mythos_5_2,
+    Models.anthropic.claude_mythos_5_1,
+    Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_5,
+    Models.anthropic.claude_opus_5,
+    Models.anthropic.claude_opus_4_8,
+    Models.anthropic.claude_opus_4_7,
+    Models.anthropic.claude_opus_4_6,
+    Models.anthropic.claude_sonnet_5_5,
+    Models.anthropic.claude_sonnet_5,
+    Models.anthropic.claude_sonnet_4_6,
+    Models.anthropic.claude_haiku_5_5
   )
 
   // Models that accept output_config.effort = xhigh - narrower than outputEffortModels:
   // Opus 4.6 / Sonnet 4.6 reject xhigh though they do accept max (live-verified 2026-07-11).
   private val xhighOutputEffortModels: Set[String] = Set(
-    NonOpenAIModelId.claude_fable_5_2,
-    NonOpenAIModelId.claude_fable_5_1,
-    NonOpenAIModelId.claude_fable_5,
-    NonOpenAIModelId.claude_mythos_5_2,
-    NonOpenAIModelId.claude_mythos_5_1,
-    NonOpenAIModelId.claude_mythos_5,
-    NonOpenAIModelId.claude_opus_5_5,
-    NonOpenAIModelId.claude_opus_5,
-    NonOpenAIModelId.claude_opus_4_8,
-    NonOpenAIModelId.claude_opus_4_7,
-    NonOpenAIModelId.claude_sonnet_5_5,
-    NonOpenAIModelId.claude_sonnet_5,
-    NonOpenAIModelId.claude_haiku_5_5
+    Models.anthropic.claude_fable_5_2,
+    Models.anthropic.claude_fable_5_1,
+    Models.anthropic.claude_fable_5,
+    Models.anthropic.claude_mythos_5_2,
+    Models.anthropic.claude_mythos_5_1,
+    Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_5,
+    Models.anthropic.claude_opus_5,
+    Models.anthropic.claude_opus_4_8,
+    Models.anthropic.claude_opus_4_7,
+    Models.anthropic.claude_sonnet_5_5,
+    Models.anthropic.claude_sonnet_5,
+    Models.anthropic.claude_haiku_5_5
   )
 
   // Models where extended thinking with budget_tokens and the sampling params
   // (temperature, top_p, top_k) are fully removed - sending them returns a 400.
   // Adaptive thinking is the only thinking mode.
   private val adaptiveOnlyThinkingModels: Set[String] = Set(
-    NonOpenAIModelId.claude_fable_5_2,
-    NonOpenAIModelId.claude_fable_5_1,
-    NonOpenAIModelId.claude_fable_5,
-    NonOpenAIModelId.claude_mythos_5_2,
-    NonOpenAIModelId.claude_mythos_5_1,
-    NonOpenAIModelId.claude_mythos_5,
-    NonOpenAIModelId.claude_opus_5_5,
-    NonOpenAIModelId.claude_opus_5,
-    NonOpenAIModelId.claude_opus_4_8,
-    NonOpenAIModelId.claude_opus_4_7,
-    NonOpenAIModelId.claude_sonnet_5_5,
-    NonOpenAIModelId.claude_sonnet_5,
-    NonOpenAIModelId.claude_haiku_5_5
+    Models.anthropic.claude_fable_5_2,
+    Models.anthropic.claude_fable_5_1,
+    Models.anthropic.claude_fable_5,
+    Models.anthropic.claude_mythos_5_2,
+    Models.anthropic.claude_mythos_5_1,
+    Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_5,
+    Models.anthropic.claude_opus_5,
+    Models.anthropic.claude_opus_4_8,
+    Models.anthropic.claude_opus_4_7,
+    Models.anthropic.claude_sonnet_5_5,
+    Models.anthropic.claude_sonnet_5,
+    Models.anthropic.claude_haiku_5_5
   )
 
   private def isAdaptiveOnlyThinkingModel(model: String): Boolean = {
@@ -453,12 +456,12 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   // and Bedrock), while Opus 5 and Sonnet 5 still accept it - "claude-opus-5" and
   // "claude-sonnet-5" are NOT listed, they would match their 5.5 successors only.
   private val forcedToolChoiceUnsupportedModels: Set[String] = Set(
-    NonOpenAIModelId.claude_fable_5_2,
-    NonOpenAIModelId.claude_fable_5_1,
-    NonOpenAIModelId.claude_mythos_5_2,
-    NonOpenAIModelId.claude_mythos_5_1,
-    NonOpenAIModelId.claude_opus_5_5,
-    NonOpenAIModelId.claude_sonnet_5_5
+    Models.anthropic.claude_fable_5_2,
+    Models.anthropic.claude_fable_5_1,
+    Models.anthropic.claude_mythos_5_2,
+    Models.anthropic.claude_mythos_5_1,
+    Models.anthropic.claude_opus_5_5,
+    Models.anthropic.claude_sonnet_5_5
   )
 
   // Models that think by default (omitting `thinking` means adaptive thinking at the default
@@ -468,8 +471,8 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   // high or below - no effort goes with it) and rejects `between_tools` (live-verified
   // 2026-10-07).
   private val noneThinkingByModel: Seq[(String, ThinkingSettings)] = Seq(
-    NonOpenAIModelId.claude_sonnet_5_5 -> ThinkingSettings.betweenTools,
-    NonOpenAIModelId.claude_haiku_5_5 -> ThinkingSettings.disabled
+    Models.anthropic.claude_sonnet_5_5 -> ThinkingSettings.betweenTools,
+    Models.anthropic.claude_haiku_5_5 -> ThinkingSettings.disabled
   )
 
   private def noneThinking(model: String): Option[ThinkingSettings] = {
@@ -492,7 +495,8 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   def toAnthropicToolChoice(
     model: String,
     responseToolChoice: Option[String],
-    disableParallelToolUse: Option[Boolean]
+    disableParallelToolUse: Option[Boolean],
+    toolChoiceMode: Option[ToolChoiceMode] = None
   ): (ToolChoice, Seq[SystemMessage]) =
     responseToolChoice match {
       case Some(name) if supportsForcedToolChoice(model) =>
@@ -508,8 +512,28 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
           Seq(SystemMessage(s"You must respond by calling the tool named '$name'."))
         )
 
+      // no forced function: the mode (ToolChoiceSettingsOps), else auto
       case None =>
-        (ToolChoice.Auto(disableParallelToolUse), Nil)
+        toolChoiceMode match {
+          case Some(ToolChoiceMode.Required) if supportsForcedToolChoice(model) =>
+            (ToolChoice.Any(disableParallelToolUse), Nil)
+
+          case Some(ToolChoiceMode.Required) =>
+            logger.warn(
+              s"Model '$model' does not support forced tool_choice (type 'any' returns 400). " +
+                "Downgrading to tool_choice=auto with a system instruction to call a tool."
+            )
+            (
+              ToolChoice.Auto(disableParallelToolUse),
+              Seq(SystemMessage("You must respond by calling one of the tools."))
+            )
+
+          case Some(ToolChoiceMode.Disabled) =>
+            (ToolChoice.None, Nil)
+
+          case None =>
+            (ToolChoice.Auto(disableParallelToolUse), Nil)
+        }
     }
 
   /**
@@ -598,6 +622,12 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
         case union: JsonSchema.AnyOf =>
           union.copy(schemas = union.schemas.map(aux(path, _)))
 
+        // a schema as written: its numeric bounds removed from the JSON
+        case raw: JsonSchema.Raw =>
+          val (withoutBounds, paths) = RawJsonSchemas.withoutNumericBounds(raw)
+          dropped ++= paths
+          withoutBounds
+
         case other => other
       }
 
@@ -655,28 +685,43 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
       ) {
         val jsonSchemaDef = settings.jsonSchema.get
 
-        jsonSchemaDef.structure match {
-          case Left(schema) =>
-            if (jsonSchemaDef.strict)
-              logger.warn(
-                "OpenAI's 'strict' mode is not supported by Anthropic. The schema will be used without strict validation, and 'additionalProperties' will be set to false by default on all objects."
-              )
+        // the map form goes out as written too (since 2.1.0 - it was dropped)
+        val schema = RawJsonSchemas.ofStructure(jsonSchemaDef.structure)
 
-            val (sanitizedSchema, droppedBounds) = dropNumericBounds(schema)
+        // Anthropic takes only closed objects (live 2026-12-03: an object without
+        // `additionalProperties: false` - absent, true or a schema - is a 400), so a free-form
+        // one would be closed to `{}`: a schema with one goes without it, as the map form did
+        val freeForm = RawJsonSchemas.freeFormObjects(schema).mkString(", ")
 
-            if (droppedBounds.nonEmpty)
-              logger.warn(
-                "Anthropic's structured output rejects 'minimum' / 'maximum' on numeric " +
-                  s"properties - dropped from: ${droppedBounds.mkString(", ")}. Constrain the " +
-                  "values with 'enum' instead, which Anthropic does honour."
-              )
-
-            Some(sanitizedSchema)
-          case Right(_) =>
+        if (freeForm.nonEmpty) {
+          logger.warn(
+            s"Anthropic's structured output cannot express a free-form object (an object without properties that is not closed - a map, or any object; at $freeForm) - '${jsonSchemaDef.name}' is sent without a schema."
+          )
+          None
+        } else {
+          if (jsonSchemaDef.strict)
             logger.warn(
-              "Map-like legacy JSON schema format is not supported for Anthropic - only structured JsonSchema objects are supported"
+              "OpenAI's 'strict' mode is not supported by Anthropic. The schema will be used without strict validation, and 'additionalProperties' will be set to false by default on all objects."
             )
-            None
+
+          // an object open to more properties than it names: closed, holding only those
+          val closed =
+            JsonSchema.setAdditionalPropertiesToFalse(schema, overrideExisting = true)
+          if (closed != JsonSchema.setAdditionalPropertiesToFalse(schema))
+            logger.warn(
+              s"Anthropic's structured output takes no open object ('additionalProperties' true or a schema) - the open objects of '${jsonSchemaDef.name}' are closed, holding only the properties they name."
+            )
+
+          val (sanitizedSchema, droppedBounds) = dropNumericBounds(closed)
+
+          if (droppedBounds.nonEmpty)
+            logger.warn(
+              "Anthropic's structured output rejects 'minimum' / 'maximum' on numeric " +
+                s"properties - dropped from: ${droppedBounds.mkString(", ")}. Constrain the " +
+                "values with 'enum' instead, which Anthropic does honour."
+            )
+
+          Some(sanitizedSchema)
         }
       } else
         None

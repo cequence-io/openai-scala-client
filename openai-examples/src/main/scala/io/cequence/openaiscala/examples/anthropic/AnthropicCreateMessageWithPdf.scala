@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMess
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.{BufferedImageHelper, ExampleBase}
 
 import java.io.File
@@ -38,7 +38,7 @@ object AnthropicCreateMessageWithPdf
       .createMessage(
         messages,
         settings = AnthropicCreateMessageSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           max_tokens = 8192
         )
       )

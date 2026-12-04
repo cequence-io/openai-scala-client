@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.perplexity.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 
 import io.cequence.openaiscala.ResponseHeaders
@@ -20,7 +22,11 @@ import io.cequence.openaiscala.perplexity.service.{
   PerplexityScalaClientUnknownHostException,
   SonarService
 }
-import io.cequence.openaiscala.service.{ClassifiedStreamingWSClient, PathSegment}
+import io.cequence.openaiscala.service.{
+  ClassifiedStreamingWSClient,
+  DownloadCalls,
+  PathSegment
+}
 import io.cequence.wsclient.JsonUtil.JsonOps
 import io.cequence.wsclient.ResponseImplicits.JsonSafeOps
 import io.cequence.wsclient.domain.{
@@ -46,7 +52,12 @@ private[service] class SonarServiceImpl(
 )(
   override implicit val ec: ExecutionContext
 ) extends SonarService
-    with ClassifiedStreamingWSClient {
+    with ClassifiedStreamingWSClient
+    with DownloadCalls[WSClientEngine with WSClientOutputStreamCore] {
+
+  // the calls go to the engine's own calls - native on zio-http (since 2.1.0). Safe: this
+  // service overrides no `execXRich` the calls would bypass
+  override protected def nativeCalls: Boolean = true
 
   override protected type PEP = EndPoint
   override protected type PT = Param
@@ -116,10 +127,18 @@ private[service] class SonarServiceImpl(
     input: AgentInput,
     settings: CreateAgentResponseSettings
   ): Future[AgentResponse] =
-    execPOSTRich(
-      EndPoint.agent,
-      bodyParams = agentBodyParams(input, settings, stream = false)
-    ).map(responseOrError(_).asSafeJson[AgentResponse]).recoverWith(transportErrors)
+    createAgentResponseCall(input, settings).toFuture
+
+  override def createAgentResponseCall(
+    input: AgentInput,
+    settings: CreateAgentResponseSettings
+  ): AsyncCall[AgentResponse] =
+    AsyncCall.defer {
+      execPOSTRichCall(
+        EndPoint.agent,
+        bodyParams = agentBodyParams(input, settings, stream = false)
+      ).map(responseOrError(_).asSafeJson[AgentResponse]).mapError(transportError)
+    }
 
   override def createAgentResponseStreamed(
     input: AgentInput,
@@ -135,11 +154,16 @@ private[service] class SonarServiceImpl(
     )
 
   override def retrieveAgentResponse(responseId: String): Future[Option[AgentResponse]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveAgentResponseCall(responseId).toFuture
+
+  override def retrieveAgentResponseCall(
+    responseId: String
+  ): AsyncCall[Option[AgentResponse]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.agent,
         endPointParam = Some(PathSegment(responseId))
-      ).map(responseOrNone(_).map(_.asSafeJson[AgentResponse])).recoverWith(transportErrors)
+      ).map(responseOrNone(_).map(_.asSafeJson[AgentResponse])).mapError(transportError)
     }
 
   override def resumeAgentResponseStream(
@@ -162,39 +186,61 @@ private[service] class SonarServiceImpl(
     }
 
   override def cancelAgentResponse(responseId: String): Future[AgentCancelResponse] =
-    PathSegment.inFuture {
-      execPOSTRich(
+    cancelAgentResponseCall(responseId).toFuture
+
+  override def cancelAgentResponseCall(
+    responseId: String
+  ): AsyncCall[AgentCancelResponse] =
+    AsyncCall.defer {
+      execPOSTRichCall(
         EndPoint.agent,
         endPointParam = Some(s"${PathSegment(responseId)}/cancel")
-      ).map(responseOrError(_).asSafeJson[AgentCancelResponse]).recoverWith(transportErrors)
+      ).map(responseOrError(_).asSafeJson[AgentCancelResponse]).mapError(transportError)
     }
 
   override def listAgentResponseFiles(responseId: String): Future[Seq[AgentResponseFile]] =
-    PathSegment.inFuture {
-      execGETRich(
+    listAgentResponseFilesCall(responseId).toFuture
+
+  override def listAgentResponseFilesCall(
+    responseId: String
+  ): AsyncCall[Seq[AgentResponseFile]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.agent,
         endPointParam = Some(s"${PathSegment(responseId)}/files")
       ).map(rich =>
         dataOf[AgentResponseFile](responseOrError(rich), s"v1/agent/$responseId/files")
-      ).recoverWith(transportErrors)
+      ).mapError(transportError)
     }
 
   override def downloadAgentResponseFile(
     responseId: String,
     fileId: String
   ): Future[Option[AsyncStream[Bytes]]] =
-    PathSegment.inFuture {
-      execGETStream(
+    downloadAgentResponseFileCall(responseId, fileId).toFuture
+
+  override def downloadAgentResponseFileCall(
+    responseId: String,
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.defer {
+      streamDownloadCall(
         EndPoint.agent,
+        "GET",
         endPointParam =
           Some(s"${PathSegment(responseId)}/files/${PathSegment(fileId)}/content")
-      ).recoverWith(transportErrors)
+      ).mapError(transportError)
     }
 
   override def listAgentModels: Future[Seq[AgentModel]] =
-    execGETRich(EndPoint.models)
-      .map(rich => dataOf[AgentModel](responseOrError(rich), "v1/models"))
-      .recoverWith(transportErrors)
+    listAgentModelsCall.toFuture
+
+  override def listAgentModelsCall: AsyncCall[Seq[AgentModel]] =
+    AsyncCall.defer {
+      execGETRichCall(EndPoint.models)
+        .map(rich => dataOf[AgentModel](responseOrError(rich), "v1/models"))
+        .mapError(transportError)
+    }
 
   private def dataOf[T: Reads](
     response: Response,
@@ -222,11 +268,11 @@ private[service] class SonarServiceImpl(
     else
       Some(responseOrError(rich))
 
-  private def transportErrors[T]: PartialFunction[Throwable, Future[T]] = {
+  private def transportError: PartialFunction[Throwable, Throwable] = {
     case e @ (_: CequenceWSTimeoutException | _: TimeoutException) =>
-      Future.failed(new PerplexityScalaClientTimeoutException(e.getMessage, e))
+      new PerplexityScalaClientTimeoutException(e.getMessage, e)
     case e @ (_: CequenceWSUnknownHostException | _: UnknownHostException) =>
-      Future.failed(new PerplexityScalaClientUnknownHostException(e.getMessage, e))
+      new PerplexityScalaClientUnknownHostException(e.getMessage, e)
   }
 
   private def agentBodyParams(

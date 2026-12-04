@@ -46,7 +46,7 @@ object GroqCreateChatToolCompletion extends ExampleBase[OpenAIChatCompletionServ
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.groq_qwen3_8_27b,
+          Models.groq.qwen3_8_27b,
           parallel_tool_calls = Some(true)
         )
       )

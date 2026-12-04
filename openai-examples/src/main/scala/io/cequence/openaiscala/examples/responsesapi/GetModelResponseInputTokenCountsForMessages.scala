@@ -1,7 +1,6 @@
 package io.cequence.openaiscala.examples.responsesapi
 
-import io.cequence.openaiscala.domain.ModelId
-
+import io.cequence.openaiscala.domain.Models
 import scala.concurrent.Future
 import io.cequence.openaiscala.domain.responsesapi.{GetInputTokensCountSettings, Input, Inputs}
 import io.cequence.openaiscala.examples.Example
@@ -10,7 +9,7 @@ object GetModelResponseInputTokenCountsForMessages extends Example {
 
   override def run: Future[Unit] = {
     val settings = GetInputTokensCountSettings(
-      model = Some(ModelId.gpt_5_mini),
+      model = Some(Models.openai.gpt_6_1_terra),
       instructions = Some("You are a helpful assistant specialized in geography.")
     )
 

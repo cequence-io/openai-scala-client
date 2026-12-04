@@ -485,6 +485,70 @@ class FailoverPolicySpec
     }
   }
 
+  "timeLimit" should {
+
+    // on the Future interpreter a Future in flight cannot be stopped: the chain must end at the
+    // limit all the same, not wait for it
+    "end the chain at its limit, the try in flight reported timed out" in {
+      val hang = Promise[ChatCompletionResponse]()
+      val service = new ScriptedService(
+        Map("m1" -> Seq(Hang(hang)), "m2" -> Seq(Answer("never asked")))
+      )
+      val recorder = new Recorder
+      val started = System.nanoTime()
+
+      val error = runText(
+        service,
+        Seq("m1", "m2"),
+        FailoverPolicy(timeLimit = Some(200.millis), onAttempt = recorder)
+      ).failed.futureValue
+
+      error shouldBe a[OpenAIScalaChainStoppedException]
+      val stopped = error.asInstanceOf[OpenAIScalaChainStoppedException]
+      stopped.byDeadline shouldBe true
+      stopped.attempts shouldBe 1
+      stopped.getMessage should include("time limit")
+      (System.nanoTime() - started).nanos should be < 5.seconds
+      recorder.outcomes shouldBe Seq(AttemptOutcome.TimedOut(200.millis))
+      hang.success(response("x"))
+    }
+
+    "report the error a retry was waiting out when it passes during the backoff" in {
+      val down = retryable
+      val service =
+        new ScriptedService(Map("m1" -> Seq(Fail(down), Answer("too late"))))
+
+      val error = runText(
+        service,
+        Seq("m1"),
+        FailoverPolicy(timeLimit = Some(200.millis)),
+        // a backoff far beyond the limit
+        retries = RetrySettings(maxRetries = 1, delayOffset = 30.seconds, delayBase = 0)
+      ).failed.futureValue
+
+      error shouldBe a[OpenAIScalaChainStoppedException]
+      error.asInstanceOf[OpenAIScalaChainStoppedException].attempts shouldBe 1
+      error.getCause shouldBe down
+    }
+
+    "change nothing for a chain that ends before it" in {
+      val service =
+        new ScriptedService(Map("m1" -> Seq(Fail(fatal())), "m2" -> Seq(Answer("ok"))))
+
+      runText(
+        service,
+        Seq("m1", "m2"),
+        FailoverPolicy(timeLimit = Some(10.seconds))
+      ).futureValue shouldBe "ok"
+    }
+
+    "refuse a limit that is not positive" in {
+      an[IllegalArgumentException] should be thrownBy FailoverPolicy(timeLimit =
+        Some(0.seconds)
+      )
+    }
+  }
+
   "deadline" should {
 
     "start no try once overdue" in {

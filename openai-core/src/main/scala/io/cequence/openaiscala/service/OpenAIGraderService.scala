@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.graders.Grader
 import scala.concurrent.Future
 
@@ -50,6 +52,17 @@ trait OpenAIGraderService extends OpenAIServiceConsts {
   ): Future[String]
 
   /**
+   * `runGrader` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def runGraderCall(
+    grader: Grader,
+    modelSample: String,
+    item: Map[String, Any]
+  ): AsyncCall[String] =
+    AsyncCall.future(runGrader(grader, modelSample, item))
+
+  /**
    * Validates a grader.
    *
    * @param grader
@@ -63,4 +76,13 @@ trait OpenAIGraderService extends OpenAIServiceConsts {
   def validateGrader(
     grader: Grader
   ): Future[Grader]
+
+  /**
+   * `validateGrader` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def validateGraderCall(
+    grader: Grader
+  ): AsyncCall[Grader] =
+    AsyncCall.future(validateGrader(grader))
 }

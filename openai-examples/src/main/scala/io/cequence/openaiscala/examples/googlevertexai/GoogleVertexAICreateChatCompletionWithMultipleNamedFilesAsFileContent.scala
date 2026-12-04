@@ -68,7 +68,7 @@ object GoogleVertexAICreateChatCompletionWithMultipleNamedFilesAsFileContent
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.gemini_2_5_pro,
+          model = Models.google.graveyard.gemini_2_5_pro,
           max_tokens = Some(2000)
         )
       )

@@ -1,13 +1,13 @@
 package io.cequence.openaiscala.typesafe.service
 
-import io.cequence.openaiscala.typesafe.domain.DecisionModelId
+import io.cequence.openaiscala.domain.Models
 
 /** Defaults and env keys shared with the official TypeSafe SDKs. */
 object TypeSafeServiceConsts {
 
   val defaultBaseUrl = "https://api.typesafe.ai/"
 
-  val defaultModel: String = DecisionModelId.jev_latest
+  val defaultModel: String = Models.typesafe.jev_latest
 
   val apiKeyEnvKey = "TYPESAFE_API_KEY"
 
@@ -31,5 +31,5 @@ object TypeSafeServiceConsts {
   val liquidApiKeyEnvKey = "LIQUID_API_KEY"
 
   // d1.1 (2026-10-27) - Liquid's own default, d1's successor at the same price
-  val liquidDefaultModel: String = DecisionModelId.liquid_d1_1
+  val liquidDefaultModel: String = Models.liquid.d1_1
 }

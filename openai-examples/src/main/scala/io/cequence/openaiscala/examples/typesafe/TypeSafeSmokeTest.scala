@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
@@ -86,7 +88,7 @@ object TypeSafeSmokeTest {
       _ <- section("listModels") {
         service.listModels.map { models =>
           val names = models.map(_.name)
-          check(names.contains(DecisionModelId.jev_latest), s"no jev-latest in $names")
+          check(names.contains(Models.typesafe.jev_latest), s"no jev-latest in $names")
           check(models.forall(_.release_date.nonEmpty), "a model without a release date")
           names.mkString(", ")
         }
@@ -173,7 +175,7 @@ object TypeSafeSmokeTest {
                 "fr" -> "French"
               )
             ),
-            model = DecisionModelId.jev_preview
+            model = Models.typesafe.jev_preview
           )
           .map { r =>
             val p = r.score("priority")
@@ -374,7 +376,7 @@ object TypeSafeSmokeTest {
           structure = Left(JsonSchema.Object(Seq("urgent" -> JsonSchema.Boolean())))
         )
         val settings = CreateChatCompletionSettings(
-          DecisionModelId.jev_latest,
+          Models.typesafe.jev_latest,
           response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
           jsonSchema = Some(schema)
         )
@@ -441,7 +443,7 @@ object TypeSafeSmokeTest {
           .createChatCompletion(
             Seq(SystemMessage("You triage support tickets."), UserMessage(ticket)),
             CreateChatCompletionSettings(
-              model = DecisionModelId.jev_preview,
+              model = Models.typesafe.jev_preview,
               response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
               jsonSchema = Some(schema)
             )
@@ -475,14 +477,14 @@ object TypeSafeSmokeTest {
           e1 <- adapter
             .createChatCompletion(
               Seq(UserMessage(ticket)),
-              CreateChatCompletionSettings(DecisionModelId.jev_latest)
+              CreateChatCompletionSettings(Models.typesafe.jev_latest)
             )
             .failed
           e2 <- adapter
             .createChatCompletion(
               Seq(UserMessage(ticket)),
               CreateChatCompletionSettings(
-                DecisionModelId.jev_latest,
+                Models.typesafe.jev_latest,
                 response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
                 jsonSchema = Some(freeText)
               )
@@ -503,7 +505,7 @@ object TypeSafeSmokeTest {
         Future {
           check(
             service.defaultModel == sys.env
-              .getOrElse(TypeSafeServiceConsts.defaultModelEnvKey, DecisionModelId.jev_latest),
+              .getOrElse(TypeSafeServiceConsts.defaultModelEnvKey, Models.typesafe.jev_latest),
             service.defaultModel
           )
           s"defaultModel=${service.defaultModel}"

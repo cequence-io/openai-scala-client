@@ -111,7 +111,7 @@ object MistralCitationsSmokeTest {
 
     // Medium 3.5 streams the reference as a delta of its own; Small 4 and Large 3 next to text
     val models =
-      Seq(NonOpenAIModelId.mistral_medium_latest, NonOpenAIModelId.mistral_small_latest)
+      Seq(Models.mistral.mistral_medium_latest, Models.mistral.mistral_small_latest)
 
     val all = models.foldLeft(Future.unit) {
       (

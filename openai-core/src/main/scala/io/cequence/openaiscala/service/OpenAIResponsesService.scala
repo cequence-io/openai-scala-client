@@ -11,6 +11,8 @@ import io.cequence.openaiscala.domain.responsesapi.{
 }
 import io.cequence.openaiscala.domain.SortOrder
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import scala.concurrent.Future
 
 /**
@@ -76,6 +78,17 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   ): Future[Response]
 
   /**
+   * [[createModelResponse]] as a lazy call (since 2.1.0): nothing is sent until it runs, and
+   * every run is a new request; ZIO runs it natively (`call.toZIO`). The default runs
+   * [[createModelResponse]] per run; OpenAI's implementation overrides it natively.
+   */
+  def createModelResponseCall(
+    inputs: Inputs,
+    settings: CreateModelResponseSettings = DefaultSettings.CreateModelResponse
+  ): AsyncCall[Response] =
+    AsyncCall.future(createModelResponse(inputs, settings))
+
+  /**
    * Retrieves a model response by its ID.
    *
    * @param responseId
@@ -94,6 +107,15 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   ): Future[Response]
 
   /**
+   * [[getModelResponse]] as a lazy call (since 2.1.0) - see [[createModelResponseCall]].
+   */
+  def getModelResponseCall(
+    responseId: String,
+    include: Seq[String] = Nil
+  ): AsyncCall[Response] =
+    AsyncCall.future(getModelResponse(responseId, include))
+
+  /**
    * Deletes a model response by its ID.
    *
    * @param responseId
@@ -107,6 +129,15 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   def deleteModelResponse(
     responseId: String
   ): Future[ResponsesAPIDeleteResponse]
+
+  /**
+   * `deleteModelResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteModelResponseCall(
+    responseId: String
+  ): AsyncCall[ResponsesAPIDeleteResponse] =
+    AsyncCall.future(deleteModelResponse(responseId))
 
   /**
    * Cancels a model response with the given ID. Only responses created with the background
@@ -123,6 +154,15 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   def cancelModelResponse(
     responseId: String
   ): Future[Response]
+
+  /**
+   * `cancelModelResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelModelResponseCall(
+    responseId: String
+  ): AsyncCall[Response] =
+    AsyncCall.future(cancelModelResponse(responseId))
 
   /**
    * Get input token counts for a model response.
@@ -143,6 +183,16 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
     inputs: Inputs,
     settings: GetInputTokensCountSettings = DefaultSettings.CreateModelResponseInputTokensCount
   ): Future[InputTokensCount]
+
+  /**
+   * `getModelResponseInputTokenCounts` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getModelResponseInputTokenCountsCall(
+    inputs: Inputs,
+    settings: GetInputTokensCountSettings = DefaultSettings.CreateModelResponseInputTokensCount
+  ): AsyncCall[InputTokensCount] =
+    AsyncCall.future(getModelResponseInputTokenCounts(inputs, settings))
 
   /**
    * List input items for a model response.
@@ -175,6 +225,22 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
     limit: Option[Int] = None,
     order: Option[SortOrder] = None
   ): Future[InputItemsResponse]
+
+  /**
+   * `listModelResponseInputItems` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listModelResponseInputItemsCall(
+    responseId: String,
+    after: Option[String] = None,
+    before: Option[String] = None,
+    include: Seq[String] = Nil,
+    limit: Option[Int] = None,
+    order: Option[SortOrder] = None
+  ): AsyncCall[InputItemsResponse] =
+    AsyncCall.future(
+      listModelResponseInputItems(responseId, after, before, include, limit, order)
+    )
 }
 
 /**

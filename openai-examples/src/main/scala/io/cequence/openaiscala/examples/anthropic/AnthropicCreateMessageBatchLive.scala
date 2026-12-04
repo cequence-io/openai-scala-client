@@ -9,7 +9,7 @@ import io.cequence.openaiscala.anthropic.domain.{
   MessageBatchResult
 }
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ object AnthropicCreateMessageBatchLive extends ExampleBase[AnthropicService] {
   override protected val service: AnthropicService = AnthropicServiceFactory()
 
   private val settings = AnthropicCreateMessageSettings(
-    model = NonOpenAIModelId.claude_haiku_4_5,
+    model = Models.anthropic.claude_haiku_4_5,
     max_tokens = 256
   )
 

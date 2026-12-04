@@ -268,10 +268,10 @@ object ReasoningCarrySmokeTest {
         isOpenAIModel = true
       )
       val openAISolSettings =
-        CreateChatCompletionSettings(ModelId.gpt_6_1_sol, reasoning_effort = high)
+        CreateChatCompletionSettings(Models.openai.gpt_6_1_sol, reasoning_effort = high)
       val bedrockSolSettings =
         CreateChatCompletionSettings(
-          "us." + ModelId.bedrock_openai_gpt_6_1_sol,
+          "us." + Models.bedrock.gpt_6_1_sol,
           reasoning_effort = high
         )
 
@@ -282,7 +282,7 @@ object ReasoningCarrySmokeTest {
         section("OpenAI gpt-5.4-mini") {
           val (first, message) = carry(
             openAI,
-            CreateChatCompletionSettings(ModelId.gpt_5_4_mini, reasoning_effort = high)
+            CreateChatCompletionSettings(Models.openai.gpt_5_4_mini, reasoning_effort = high)
           )
           openAIFirst = Some(first)
           message
@@ -291,7 +291,7 @@ object ReasoningCarrySmokeTest {
         section("OpenAI gpt-6-luna") {
           carry(
             openAI,
-            CreateChatCompletionSettings(ModelId.gpt_6_luna, reasoning_effort = high)
+            CreateChatCompletionSettings(Models.openai.gpt_6_luna, reasoning_effort = high)
           )._2
         }
 
@@ -300,7 +300,7 @@ object ReasoningCarrySmokeTest {
         section("OpenAI gpt-6.1-terra") {
           carry(
             openAI,
-            CreateChatCompletionSettings(ModelId.gpt_6_1_terra, reasoning_effort = high)
+            CreateChatCompletionSettings(Models.openai.gpt_6_1_terra, reasoning_effort = high)
           )._2
         }
 
@@ -308,7 +308,7 @@ object ReasoningCarrySmokeTest {
           carry(
             bedrock,
             CreateChatCompletionSettings(
-              "us." + ModelId.bedrock_openai_gpt_6_1_terra,
+              "us." + Models.bedrock.gpt_6_1_terra,
               reasoning_effort = high
             )
           )._2
@@ -329,7 +329,7 @@ object ReasoningCarrySmokeTest {
             val (first, message) = carry(
               bedrock,
               CreateChatCompletionSettings(
-                "global." + ModelId.bedrock_openai_gpt_6_1_sol,
+                "global." + Models.bedrock.gpt_6_1_sol,
                 reasoning_effort = effort
               )
             )
@@ -360,7 +360,7 @@ object ReasoningCarrySmokeTest {
         section("OpenAI gpt-6-luna, merged streamed service: sync round 1, streamed round 2") {
           carryIntoStream(
             openAIStreamed,
-            CreateChatCompletionSettings(ModelId.gpt_6_luna, reasoning_effort = high)
+            CreateChatCompletionSettings(Models.openai.gpt_6_luna, reasoning_effort = high)
           )
         }
 
@@ -369,7 +369,8 @@ object ReasoningCarrySmokeTest {
             val response = await(
               openAI.createChatCompletion(
                 Seq(puzzle),
-                CreateChatCompletionSettings(ModelId.gpt_6_luna).setResponsesReasoningSummary()
+                CreateChatCompletionSettings(Models.openai.gpt_6_luna)
+                  .setResponsesReasoningSummary()
               )
             )
             // the chat completions API returns no reasoning for OpenAI's models
@@ -388,11 +389,11 @@ object ReasoningCarrySmokeTest {
         Seq(
           "OpenAI gpt-6-luna" -> (
             openAI,
-            CreateChatCompletionSettings(ModelId.gpt_6_luna)
+            CreateChatCompletionSettings(Models.openai.gpt_6_luna)
           ),
           "Bedrock us.openai.gpt-6.1-sol" -> (
             bedrock,
-            CreateChatCompletionSettings("us." + ModelId.bedrock_openai_gpt_6_1_sol)
+            CreateChatCompletionSettings("us." + Models.bedrock.gpt_6_1_sol)
           )
         ).foreach { case (name, (service, settings)) =>
           section(s"$name, summaries asked (no effort), carried") {
@@ -417,7 +418,7 @@ object ReasoningCarrySmokeTest {
           carry(
             anthropic,
             CreateChatCompletionSettings(
-              NonOpenAIModelId.claude_haiku_5_5,
+              Models.anthropic.claude_haiku_5_5,
               reasoning_effort = high
             )
           )._2
@@ -431,7 +432,7 @@ object ReasoningCarrySmokeTest {
       val gemini = GeminiServiceFactory.asOpenAI(timeouts = slow)
       try {
         // no reasoning effort: the models think by default, the flag alone asks for thoughts
-        Seq(NonOpenAIModelId.gemini_2_5_flash, NonOpenAIModelId.gemini_3_8_flash).foreach {
+        Seq(Models.google.gemini_3_5_flash_lite, Models.google.gemini_3_8_flash).foreach {
           model =>
             section(s"Gemini $model") {
               carry(
@@ -451,7 +452,7 @@ object ReasoningCarrySmokeTest {
         section("Vertex AI gemini-2.5-flash") {
           carry(
             vertex,
-            CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+            CreateChatCompletionSettings(Models.google.graveyard.gemini_2_5_flash)
               .setVertexAIIncludeThoughts()
           )._2
         }
@@ -495,12 +496,12 @@ object ReasoningCarrySmokeTest {
       chatSection(
         "MiniMax MiniMax-M3.1-Flash",
         ChatProviderSettings.minimax,
-        CreateChatCompletionSettings(NonOpenAIModelId.minimax_m3_1_flash)
+        CreateChatCompletionSettings(Models.minimax.minimax_m3_1_flash)
       )
       chatSection(
         "MiniMax MiniMax-M3",
         ChatProviderSettings.minimax,
-        CreateChatCompletionSettings(NonOpenAIModelId.minimax_m3)
+        CreateChatCompletionSettings(Models.minimax.minimax_m3)
       )
     }
 

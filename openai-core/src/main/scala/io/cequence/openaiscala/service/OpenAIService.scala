@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import io.cequence.openaiscala.domain.Batch._
 import io.cequence.openaiscala.domain.response._
@@ -85,6 +87,13 @@ trait OpenAIService
   def retrieveModel(modelId: String): Future[Option[ModelInfo]]
 
   /**
+   * `retrieveModel` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveModelCall(modelId: String): AsyncCall[Option[ModelInfo]] =
+    AsyncCall.future(retrieveModel(modelId))
+
+  /**
    * Creates a model response for the given chat conversation expecting a function call.
    *
    * @param messages
@@ -112,6 +121,20 @@ trait OpenAIService
   ): Future[ChatFunCompletionResponse]
 
   /**
+   * `createChatFunCompletion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createChatFunCompletionCall(
+    messages: Seq[BaseMessage],
+    functions: Seq[ChatCompletionTool],
+    responseFunctionName: Option[String] = None,
+    settings: CreateChatCompletionSettings = DefaultSettings.CreateChatFunCompletion
+  ): AsyncCall[ChatFunCompletionResponse] =
+    AsyncCall.future(
+      createChatFunCompletion(messages, functions, responseFunctionName, settings)
+    )
+
+  /**
    * Chat completion with web search. Supports these models: gpt-4-vision-preview and
    * gpt-4-1106-vision-preview
    *
@@ -129,6 +152,17 @@ trait OpenAIService
     searchOptions: WebSearchOptions = WebSearchOptions(),
     settings: CreateChatCompletionSettings = DefaultSettings.CreateChatWebSearchCompletion
   ): Future[ChatWebSearchCompletionResponse]
+
+  /**
+   * `createChatWebSearchCompletion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createChatWebSearchCompletionCall(
+    messages: Seq[BaseMessage],
+    searchOptions: WebSearchOptions = WebSearchOptions(),
+    settings: CreateChatCompletionSettings = DefaultSettings.CreateChatWebSearchCompletion
+  ): AsyncCall[ChatWebSearchCompletionResponse] =
+    AsyncCall.future(createChatWebSearchCompletion(messages, searchOptions, settings))
 
   /**
    * Creates a new edit for the provided input, instruction, and parameters.
@@ -173,6 +207,16 @@ trait OpenAIService
   ): Future[ImageInfo]
 
   /**
+   * `createImage` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createImageCall(
+    prompt: String,
+    settings: CreateImageSettings = DefaultSettings.CreateImage
+  ): AsyncCall[ImageInfo] =
+    AsyncCall.future(createImage(prompt, settings))
+
+  /**
    * Creates an edited or extended image given an original image and a prompt.
    *
    * @param prompt
@@ -197,6 +241,18 @@ trait OpenAIService
     mask: Option[File] = None,
     settings: CreateImageEditSettings = DefaultSettings.CreateImageEdit
   ): Future[ImageInfo]
+
+  /**
+   * `createImageEdit` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createImageEditCall(
+    prompt: String,
+    image: File,
+    mask: Option[File] = None,
+    settings: CreateImageEditSettings = DefaultSettings.CreateImageEdit
+  ): AsyncCall[ImageInfo] =
+    AsyncCall.future(createImageEdit(prompt, image, mask, settings))
 
   /**
    * Creates a variation of a given image.
@@ -242,6 +298,16 @@ trait OpenAIService
   ): Future[AsyncStream[Bytes]]
 
   /**
+   * `createAudioSpeech` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createAudioSpeechCall(
+    input: String,
+    settings: CreateSpeechSettings = DefaultSettings.CreateSpeech
+  ): AsyncCall[AsyncStream[Bytes]] =
+    AsyncCall.future(createAudioSpeech(input, settings))
+
+  /**
    * Transcribes audio into the input language.
    *
    * @param file
@@ -264,6 +330,17 @@ trait OpenAIService
     prompt: Option[String] = None,
     settings: CreateTranscriptionSettings = DefaultSettings.CreateTranscription
   ): Future[TranscriptResponse]
+
+  /**
+   * `createAudioTranscription` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createAudioTranscriptionCall(
+    file: File,
+    prompt: Option[String] = None,
+    settings: CreateTranscriptionSettings = DefaultSettings.CreateTranscription
+  ): AsyncCall[TranscriptResponse] =
+    AsyncCall.future(createAudioTranscription(file, prompt, settings))
 
   /**
    * Translates audio into into English.
@@ -293,6 +370,21 @@ trait OpenAIService
   ): Future[TranscriptResponse]
 
   /**
+   * `createAudioTranslation` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  @deprecated(
+    "whisper-1, the only model serving /v1/audio/translations, is scheduled for shutdown by OpenAI on 2027-02-26 - transcribe with gpt-transcribe and translate with a chat model",
+    "2.1.0"
+  )
+  def createAudioTranslationCall(
+    file: File,
+    prompt: Option[String] = None,
+    settings: CreateTranslationSettings = DefaultSettings.CreateTranslation
+  ): AsyncCall[TranscriptResponse] =
+    AsyncCall.future(createAudioTranslation(file, prompt, settings))
+
+  /**
    * Returns a list of files that belong to the user's organization.
    *
    * @return
@@ -302,6 +394,13 @@ trait OpenAIService
    *   <a href="https://platform.openai.com/docs/api-reference/files/list">OpenAI Doc</a>
    */
   def listFiles: Future[Seq[FileInfo]]
+
+  /**
+   * `listFiles` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listFilesCall: AsyncCall[Seq[FileInfo]] =
+    AsyncCall.future(listFiles)
 
   /**
    * Upload a file that contains document(s) to be used across various endpoints/features.
@@ -327,6 +426,17 @@ trait OpenAIService
     displayFileName: Option[String] = None,
     purpose: FileUploadPurpose
   ): Future[FileInfo]
+
+  /**
+   * `uploadFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def uploadFileCall(
+    file: File,
+    displayFileName: Option[String] = None,
+    purpose: FileUploadPurpose
+  ): AsyncCall[FileInfo] =
+    AsyncCall.future(uploadFile(file, displayFileName, purpose))
 
   /**
    * Upload a file that contains requests to be batch-processed. Currently, the size of all the
@@ -357,6 +467,16 @@ trait OpenAIService
   ): Future[FileInfo]
 
   /**
+   * `uploadBatchFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def uploadBatchFileCall(
+    file: File,
+    displayFileName: Option[String] = None
+  ): AsyncCall[FileInfo] =
+    AsyncCall.future(uploadBatchFile(file, displayFileName))
+
+  /**
    * Builds a temporary file from requests and uploads it.
    *
    * @param model
@@ -373,6 +493,16 @@ trait OpenAIService
     displayFileName: Option[String]
   ): Future[FileInfo]
 
+  /**
+   * `buildAndUploadBatchFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def buildAndUploadBatchFileCall(
+    model: String,
+    requests: Seq[BatchRowBase],
+    displayFileName: Option[String]
+  ): AsyncCall[FileInfo] =
+    AsyncCall.future(buildAndUploadBatchFile(model, requests, displayFileName))
 
   // format: off
   /**
@@ -400,6 +530,16 @@ trait OpenAIService
   ): Future[Seq[BatchRow]]
 
   /**
+   * `buildBatchFileContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def buildBatchFileContentCall(
+    model: String,
+    requests: Seq[BatchRowBase]
+  ): AsyncCall[Seq[BatchRow]] =
+    AsyncCall.future(buildBatchFileContent(model, requests))
+
+  /**
    * Delete a file.
    *
    * @param fileId
@@ -415,6 +555,15 @@ trait OpenAIService
   ): Future[DeleteResponse]
 
   /**
+   * `deleteFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteFileCall(
+    fileId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.future(deleteFile(fileId))
+
+  /**
    * Returns information about a specific file.
    *
    * @param fileId
@@ -428,6 +577,15 @@ trait OpenAIService
   def retrieveFile(
     fileId: String
   ): Future[Option[FileInfo]]
+
+  /**
+   * `retrieveFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveFileCall(
+    fileId: String
+  ): AsyncCall[Option[FileInfo]] =
+    AsyncCall.future(retrieveFile(fileId))
 
   /**
    * Returns the contents of the specified file.
@@ -446,6 +604,15 @@ trait OpenAIService
   ): Future[Option[String]]
 
   /**
+   * `retrieveFileContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveFileContentCall(
+    fileId: String
+  ): AsyncCall[Option[String]] =
+    AsyncCall.future(retrieveFileContent(fileId))
+
+  /**
    * Returns the contents of the specified file as a byte stream (binary-safe on every engine).
    *
    * @param fileId
@@ -462,6 +629,15 @@ trait OpenAIService
   def retrieveFileContentAsSource(
     fileId: String
   ): Future[Option[AsyncStream[Bytes]]]
+
+  /**
+   * `retrieveFileContentAsSource` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveFileContentAsSourceCall(
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.future(retrieveFileContentAsSource(fileId))
 
   /**
    * Creates a job that fine-tunes a specified model from a given dataset. Response includes
@@ -498,6 +674,17 @@ trait OpenAIService
   ): Future[FineTuneJob]
 
   /**
+   * `createFineTune` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createFineTuneCall(
+    training_file: String,
+    validation_file: Option[String] = None,
+    settings: CreateFineTuneSettings = DefaultSettings.CreateFineTune
+  ): AsyncCall[FineTuneJob] =
+    AsyncCall.future(createFineTune(training_file, validation_file, settings))
+
+  /**
    * List your organization's fine-tuning jobs.
    *
    * @param after
@@ -517,6 +704,16 @@ trait OpenAIService
   ): Future[Seq[FineTuneJob]]
 
   /**
+   * `listFineTunes` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listFineTunesCall(
+    after: Option[String] = None,
+    limit: Option[Int] = None
+  ): AsyncCall[Seq[FineTuneJob]] =
+    AsyncCall.future(listFineTunes(after, limit))
+
+  /**
    * Gets info about the fine-tune job.
    *
    * @param fineTuneId
@@ -531,6 +728,15 @@ trait OpenAIService
   def retrieveFineTune(
     fineTuneId: String
   ): Future[Option[FineTuneJob]]
+
+  /**
+   * `retrieveFineTune` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] =
+    AsyncCall.future(retrieveFineTune(fineTuneId))
 
   /**
    * Immediately cancel a fine-tune job.
@@ -549,6 +755,15 @@ trait OpenAIService
   ): Future[Option[FineTuneJob]]
 
   /**
+   * `cancelFineTune` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] =
+    AsyncCall.future(cancelFineTune(fineTuneId))
+
+  /**
    * Get fine-grained status updates for a fine-tune job.
    *
    * @param fineTuneId
@@ -565,6 +780,17 @@ trait OpenAIService
     after: Option[String] = None,
     limit: Option[Int] = None
   ): Future[Option[Seq[FineTuneEvent]]]
+
+  /**
+   * `listFineTuneEvents` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listFineTuneEventsCall(
+    fineTuneId: String,
+    after: Option[String] = None,
+    limit: Option[Int] = None
+  ): AsyncCall[Option[Seq[FineTuneEvent]]] =
+    AsyncCall.future(listFineTuneEvents(fineTuneId, after, limit))
 
   /**
    * List checkpoints for a fine-tuning job.
@@ -591,6 +817,18 @@ trait OpenAIService
   ): Future[Option[Seq[FineTuneCheckpoint]]]
 
   /**
+   * `listFineTuneCheckpoints` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listFineTuneCheckpointsCall(
+    // FIXME: using fineTuneId to be consistent, however, it shall be fineTuningJobId
+    fineTuneId: String,
+    after: Option[String] = None,
+    limit: Option[Int] = None
+  ): AsyncCall[Option[Seq[FineTuneCheckpoint]]] =
+    AsyncCall.future(listFineTuneCheckpoints(fineTuneId, after, limit))
+
+  /**
    * Delete a fine-tuned model. You must have the Owner role in your organization.
    *
    * @param modelId
@@ -604,6 +842,15 @@ trait OpenAIService
   def deleteFineTuneModel(
     modelId: String
   ): Future[DeleteResponse]
+
+  /**
+   * `deleteFineTuneModel` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteFineTuneModelCall(
+    modelId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.future(deleteFineTuneModel(modelId))
 
   /**
    * Classifies if text violates OpenAI's Content Policy.
@@ -624,6 +871,16 @@ trait OpenAIService
   ): Future[ModerationResponse]
 
   ///////////////
+
+  /**
+   * `createModeration` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createModerationCall(
+    input: String,
+    settings: CreateModerationSettings = DefaultSettings.CreateModeration
+  ): AsyncCall[ModerationResponse] =
+    AsyncCall.future(createModeration(input, settings))
   // ASSISTANT //
   ///////////////
 
@@ -1380,6 +1637,17 @@ trait OpenAIService
   ): Future[VectorStore]
 
   /**
+   * `createVectorStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createVectorStoreCall(
+    fileIds: Seq[String] = Nil,
+    name: Option[String] = None,
+    metadata: Map[String, Any] = Map.empty // TODO: expires after
+  ): AsyncCall[VectorStore] =
+    AsyncCall.future(createVectorStore(fileIds, name, metadata))
+
+  /**
    * Modifies a vector store.
    *
    * @param vectorStoreId
@@ -1402,6 +1670,17 @@ trait OpenAIService
   ): Future[VectorStore]
 
   /**
+   * `modifyVectorStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def modifyVectorStoreCall(
+    vectorStoreId: String,
+    name: Option[String] = None,
+    metadata: Map[String, Any] = Map.empty // TODO: expires after
+  ): AsyncCall[VectorStore] =
+    AsyncCall.future(modifyVectorStore(vectorStoreId, name, metadata))
+
+  /**
    * Returns a list of vector stores. the default is 20. Defaults to 20 for descending order.
    * Defaults to desc obj_foo, your subsequent call can include after=obj_foo in order to fetch
    * the next page of the list. obj_foo, your subsequent call can include before=obj_foo in
@@ -1416,6 +1695,16 @@ trait OpenAIService
     pagination: Pagination = Pagination.default,
     order: Option[SortOrder] = None
   ): Future[Seq[VectorStore]]
+
+  /**
+   * `listVectorStores` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listVectorStoresCall(
+    pagination: Pagination = Pagination.default,
+    order: Option[SortOrder] = None
+  ): AsyncCall[Seq[VectorStore]] =
+    AsyncCall.future(listVectorStores(pagination, order))
 
   /**
    * Retrieves a vector store.
@@ -1435,6 +1724,15 @@ trait OpenAIService
   ): Future[Option[VectorStore]]
 
   /**
+   * `retrieveVectorStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[Option[VectorStore]] =
+    AsyncCall.future(retrieveVectorStore(vectorStoreId))
+
+  /**
    * Deletes a vector store.
    *
    * @param vectorStoreId
@@ -1451,6 +1749,15 @@ trait OpenAIService
   ): Future[DeleteResponse]
 
   ///////////////////////
+
+  /**
+   * `deleteVectorStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.future(deleteVectorStore(vectorStoreId))
   // VECTOR STORE FILE //
   ///////////////////////
 
@@ -1475,6 +1782,17 @@ trait OpenAIService
     fileId: String,
     chunkingStrategy: ChunkingStrategy = ChunkingStrategy.AutoChunkingStrategy
   ): Future[VectorStoreFile]
+
+  /**
+   * `createVectorStoreFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String,
+    chunkingStrategy: ChunkingStrategy = ChunkingStrategy.AutoChunkingStrategy
+  ): AsyncCall[VectorStoreFile] =
+    AsyncCall.future(createVectorStoreFile(vectorStoreId, fileId, chunkingStrategy))
 
   /**
    * Returns a list of vector store files.
@@ -1505,6 +1823,18 @@ trait OpenAIService
   ): Future[Seq[VectorStoreFile]]
 
   /**
+   * `listVectorStoreFiles` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listVectorStoreFilesCall(
+    vectorStoreId: String,
+    pagination: Pagination = Pagination.default,
+    order: Option[SortOrder] = None,
+    filter: Option[VectorStoreFileStatus] = None
+  ): AsyncCall[Seq[VectorStoreFile]] =
+    AsyncCall.future(listVectorStoreFiles(vectorStoreId, pagination, order, filter))
+
+  /**
    * Retrieves a vector store file.
    *
    * @param vectorStoreId
@@ -1524,6 +1854,16 @@ trait OpenAIService
     vectorStoreId: String,
     fileId: FileId
   ): Future[VectorStoreFile]
+
+  /**
+   * `retrieveVectorStoreFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: FileId
+  ): AsyncCall[VectorStoreFile] =
+    AsyncCall.future(retrieveVectorStoreFile(vectorStoreId, fileId))
 
   /**
    * Deletes a vector store file.
@@ -1546,6 +1886,16 @@ trait OpenAIService
   ): Future[DeleteResponse]
 
   ///////////
+
+  /**
+   * `deleteVectorStoreFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.future(deleteVectorStoreFile(vectorStoreId, fileId))
   // BATCH //
   ///////////
 
@@ -1577,6 +1927,18 @@ trait OpenAIService
   ): Future[Batch]
 
   /**
+   * `createBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createBatchCall(
+    inputFileId: String,
+    endpoint: BatchEndpoint,
+    completionWindow: CompletionWindow = CompletionWindow.`24h`,
+    metadata: Map[String, String] = Map()
+  ): AsyncCall[Batch] =
+    AsyncCall.future(createBatch(inputFileId, endpoint, completionWindow, metadata))
+
+  /**
    * Retrieves a batch using its ID.
    *
    * @param batchId
@@ -1588,6 +1950,13 @@ trait OpenAIService
    * <a href="https://platform.openai.com/docs/api-reference/batch/retrieve">OpenAI Doc</a>
    */
   def retrieveBatch(batchId: String): Future[Option[Batch]]
+
+  /**
+   * `retrieveBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveBatchCall(batchId: String): AsyncCall[Option[Batch]] =
+    AsyncCall.future(retrieveBatch(batchId))
 
   /**
    * Retrieves an output batch file using the ID of the batch it belongs to.
@@ -1603,6 +1972,13 @@ trait OpenAIService
   def retrieveBatchFile(batchId: String): Future[Option[FileInfo]]
 
   /**
+   * `retrieveBatchFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveBatchFileCall(batchId: String): AsyncCall[Option[FileInfo]] =
+    AsyncCall.future(retrieveBatchFile(batchId))
+
+  /**
    * Retrieves content of output batch file using the ID of the batch it belongs to.
    *
    * @param batchId
@@ -1614,6 +1990,13 @@ trait OpenAIService
    * <a href="https://platform.openai.com/docs/api-reference/batch/retrieve">OpenAI Doc</a>
    */
   def retrieveBatchFileContent(batchId: String): Future[Option[String]]
+
+  /**
+   * `retrieveBatchFileContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveBatchFileContentCall(batchId: String): AsyncCall[Option[String]] =
+    AsyncCall.future(retrieveBatchFileContent(batchId))
 
   /**
    * Retrieves OpenAI endpoint responses (for chat completion or embeddings, see:
@@ -1631,6 +2014,13 @@ trait OpenAIService
   def retrieveBatchResponses(batchId: String): Future[Option[CreateBatchResponses]]
 
   /**
+   * `retrieveBatchResponses` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveBatchResponsesCall(batchId: String): AsyncCall[Option[CreateBatchResponses]] =
+    AsyncCall.future(retrieveBatchResponses(batchId))
+
+  /**
    * Cancels an in-progress batch.
    *
    * @param batchId
@@ -1644,6 +2034,13 @@ trait OpenAIService
    * <a href="https://platform.openai.com/docs/api-reference/batch/cancel">OpenAI Doc</a>
    */
   def cancelBatch(batchId: String): Future[Option[Batch]]
+
+  /**
+   * `cancelBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelBatchCall(batchId: String): AsyncCall[Option[Batch]] =
+    AsyncCall.future(cancelBatch(batchId))
 
   /**
    * Lists all batches that belong to the user's organization.
@@ -1670,5 +2067,15 @@ trait OpenAIService
     pagination: Pagination = Pagination.default,
     order: Option[SortOrder] = None
   ): Future[Seq[Batch]]
+
+  /**
+   * `listBatches` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listBatchesCall(
+    pagination: Pagination = Pagination.default,
+    order: Option[SortOrder] = None
+  ): AsyncCall[Seq[Batch]] =
+    AsyncCall.future(listBatches(pagination, order))
 
 }

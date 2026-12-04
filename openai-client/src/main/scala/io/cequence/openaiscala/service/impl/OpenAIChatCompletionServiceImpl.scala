@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.JsonFormats._
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
@@ -8,7 +10,6 @@ import io.cequence.openaiscala.domain.{
   ChatCompletionTool,
   ChatRole,
   JsonSchema,
-  ModelId,
   ReasoningBlock,
   ReasoningMessage
 }
@@ -26,6 +27,7 @@ import io.cequence.openaiscala.service.{
 }
 import io.cequence.wsclient.JsonUtil
 import io.cequence.wsclient.ResponseImplicits._
+import io.cequence.wsclient.stream.AsyncCall
 import org.slf4j.LoggerFactory
 import play.api.libs.json.{JsArray, JsObject, JsString, JsValue, Json}
 
@@ -42,35 +44,50 @@ private[service] trait OpenAIChatCompletionServiceImpl
     with OpenAIServiceWSBase
     with ChatCompletionBodyMaker {
 
+  // the calls go to the engine's own calls - native on zio-http. Safe: no OpenAI service (this
+  // private trait is in all of them, the full one with its Responses calls) overrides an
+  // `execXRich` the calls would bypass
+  override protected def nativeCalls: Boolean = true
+
   override def createChatCompletion(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    if (ChatCompletionSettingsConversions.chatRequiresResponsesAPI(settings))
-      // a run paused for approval, Responses-native tools, a reasoning mode, reasoning
-      // summaries and the Ultrafast tier live on the Responses API
-      responsesBackedChatCompletion match {
-        case Some(service) =>
-          service.createChatCompletion(messages, settings)
+    createChatCompletionCall(messages, settings).toFuture
 
-        case None if settings.toolApprovalDecisions.nonEmpty =>
-          unsupportedToolApprovalDecisions(settings)
+  // native: the engine's own call (on the zio-http engine its effect); the request is built
+  // per run
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      if (ChatCompletionSettingsConversions.chatRequiresResponsesAPI(settings))
+        // a run paused for approval, Responses-native tools, a reasoning mode, reasoning
+        // summaries and the Ultrafast tier live on the Responses API
+        responsesBackedChatCompletion match {
+          case Some(service) =>
+            service.createChatCompletionCall(messages, settings)
 
-        case None =>
-          // refused, never dropped; a chat-only service leaves the tier to the API (another
-          // OpenAI-compatible provider may serve it) and ignores the summary flag
-          unsupportedResponsesSettings(settings)
-            .map(e => Future.failed[ChatCompletionResponse](e))
-            .getOrElse(createChatCompletionAux(messages, settings))
-      }
-    else
-      createChatCompletionAux(messages, settings)
+          case None if settings.toolApprovalDecisions.nonEmpty =>
+            unsupportedToolApprovalDecisions(settings)
+
+          case None =>
+            // refused, never dropped; a chat-only service leaves the tier to the API (another
+            // OpenAI-compatible provider may serve it) and ignores the summary flag
+            unsupportedResponsesSettings(settings)
+              .map(e => AsyncCall.failed[ChatCompletionResponse](e))
+              .getOrElse(createChatCompletionAux(messages, settings))
+        }
+      else
+        createChatCompletionAux(messages, settings)
+    }
 
   private def createChatCompletionAux(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionResponse] =
-    execPOST(
+  ): AsyncCall[ChatCompletionResponse] =
+    execPOSTCall(
       EndPoint.chat_completions,
       bodyParams =
         createBodyParamsForChatCompletion(messages.toList, settings, stream = false).toList
@@ -93,8 +110,8 @@ private[service] trait OpenAIChatCompletionServiceImpl
 
   private def unsupportedToolApprovalDecisions[T](
     settings: CreateChatCompletionSettings
-  ): Future[T] =
-    Future.failed(
+  ): AsyncCall[T] =
+    AsyncCall.failed(
       ToolApprovalSettingsOps
         .unsupportedDecisions(settings, "A chat-only OpenAI service (chat completions API)")
         .getOrElse(new OpenAIScalaClientException("No tool approval decisions."))
@@ -126,66 +143,82 @@ private[service] trait OpenAIChatCompletionServiceImpl
     responseToolChoice: Option[String] = None,
     settings: CreateChatCompletionSettings = DefaultSettings.CreateChatToolCompletion
   ): Future[ChatToolCompletionResponse] =
-    if (
-      tools.nonEmpty && ChatCompletionSettingsConversions.chatToolsUnsupported(settings.model)
-    )
-      Future.failed(
-        new OpenAIScalaClientException(
-          ChatCompletionBodyMaker.toolsUnsupportedMessage(settings.model)
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String] = None,
+    settings: CreateChatCompletionSettings = DefaultSettings.CreateChatToolCompletion
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      if (
+        tools.nonEmpty && ChatCompletionSettingsConversions.chatToolsUnsupported(
+          settings.model
         )
       )
-    else if (ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(settings, tools))
-      responsesBackedChatCompletion match {
-        case Some(service) =>
-          logger.debug(
-            s"Routing createChatToolCompletion (${settings.model}) through the Responses API - the chat completions API cannot serve it (with reasoning)."
+        AsyncCall.failed(
+          new OpenAIScalaClientException(
+            ChatCompletionBodyMaker.toolsUnsupportedMessage(settings.model)
           )
-          service.createChatToolCompletion(messages, tools, responseToolChoice, settings)
-
-        case None if settings.toolApprovalDecisions.nonEmpty =>
-          unsupportedToolApprovalDecisions(settings)
-
-        case None if unsupportedResponsesSettings(settings).isDefined =>
-          Future.failed(unsupportedResponsesSettings(settings).get)
-
-        // chat-only service: GPT-5.6 / GPT-6 Sol/Luna still work there with reasoning 'none'
-        case None if !chatToolsRequireResponsesAPI(settings.model, tools) =>
-          createChatToolCompletionAux(
-            messages,
-            tools,
-            responseToolChoice,
-            settingsForChatToolCompletion(settings)
-          )
-
-        case None =>
-          Future.failed(
-            new OpenAIScalaClientException(
-              ChatCompletionBodyMaker.responsesOnlyToolsMessage(settings.model, tools) +
-                " Use the full OpenAIService (OpenAIServiceFactory), which routes such tool completions through the Responses API automatically, " +
-                "or wrap a Responses-capable service in OpenAIResponsesChatCompletionService."
+        )
+      else if (ChatCompletionSettingsConversions.chatToolsPreferResponsesAPI(settings, tools))
+        responsesBackedChatCompletion match {
+          case Some(service) =>
+            logger.debug(
+              s"Routing createChatToolCompletion (${settings.model}) through the Responses API - the chat completions API cannot serve it (with reasoning)."
             )
-          )
-      }
-    else
-      createChatToolCompletionAux(
-        messages,
-        tools,
-        responseToolChoice,
-        settingsForChatToolCompletion(settings)
-      )
+            service.createChatToolCompletionCall(messages, tools, responseToolChoice, settings)
+
+          case None if settings.toolApprovalDecisions.nonEmpty =>
+            unsupportedToolApprovalDecisions(settings)
+
+          case None if unsupportedResponsesSettings(settings).isDefined =>
+            AsyncCall.failed(unsupportedResponsesSettings(settings).get)
+
+          // chat-only service: GPT-5.6 / GPT-6 Sol/Luna still work there with reasoning 'none'
+          case None if !chatToolsRequireResponsesAPI(settings.model, tools) =>
+            createChatToolCompletionAux(
+              messages,
+              tools,
+              responseToolChoice,
+              settingsForChatToolCompletion(settings)
+            )
+
+          case None =>
+            AsyncCall.failed(
+              new OpenAIScalaClientException(
+                ChatCompletionBodyMaker.responsesOnlyToolsMessage(settings.model, tools) +
+                  " Use the full OpenAIService (OpenAIServiceFactory), which routes such tool completions through the Responses API automatically, " +
+                  "or wrap a Responses-capable service in OpenAIResponsesChatCompletionService."
+              )
+            )
+        }
+      else
+        createChatToolCompletionAux(
+          messages,
+          tools,
+          responseToolChoice,
+          settingsForChatToolCompletion(settings)
+        )
+    }
 
   private def createChatToolCompletionAux(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
     responseToolChoice: Option[String],
     settings: CreateChatCompletionSettings
-  ): Future[ChatToolCompletionResponse] = {
+  ): AsyncCall[ChatToolCompletionResponse] = {
     val coreParams =
       createBodyParamsForChatCompletion(messages, settings, stream = false)
 
-    execPOST(
+    execPOSTCall(
       EndPoint.chat_completions,
-      bodyParams = coreParams ++ createToolBodyParams(tools, responseToolChoice)
+      bodyParams = coreParams ++ createToolBodyParams(
+        tools,
+        responseToolChoice,
+        ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode
+      )
     ).map { json =>
       val response = json.asSafeJson[ChatToolCompletionResponse]
       response.choices.foreach(choice =>
@@ -250,7 +283,8 @@ trait ChatCompletionBodyMaker {
   // `tools` / `tool_choice` body params shared by the sync and streamed tool completions
   protected def createToolBodyParams(
     tools: Seq[ChatCompletionTool],
-    responseToolChoice: Option[String]
+    responseToolChoice: Option[String],
+    toolChoiceMode: Option[ToolChoiceMode] = None
   ): Seq[(Param, Option[JsValue])] = {
     val toolJsons: Seq[Map[String, Object]] = tools.map {
       case tool: AssistantTool.FunctionTool =>
@@ -278,12 +312,18 @@ trait ChatCompletionBodyMaker {
 
     JsonUtil.jsonBodyParams(
       Param.tools -> Some(toolJsons),
-      Param.tool_choice -> responseToolChoice.map(name =>
-        Map(
-          "type" -> "function",
-          "function" -> Map("name" -> name)
+      // a forced function wins over a mode (ToolChoiceSettingsOps)
+      Param.tool_choice -> responseToolChoice
+        .map(name =>
+          Map(
+            "type" -> "function",
+            "function" -> Map("name" -> name)
+          ): Any
         )
-      )
+        .orElse(toolChoiceMode.map {
+          case ToolChoiceMode.Required => "required"
+          case ToolChoiceMode.Disabled => "none"
+        })
     )
   }
 
@@ -337,7 +377,7 @@ trait ChatCompletionBodyMaker {
         o1Preview(settings)
       else if (isOSeries(model))
         o(settings)
-      else if (model == ModelId.chat_latest)
+      else if (model == Models.openai.chat_latest)
         chatLatest(settings)
       else if (isGpt6ReasoningAlwaysOn(model)) // Astra, 6.1+ Sol
         gpt6SingleChoice(model)(gpt6(settings))
@@ -357,6 +397,10 @@ trait ChatCompletionBodyMaker {
         museSparkOpen(model)(settings)
       else if (isMuseReasoning(model))
         muse(settings)
+      else if (isAmazonErgo(model))
+        amazonErgo(settings)
+      else if (isSubQSavant(model))
+        subqSavant(settings)
       else if (isMiniMaxFlash(model))
         miniMaxFlash(settings)
       else if (isMiniMaxM3(model))
@@ -417,9 +461,11 @@ trait ChatCompletionBodyMaker {
       Param.metadata -> (if (settingsFinal.metadata.nonEmpty) Some(settingsFinal.metadata)
                          else None),
       Param.extra_params -> {
-        // the adapter-only keys (consumed by the Responses adapter, never an API parameter)
+        // the adapter-only keys (consumed by the Responses / observe adapters, never an API
+        // parameter)
         val extraParams = settingsFinal.extra_params --
-          ResponsesChatCompletionSettingsOps.knownParams -- ToolApprovalSettingsOps.knownParams
+          ResponsesChatCompletionSettingsOps.knownParams -- ToolApprovalSettingsOps.knownParams --
+          AdapterOnlyParams.keys
         if (extraParams.nonEmpty) Some(extraParams) else None
       }
     )

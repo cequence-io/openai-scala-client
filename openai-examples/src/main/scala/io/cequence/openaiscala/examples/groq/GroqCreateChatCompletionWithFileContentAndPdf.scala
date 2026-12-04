@@ -53,7 +53,7 @@ object GroqCreateChatCompletionWithFileContentAndPdf
     )
   )
 
-  private val modelId = NonOpenAIModelId.groq_qwen3_8_27b
+  private val modelId = Models.groq.qwen3_8_27b
 
   override protected def run: Future[_] =
     service

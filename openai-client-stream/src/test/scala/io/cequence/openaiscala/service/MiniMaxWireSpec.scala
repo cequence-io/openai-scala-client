@@ -95,7 +95,7 @@ class MiniMaxWireSpec
   )
 
   private val messages = Seq(UserMessage("Hello!"))
-  private val flash = CreateChatCompletionSettings(NonOpenAIModelId.minimax_m3_1_flash)
+  private val flash = CreateChatCompletionSettings(Models.minimax.minimax_m3_1_flash)
 
   "MiniMax's chat API" should {
 
@@ -151,13 +151,13 @@ class MiniMaxWireSpec
       val service = OpenAIChatCompletionServiceFactory(localUrl("china", "/v1/"))
       try {
         Seq(
-          NonOpenAIModelId.minimax_m3,
+          Models.minimax.minimax_m3,
           "saved-custom-model"
         ).foreach { model =>
           await(service.createChatCompletion(messages, CreateChatCompletionSettings(model)))
           (lastBody \ "model").as[String] shouldBe model
           val split =
-            if (model == NonOpenAIModelId.minimax_m3)
+            if (model == Models.minimax.minimax_m3)
               Some(true)
             else
               None
@@ -166,7 +166,7 @@ class MiniMaxWireSpec
 
         Seq("adaptive", "disabled").foreach { mode =>
           val settings = CreateChatCompletionSettings(
-            NonOpenAIModelId.minimax_m3,
+            Models.minimax.minimax_m3,
             extra_params = Map("thinking" -> Map("type" -> mode))
           )
           await(service.createChatCompletion(messages, settings))

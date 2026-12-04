@@ -5,7 +5,7 @@ import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMess
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -22,7 +22,7 @@ object AnthropicBedrockCreateMessage extends ExampleBase[AnthropicService] {
 
   private val modelId =
     // using 'us.' prefix because of the cross-region inference (enabled only in the us)
-    "us." + NonOpenAIModelId.bedrock_claude_sonnet_5
+    "us." + Models.bedrock.claude_sonnet_5
 
   override protected def run: Future[_] =
     service

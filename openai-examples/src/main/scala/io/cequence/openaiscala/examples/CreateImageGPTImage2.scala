@@ -13,7 +13,7 @@ object CreateImageGPTImage2 extends Example {
       .createImage(
         "a cute baby sea otter",
         settings = CreateImageSettings(
-          model = Some(ModelId.gpt_image_2),
+          model = Some(Models.openai.gpt_image_2),
           n = Some(1),
           size = Some(ImageSizeType.Large)
         )

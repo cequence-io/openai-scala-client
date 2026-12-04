@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   ThinkingSettings
 }
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -22,7 +22,7 @@ object AnthropicCreateMessageStreamedWithThinking extends ExampleBase[AnthropicS
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.claude_sonnet_5
+  private val modelId = Models.anthropic.claude_sonnet_5
 
   override protected def run: Future[_] =
     service

@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.OpenAIScalaGuardrailException
 import io.cequence.openaiscala.domain.guardrails.{
   GuardrailAction,
@@ -61,11 +63,17 @@ private class GuardrailsAdapter[S <: OpenAIChatCompletionService](
     fun: S => Future[T]
   ): Future[T] = fun(underlying)
 
+  override def wrapCall[T](
+    fun: S => AsyncCall[T]
+  ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
+
+  // one implementation, the calls (since 2.1.0): the checks and the call as calls - on ZIO the
+  // whole guarded call runs in the calling fiber
   override def createChatCompletion(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    guarded(messages, settings)(underlying.createChatCompletion(_, settings))
+    createChatCompletionCall(messages, settings).toFuture
 
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
@@ -73,57 +81,74 @@ private class GuardrailsAdapter[S <: OpenAIChatCompletionService](
     responseToolChoice: Option[String],
     settings: CreateChatCompletionSettings
   ): Future[ChatToolCompletionResponse] =
-    guarded(messages, settings)(
-      underlying.createChatToolCompletion(_, tools, responseToolChoice, settings)
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
+
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    guardedCall(messages, settings)(underlying.createChatCompletionCall(_, settings))
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    guardedCall(messages, settings)(
+      underlying.createChatToolCompletionCall(_, tools, responseToolChoice, settings)
     )
 
   override def close(): Unit =
     underlying.close()
 
-  // the input checked, the call made, its replies checked - a flagged reply asked for again
-  // (the usage of all attempts summed) or blocked
-  private def guarded[R](
+  // per run: the input checked, the call made, its replies checked - a flagged reply asked for
+  // again (the usage of all attempts summed) or blocked
+  private def guardedCall[R](
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   )(
-    call: Seq[BaseMessage] => Future[R]
+    call: Seq[BaseMessage] => AsyncCall[R]
   )(
     implicit replies: GuardedReplies[R]
-  ): Future[R] = {
+  ): AsyncCall[R] = AsyncCall.defer {
     val reprompts = repromptsFor(settings, outputReprompts)
 
-    def blocked(verdicts: Seq[GuardrailVerdict])(respond: String => R): Future[R] =
-      Future.fromTry(runner.block(verdicts)(respond).toTry)
+    def blocked(verdicts: Seq[GuardrailVerdict])(respond: String => R): AsyncCall[R] =
+      AsyncCall.fromTry(runner.block(verdicts)(respond).toTry)
 
     def callAndCheck(
       callMessages: Seq[BaseMessage],
       attempt: Int,
       usageSoFar: Option[UsageInfo]
-    ): Future[R] =
+    ): AsyncCall[R] =
       call(callMessages).flatMap { response =>
         val responseFinal =
-          if (attempt == 0) response
+          if (attempt == 0)
+            response
           else
             replies.withUsage(
               response,
               UsageInfo.sumOption(usageSoFar, replies.usage(response))
             )
 
-        runner.checkOutput(replies.replies(response), messages, attempt < reprompts).flatMap {
-          case OutputDecision.Pass =>
-            Future.successful(responseFinal)
+        runner
+          .checkOutputCall(replies.replies(response), messages, attempt < reprompts)
+          .flatMap {
+            case OutputDecision.Pass =>
+              AsyncCall.successful(responseFinal)
 
-          case again: OutputDecision.AskAgain =>
-            callAndCheck(again.messages(messages), attempt + 1, replies.usage(responseFinal))
+            case again: OutputDecision.AskAgain =>
+              callAndCheck(again.messages(messages), attempt + 1, replies.usage(responseFinal))
 
-          case block: OutputDecision.Block =>
-            blocked(block.verdicts)(
-              replies.blockedReplies(responseFinal, _, block.flagged, block.verdicts)
-            )
-        }
+            case block: OutputDecision.Block =>
+              blocked(block.verdicts)(
+                replies.blockedReplies(responseFinal, _, block.flagged, block.verdicts)
+              )
+          }
       }
 
-    runner.checkInput(messages).flatMap {
+    runner.checkInputCall(messages).flatMap {
       case Nil      => callAndCheck(messages, attempt = 0, usageSoFar = None)
       case verdicts => blocked(verdicts)(replies.blocked(_, settings.model, verdicts))
     }
@@ -357,57 +382,11 @@ private class GuardrailRunner(
   output: Seq[OutputGuardrail],
   onViolation: GuardrailAction,
   onVerdict: GuardrailVerdict => Unit
-)(
-  implicit ec: ExecutionContext
 ) {
 
   import GuardrailsAdapter.logger
 
   def hasOutput: Boolean = output.nonEmpty
-
-  /** The blocking verdicts of the input guardrails. */
-  def checkInput(messages: Seq[BaseMessage]): Future[Seq[GuardrailVerdict]] =
-    checkAll(input.map(guardrail => () => guardrail.checkInput(messages)))
-
-  /**
-   * The output guardrails' decision on an attempt's replies, every reply's checked text
-   * checked by every guardrail at once: a flagged reply is asked for again while `canAskAgain`
-   *   - unless a guard was unavailable or the reply has no answer text to quote back - else
-   *     blocked. A reply with only non-answer text (a refusal, reasoning) is checked too.
-   */
-  def checkOutput(
-    replies: Seq[Reply],
-    messages: Seq[BaseMessage],
-    canAskAgain: Boolean
-  ): Future[OutputDecision] = {
-    val checked = replies.filter(_.checked.trim.nonEmpty).distinct
-
-    if (output.isEmpty || checked.isEmpty)
-      Future.successful(OutputDecision.Pass)
-    else
-      Future
-        .traverse(checked) { reply =>
-          checkAll(
-            output.map(guardrail => () => guardrail.checkOutput(messages, reply.checked))
-          ).map(Violation(reply.checked, reply.answer, _))
-        }
-        .map(_.filter(_.verdicts.nonEmpty))
-        .map {
-          case Nil =>
-            OutputDecision.Pass
-
-          case violations @ (first +: _)
-              if canAskAgain && !violations.exists(_.unavailable) &&
-                first.answer.trim.nonEmpty =>
-            logger.info(
-              s"${GuardrailVerdict.describe(first.verdicts)} Asking for another reply."
-            )
-            OutputDecision.AskAgain(first)
-
-          case violations =>
-            OutputDecision.Block(violations)
-        }
-  }
 
   /**
    * A block as the call's answer: `Reject`'s exception, or `Respond`'s message as `respond`
@@ -425,15 +404,72 @@ private class GuardrailRunner(
     }
   }
 
-  // runs the checks concurrently, reports every verdict and returns the blocking ones; a check
-  // that fails (or throws) fails the call
-  private def checkAll(
-    checks: Seq[() => Future[GuardrailVerdict]]
-  ): Future[Seq[GuardrailVerdict]] =
-    Future.traverse(checks)(check => Future.unit.flatMap(_ => check())).map { verdicts =>
-      verdicts.foreach(report)
-      verdicts.filter(_.violation)
+  /**
+   * The blocking verdicts of the input guardrails - checked per run, all at once, natively
+   * when they can.
+   */
+  def checkInputCall(messages: Seq[BaseMessage]): AsyncCall[Seq[GuardrailVerdict]] =
+    checkAllCall(input.map(guardrail => () => guardrail.checkInputCall(messages)))
+
+  /**
+   * The output guardrails' decision on an attempt's replies, every reply's checked text
+   * checked by every guardrail at once: a flagged reply is asked for again while `canAskAgain`
+   *   - unless a guard was unavailable or the reply has no answer text to quote back - else
+   *     blocked. A reply with only non-answer text (a refusal, reasoning) is checked too.
+   */
+  def checkOutputCall(
+    replies: Seq[Reply],
+    messages: Seq[BaseMessage],
+    canAskAgain: Boolean
+  ): AsyncCall[OutputDecision] = AsyncCall.defer {
+    val checked = replies.filter(_.checked.trim.nonEmpty).distinct
+
+    if (output.isEmpty || checked.isEmpty)
+      AsyncCall.successful(OutputDecision.Pass)
+    else
+      AsyncCall
+        .traverse(checked.toList, parallelism = checked.size) { reply =>
+          checkAllCall(
+            output.map(guardrail => () => guardrail.checkOutputCall(messages, reply.checked))
+          ).map(Violation(reply.checked, reply.answer, _))
+        }
+        .map(violations => decide(violations.filter(_.verdicts.nonEmpty), canAskAgain))
+  }
+
+  // the decision on an attempt's violations
+  private def decide(
+    violations: Seq[Violation],
+    canAskAgain: Boolean
+  ): OutputDecision =
+    violations match {
+      case Nil =>
+        OutputDecision.Pass
+
+      case (first +: _)
+          if canAskAgain && !violations.exists(_.unavailable) &&
+            first.answer.trim.nonEmpty =>
+        logger.info(
+          s"${GuardrailVerdict.describe(first.verdicts)} Asking for another reply."
+        )
+        OutputDecision.AskAgain(first)
+
+      case _ =>
+        OutputDecision.Block(violations)
     }
+
+  // the checks as calls, all at once; every verdict reported, the blocking ones returned - a
+  // check that fails (or throws) fails the call
+  private def checkAllCall(
+    checks: Seq[() => AsyncCall[GuardrailVerdict]]
+  ): AsyncCall[Seq[GuardrailVerdict]] =
+    AsyncCall
+      .traverse(checks.toList, parallelism = math.max(checks.size, 1))(check =>
+        AsyncCall.defer(check())
+      )
+      .map { verdicts =>
+        verdicts.foreach(report)
+        verdicts.filter(_.violation)
+      }
 
   private def report(verdict: GuardrailVerdict): Unit =
     try {

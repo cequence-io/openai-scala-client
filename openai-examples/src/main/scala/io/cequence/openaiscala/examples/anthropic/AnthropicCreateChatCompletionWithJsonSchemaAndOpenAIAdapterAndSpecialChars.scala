@@ -1,17 +1,14 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra.OpenAIChatCompletionImplicits
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
@@ -60,7 +57,7 @@ object AnthropicCreateChatCompletionWithJsonSchemaAndOpenAIAdapterAndSpecialChar
       .createChatCompletionWithJSON[JsObject](
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_4_5_20250929,
+          model = Models.anthropic.claude_sonnet_5_5,
           max_tokens = Some(16000),
           response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
           jsonSchema = Some(jsonSchemaDef)

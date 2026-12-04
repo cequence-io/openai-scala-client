@@ -1,14 +1,10 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
-import io.cequence.openaiscala.domain.{
-  JsonSchemaDescription,
-  JsonSchemaRange,
-  ModelId,
-  NonOpenAIModelId,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchemaDescription, JsonSchemaRange, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service._
@@ -109,7 +105,7 @@ object CreateChatCompletionJsonInferredSchema {
                "gpt-5.4-mini: Triage",
                openAI.createChatCompletionWithJSON[Triage](
                  ticket,
-                 CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+                 CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
                )
              )(t => triageOk(t) && sent.exists(d => d.name == "Triage" && d.strict)),
            () =>
@@ -117,7 +113,7 @@ object CreateChatCompletionJsonInferredSchema {
                "gpt-5.4-mini: City (an Option field)",
                openAI.createChatCompletionWithJSON[City](
                  Seq(UserMessage("Tell me about the capital of Norway.")),
-                 CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+                 CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
                )
              )(c =>
                c.city.contains("Oslo") && sent.exists(d => d.name == "City" && !d.strict)
@@ -131,7 +127,7 @@ object CreateChatCompletionJsonInferredSchema {
                      "Answer only with a JSON object holding the capital of Norway under 'city'."
                    )
                  ),
-                 CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+                 CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
                )
              )(json =>
                (json \ "city").asOpt[String].exists(_.contains("Oslo")) && sent.isEmpty
@@ -146,7 +142,7 @@ object CreateChatCompletionJsonInferredSchema {
                anthropic.createChatCompletionWithJSON[Triage](
                  ticket,
                  CreateChatCompletionSettings(
-                   NonOpenAIModelId.claude_haiku_5_5,
+                   Models.anthropic.claude_haiku_5_5,
                    max_tokens = Some(4000)
                  )
                )
@@ -160,7 +156,7 @@ object CreateChatCompletionJsonInferredSchema {
                "gemini-2.5-flash-lite: Triage",
                gemini.createChatCompletionWithJSON[Triage](
                  ticket,
-                 CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash_lite)
+                 CreateChatCompletionSettings(Models.google.gemini_2_5_flash_lite)
                )
              )(t => triageOk(t) && sent.exists(_.name == "Triage"))
            )
@@ -172,7 +168,7 @@ object CreateChatCompletionJsonInferredSchema {
                "jev-latest: Triage (a decision model)",
                jev.createChatCompletionWithJSON[Triage](
                  ticket,
-                 CreateChatCompletionSettings(NonOpenAIModelId.jev_latest)
+                 CreateChatCompletionSettings(Models.typesafe.jev_latest)
                )
              )(t => triageOk(t) && sent.exists(_.name == "Triage"))
            )

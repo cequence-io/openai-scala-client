@@ -4,9 +4,10 @@
 
 The HTTP client the library runs on and how to pick another, each engine with a runnable example, one engine shared by
 many services and providers,
-timeouts, proxy and HTTP version, and embedding the library in an Akka, Pekko or ZIO application.
+timeouts, proxy and HTTP version, post-quantum TLS per provider, and embedding the library in an Akka, Pekko or
+ZIO application.
 
-Every HTTP call goes through an **engine** of [ws-client](https://github.com/cequence-io/ws-client) 1.2.2, which is
+Every HTTP call goes through an **engine** of [ws-client](https://github.com/cequence-io/ws-client) 1.3.1, which is
 one HTTP backend behind a common contract. Since 2.0.0 the default engine is `jdk`, built on the JDK's own
 `java.net.http` client. It comes with `openai-scala-core`, needs no Akka and no actor system, and supports streaming.
 To use another engine, add its artifact: engines are picked up from the classpath. An engine keeps no state for any one
@@ -24,7 +25,7 @@ Upgrading from 1.x, which ran on Play WS and Akka? See [Migrating to 2.0](migrat
 | `pekko-http` | `ws-client-pekko-http` | pekko-http | 2.13, 3.3+ | 15 | Yes |
 | `play-akka-stream` | `ws-client-play-akka-stream` | Play WS 2 on Akka | 2.12, 2.13, 3 | 11 | Yes |
 | `play-akka` | `ws-client-play-akka` | Play WS 2 on Akka | 2.12, 2.13, 3 | 10 | – |
-| `zio-http` | `ws-client-zio-http` | zio-http (Netty) on the ZIO runtime | 2.12, 2.13 | 7 | Yes |
+| `zio-http` | `ws-client-zio-http` | zio-http (Netty) on the ZIO runtime | 2.12, 2.13, 3.3+ | 7 | Yes |
 | `sttp` | `ws-client-sttp` | sttp client4, on any sttp `Future` backend | 2.12, 2.13 | 5 | – |
 | `jdk` (the default) | `ws-client-jdk`, comes with the library | `java.net.http` (JDK 11+) | 2.12, 2.13, 3 | 0 | Yes |
 
@@ -32,12 +33,12 @@ The full table, with capabilities and notes per backend, is on ws-client's
 [Engines](https://github.com/cequence-io/ws-client/blob/main/docs/engines.md) page.
 
 To use an engine, add its artifact next to the library. Every ws-client artifact on a classpath must have the same
-version, which is 1.2.2, the version this library is built on:
+version, which is 1.3.0, the version this library is built on:
 
 ```scala
 libraryDependencies ++= Seq(
   "io.cequence" %% "openai-scala-client-stream" % "2.0.1",
-  "io.cequence" %% "ws-client-play-akka-stream" % "1.2.2" // the Akka engine (priority 11) wins over jdk (0)
+  "io.cequence" %% "ws-client-play-akka-stream" % "1.3.1" // the Akka engine (priority 11) wins over jdk (0)
 )
 ```
 
@@ -89,8 +90,8 @@ See ws-client's [Compatibility](https://github.com/cequence-io/ws-client/blob/ma
 - **A Pekko application:** `play-pekko-stream`, or `pekko-http` if you want no Play WS layer. `pekko-http` ignores
   `proxyURL` and logs a warning. On Scala 3 the Pekko engines need 3.3+.
 - **No Akka, no Pekko, fewest dependencies:** `jdk`. There is nothing to add (see [The `jdk` engine](#the-jdk-engine)).
-- **A ZIO application:** `zio-http` (Scala 2.12 / 2.13). Its streams are native ZIO `ZStream`s, also through the
-  [ZIO services](zio.md).
+- **A ZIO application:** `zio-http` (Scala 2.12, 2.13 and, since ws-client 1.3.0, 3.3+). Its streams are native ZIO
+  `ZStream`s and its calls native ZIO effects (interruptible), also through the [ZIO services](zio.md).
 - **fs2 / cats-effect:** there is no fs2 engine. Use `jdk` with `toFs2`
   ([Consuming a stream](streaming.md#consuming-a-stream-akka-pekko-fs2-zio)).
 - **Any other HTTP stack** (OkHttp, Armeria, ...): `sttp` on that stack's sttp `Future` backend. It serves only the
@@ -384,6 +385,72 @@ val engine = JdkWSClientEngine(
 val service = OpenAIServiceFactory.withStreaming.withEngine(engine)
 ```
 
+## Post-quantum TLS
+
+JDK 27 ([JEP 527](https://openjdk.org/jeps/527)) and JDK 25.0.5+ (its 25u backport) offer the
+hybrid key exchange X25519MLKEM768 (ML-KEM-768 + X25519) first on TLS 1.3; JDK 21 and older do not. ws-client
+never sets the key exchange groups, so every engine uses the JDK's choice. A host that supports the hybrid negotiates
+it, and one that doesn't falls back to a classical group. Tested 2026-12-03 on OpenJDK 27.0.1.1 and Temurin 25.0.5.1
+with ws-client 1.3, with a
+real call per host through the client's own factories and dummy keys (any HTTP answer means the handshake succeeded),
+and with a handshake per address. The calls ran on the jdk, zio-http, Play WS (Akka and Pekko) and Pekko HTTP engines.
+The sttp and the plain Play WS engines use the same HTTP clients. The engine made no difference, and neither did the
+address family: every IPv4 and IPv6 address of a host gave the same answer. "Yes" = the handshake succeeds when the
+client offers X25519MLKEM768 alone.
+
+| Provider | API host | X25519MLKEM768 (post-quantum) | Notes |
+|----------|----------|-------------------------------|-------|
+| OpenAI | `api.openai.com` | Yes | Also the Decisions API |
+| Anthropic | `api.anthropic.com` | Yes | |
+| Azure OpenAI, Microsoft Foundry | `<resource>.openai.azure.com`, `<resource>.services.ai.azure.com` | No | P-384; one test resource (Claude and Microsoft-Decision-1 on Foundry) |
+| AWS Bedrock runtime | `bedrock-runtime.<region>.amazonaws.com` | No | X25519; us-east-1, us-west-2, eu-central-1, eu-west-1, eu-north-1, ap-northeast-1 |
+| AWS Bedrock mantle | `bedrock-mantle.<region>.api.aws` | Yes | The same six regions |
+| AWS Bedrock batch | `bedrock.<region>.amazonaws.com`, `s3.<region>.amazonaws.com` | Yes | us-east-1 |
+| AWS STS | `sts.amazonaws.com` | Yes | Assume-role credentials |
+| Google Gemini | `generativelanguage.googleapis.com` | Yes | Also the OpenAI-compatible endpoint and Gemini Decisions |
+| Google Vertex AI | `aiplatform.googleapis.com`, `<region>-aiplatform.googleapis.com`, `aiplatform.eu.rep.googleapis.com`, `storage.googleapis.com` | Yes ¹ | |
+| Groq | `api.groq.com` | Yes | |
+| Cerebras | `api.cerebras.ai` | Yes | |
+| Fireworks AI | `api.fireworks.ai` | Yes | |
+| Mistral | `api.mistral.ai` | Yes | |
+| Together AI | `api.together.xyz` | Yes | |
+| xAI (Grok) | `api.x.ai` | Yes | |
+| DeepSeek | `api.deepseek.com` | Yes | |
+| Novita | `api.novita.ai` | Yes | |
+| SambaNova | `api.sambanova.ai` | No | X25519 |
+| Cohere | `api.cohere.ai` | Yes | The compatibility API |
+| Meta Model API | `api.meta.ai` | Yes | |
+| MiniMax | `api.minimax.io` | Yes | |
+| MiniMax (China) | `api.minimaxi.com` | No | TLS 1.2 only |
+| OpenRouter | `openrouter.ai` | Yes | Chat and decision models |
+| Vercel AI Gateway | `ai-gateway.vercel.sh` | Yes | Chat and decision models |
+| Perplexity | `api.perplexity.ai` | Yes | Agent API and Decisions |
+| Liquid AI | `api.liquid.ai` | Yes | Chat and d1 |
+| TypeSafe AI | `api.typesafe.ai` | Yes | |
+| SubQ | `api.subq.ai` | No | X25519 |
+| Sarvam | `api.sarvam.ai` | Yes | |
+| Bespoke Labs | `api.bespokelabs.ai` | Yes | |
+| ScaleDown | `api.scaledown.xyz` | No | X25519 |
+
+* Where a provider lacks the hybrid, the handshake falls back to a classical group, and so does every handshake on a
+  JDK without it.
+* To refuse that fallback (the hosts marked "No" then fail the handshake, TLS 1.2 included), on JDK 25.0.5+:
+  `-Djdk.tls.namedGroups=X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` (read once, at JVM start). Do not set it
+  on JDK 21 or older: the JDK rejects a list it has no group of, so TLS cannot start - every engine fails each https
+  request at once with "TLS cannot start in this JVM", naming the reason (on JDK 21 most engines fail plain http too;
+  ws-client 1.3.0 and older let Pekko HTTP exit the JVM there, and the jdk and Play WS engines hang). Appending the
+  classical groups (`x25519, x448, secp256r1, secp384r1, secp521r1, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144,
+  ffdhe8192`) to the `jdk.tls.disabledAlgorithms` security property refuses it the same way on JDK 25.0.5+ and fails
+  cleanly on older JDKs.
+* A group list without the hybrid, e.g. `-Djdk.tls.namedGroups=x25519,secp256r1,secp384r1`, turns it off.
+* It covers the key exchange only: the providers' certificates are still RSA / ECDSA.
+
+¹ Batch prediction and Cloud Storage go through ws-client. Chat goes through Google's gRPC SDK, which brings its own
+BoringSSL and does not offer X25519MLKEM768 by default. It does read `jdk.tls.namedGroups` (X25519MLKEM768 only - it
+ignores the P-256 / P-384 hybrids), so `-Djdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1,secp384r1` turns it on
+and keeps the classical fallback, and the list above makes chat hybrid-only too - except on JDK 21, where every gRPC
+connection then fails. It ignores `jdk.tls.disabledAlgorithms`.
+
 ## Embedding in an Akka, Pekko or ZIO application
 
 An engine found on the classpath brings its own execution environment: an Akka or Pekko engine has its own daemon actor
@@ -398,7 +465,7 @@ import akka.actor.{ActorSystem, Scheduler}
 import akka.stream.Materializer
 import akka.stream.scaladsl.Sink
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -419,7 +486,7 @@ val service = OpenAIServiceFactory.withStreaming.withEngine(engine)
 service
   .createChatCompletionStreamedTyped(
     Seq(UserMessage("Name three Norwegian fjords.")),
-    CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+    CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
   )
   .texts
   .toSource // the engine's own Source, with our operators as Akka stages - no bridge
@@ -480,7 +547,7 @@ val engine = PekkoHttpWSClientEngine()
 val service = OpenAIServiceFactory.withStreaming.withEngine(engine)
 ```
 
-**ZIO** (`ws-client-zio-http`, Scala 2.12 / 2.13). `ZioHttpWSClientEngine.layer()` builds the engine on your
+**ZIO** (`ws-client-zio-http`, Scala 2.12, 2.13 and 3.3+). `ZioHttpWSClientEngine.layer()` builds the engine on your
 application's zio-http `Client` and runs it on your runtime. It never closes the client. The client's own configuration
 applies (connect and idle timeouts, proxy, TLS); of the engine's `TransportSettings` only `requestTimeout` does.
 Configure the client's TLS yourself, because zio-http's default `ClientSSLConfig` accepts any certificate. With the
@@ -518,7 +585,9 @@ val openAI: ZLayer[ZioHttpWSClientEngine, Throwable, OpenAIStreamedServiceZIO] =
 val app: ZLayer[Any, Throwable, OpenAIStreamedServiceZIO] = client >>> engine >>> openAI
 ```
 
-On `zio-http` the services' streams are the engine's own `ZStream`s, so the ZIO services hand them on with no bridge.
+On `zio-http` the services' streams are the engine's own `ZStream`s, so the ZIO services hand them on with no bridge;
+likewise their native plain calls (since 2.1.0 - see [ZIO services](zio.md#laziness-tasks-and-streams)), which
+interrupting the `Task` aborts.
 To build the engine outside a layer, use `ZioHttpWSClientEngine(client)` with an implicit `Runtime[Any]` and
 `ExecutionContext`.
 

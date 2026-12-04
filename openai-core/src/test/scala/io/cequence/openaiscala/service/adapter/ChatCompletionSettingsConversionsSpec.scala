@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service.adapter
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -11,7 +11,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "convert max_tokens to max_completion_tokens, force temperature to 1, and drop an unsupported reasoning_effort/logprobs" in {
       val settings = CreateChatCompletionSettings(
-        model = ModelId.chat_latest,
+        model = Models.openai.chat_latest,
         max_tokens = Some(100),
         temperature = Some(0.3),
         reasoning_effort = Some(ReasoningEffort.low),
@@ -29,7 +29,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "keep reasoning_effort when it is already 'medium'" in {
       val settings = CreateChatCompletionSettings(
-        model = ModelId.chat_latest,
+        model = Models.openai.chat_latest,
         reasoning_effort = Some(ReasoningEffort.medium)
       )
 
@@ -43,7 +43,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "restrict sampling params, move max_tokens, and downgrade reasoning_effort 'max' to 'xhigh'" in {
       val settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_astra,
+        model = Models.openai.gpt_6_astra,
         max_tokens = Some(100),
         temperature = Some(0.3),
         top_p = Some(0.5),
@@ -67,7 +67,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "downgrade reasoning_effort 'minimal' to 'low' and keep 'high'" in {
       val minimal = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_astra,
+        model = Models.openai.gpt_6_astra,
         reasoning_effort = Some(ReasoningEffort.minimal)
       )
       val high = minimal.copy(reasoning_effort = Some(ReasoningEffort.high))
@@ -82,7 +82,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "downgrade reasoning_effort 'none' to 'low' (rejected by gpt-6-astra, unlike gpt-5.6)" in {
       val none = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_astra,
+        model = Models.openai.gpt_6_astra,
         reasoning_effort = Some(ReasoningEffort.none)
       )
 
@@ -99,7 +99,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "keep GPT-5.6's rules: strip sampling params, keep 'none', downgrade 'max' and 'minimal'" in {
       val settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_luna,
+        model = Models.openai.gpt_6_luna,
         max_tokens = Some(100),
         temperature = Some(0.2),
         top_p = Some(0.5),
@@ -121,7 +121,10 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
       out.reasoning_effort shouldBe Some(ReasoningEffort.xhigh)
 
       val none =
-        settings.copy(model = ModelId.gpt_6_sol, reasoning_effort = Some(ReasoningEffort.none))
+        settings.copy(
+          model = Models.openai.gpt_6_sol,
+          reasoning_effort = Some(ReasoningEffort.none)
+        )
       ChatCompletionSettingsConversions.gpt6SolLuna(none).reasoning_effort shouldBe Some(
         ReasoningEffort.none
       )
@@ -134,16 +137,16 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "leave function tools on the chat completions API (only Astra needs the Responses API)" in {
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_6_luna
+        Models.openai.gpt_6_luna
       ) shouldBe false
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.gpt_6_sol
+        Models.openai.gpt_6_sol
       ) shouldBe false
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        "global." + ModelId.bedrock_openai_gpt_6_luna
+        "global." + Models.bedrock.gpt_6_luna
       ) shouldBe false
       ChatCompletionSettingsConversions.chatToolsRequireResponsesAPI(
-        ModelId.bedrock_openai_gpt_6_astra
+        Models.bedrock.gpt_6_astra
       ) shouldBe true
     }
   }
@@ -151,7 +154,11 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
   "ChatCompletionSettingsConversions.responsesReasoningEffort" should {
 
     "keep 'max' and 'none' for gpt-6 Sol/Luna and gpt-5.6, downgrade 'minimal' to 'low'" in {
-      Seq(ModelId.gpt_6_luna, ModelId.gpt_6_sol, ModelId.gpt_5_6_terra).foreach { model =>
+      Seq(
+        Models.openai.gpt_6_luna,
+        Models.openai.gpt_6_sol,
+        Models.openai.gpt_5_6_terra
+      ).foreach { model =>
         ChatCompletionSettingsConversions.responsesReasoningEffort(
           model,
           ReasoningEffort.max
@@ -169,42 +176,41 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "lift 'none' to 'low' for gpt-6-astra (also on Bedrock) and keep 'max'" in {
       ChatCompletionSettingsConversions.responsesReasoningEffort(
-        ModelId.gpt_6_astra,
+        Models.openai.gpt_6_astra,
         ReasoningEffort.none
       ) shouldBe ReasoningEffort.low
       ChatCompletionSettingsConversions.responsesReasoningEffort(
-        "us." + ModelId.bedrock_openai_gpt_6_astra,
+        "us." + Models.bedrock.gpt_6_astra,
         ReasoningEffort.none
       ) shouldBe ReasoningEffort.low
       ChatCompletionSettingsConversions.responsesReasoningEffort(
-        ModelId.gpt_6_astra,
+        Models.openai.gpt_6_astra,
         ReasoningEffort.max
       ) shouldBe ReasoningEffort.max
     }
 
     "lift 'none' and 'minimal' to 'low' for gpt-6.1-sol (also on Bedrock) and keep 'max'" in {
-      Seq(ModelId.gpt_6_1_sol, "global." + ModelId.bedrock_openai_gpt_6_1_sol).foreach {
-        model =>
-          withClue(model) {
-            ChatCompletionSettingsConversions.responsesReasoningEffort(
-              model,
-              ReasoningEffort.none
-            ) shouldBe ReasoningEffort.low
-            ChatCompletionSettingsConversions.responsesReasoningEffort(
-              model,
-              ReasoningEffort.minimal
-            ) shouldBe ReasoningEffort.low
-            ChatCompletionSettingsConversions.responsesReasoningEffort(
-              model,
-              ReasoningEffort.max
-            ) shouldBe ReasoningEffort.max
-          }
+      Seq(Models.openai.gpt_6_1_sol, "global." + Models.bedrock.gpt_6_1_sol).foreach { model =>
+        withClue(model) {
+          ChatCompletionSettingsConversions.responsesReasoningEffort(
+            model,
+            ReasoningEffort.none
+          ) shouldBe ReasoningEffort.low
+          ChatCompletionSettingsConversions.responsesReasoningEffort(
+            model,
+            ReasoningEffort.minimal
+          ) shouldBe ReasoningEffort.low
+          ChatCompletionSettingsConversions.responsesReasoningEffort(
+            model,
+            ReasoningEffort.max
+          ) shouldBe ReasoningEffort.max
+        }
       }
     }
 
     "leave other models alone" in {
       ChatCompletionSettingsConversions.responsesReasoningEffort(
-        ModelId.gpt_5_4,
+        Models.openai.gpt_5_4,
         ReasoningEffort.minimal
       ) shouldBe ReasoningEffort.minimal
     }
@@ -214,14 +220,14 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "parse the GPT-6 minor version, with or without a Bedrock prefix" in {
       import ChatCompletionSettingsConversions.gpt6Minor
-      gpt6Minor(ModelId.gpt_6_sol) shouldBe Some(0)
-      gpt6Minor(ModelId.gpt_6_astra) shouldBe Some(0)
-      gpt6Minor(ModelId.gpt_6_1_sol) shouldBe Some(1)
-      gpt6Minor("global." + ModelId.bedrock_openai_gpt_6_1_sol) shouldBe Some(1)
+      gpt6Minor(Models.openai.gpt_6_sol) shouldBe Some(0)
+      gpt6Minor(Models.openai.gpt_6_astra) shouldBe Some(0)
+      gpt6Minor(Models.openai.gpt_6_1_sol) shouldBe Some(1)
+      gpt6Minor("global." + Models.bedrock.gpt_6_1_sol) shouldBe Some(1)
       gpt6Minor("gpt-6.12-luna-2027-01-01") shouldBe Some(12)
       gpt6Minor("gpt-6") shouldBe Some(0)
       gpt6Minor("gpt-60") shouldBe None
-      gpt6Minor(ModelId.gpt_5_6_sol) shouldBe None
+      gpt6Minor(Models.openai.gpt_5_6_sol) shouldBe None
       // a letter suffix (like 4o) is still GPT-6
       gpt6Minor("gpt-6o") shouldBe Some(0)
       gpt6Minor("gpt-6.1o-mini") shouldBe Some(1)
@@ -242,8 +248,8 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
     "drop n on GPT-6.2 and newer minors only - even n = 1" in {
       import ChatCompletionSettingsConversions._
       Seq(
-        ModelId.gpt_6_2_sol,
-        ModelId.gpt_6_2_astra,
+        Models.openai.gpt_6_2_sol,
+        Models.openai.gpt_6_2_astra,
         "global.openai.gpt-6.2-sol",
         "gpt-6.3-luna"
       ).foreach { model =>
@@ -255,7 +261,11 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
           }
         }
       }
-      Seq(ModelId.gpt_6_1_sol, ModelId.gpt_6_1_terra, ModelId.gpt_6_astra).foreach { model =>
+      Seq(
+        Models.openai.gpt_6_1_sol,
+        Models.openai.gpt_6_1_terra,
+        Models.openai.gpt_6_astra
+      ).foreach { model =>
         withClue(model) {
           gpt6SingleChoice(model)(
             CreateChatCompletionSettings(model, n = Some(2))
@@ -267,12 +277,12 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
     "give Astra and GPT-6.1+ Sol the always-reasoning rules - by tier, not by minor" in {
       import ChatCompletionSettingsConversions._
       Seq(
-        ModelId.gpt_6_astra,
-        ModelId.gpt_6_1_sol,
-        "global." + ModelId.bedrock_openai_gpt_6_1_sol,
-        ModelId.gpt_6_2_sol,
-        ModelId.gpt_6_2_astra,
-        "us." + ModelId.bedrock_openai_gpt_6_2_astra,
+        Models.openai.gpt_6_astra,
+        Models.openai.gpt_6_1_sol,
+        "global." + Models.bedrock.gpt_6_1_sol,
+        Models.openai.gpt_6_2_sol,
+        Models.openai.gpt_6_2_astra,
+        "us." + Models.bedrock.gpt_6_2_astra,
         "gpt-6.1-astra",
         "gpt-6-astra-2026-08-27"
       ).foreach { model =>
@@ -285,11 +295,11 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
       }
       // GPT-6.1 Terra keeps the Sol/Luna rules (live 2026-10-29), and so does a newer Luna
       Seq(
-        ModelId.gpt_6_sol,
-        ModelId.gpt_6_luna,
-        ModelId.gpt_5_6_sol,
-        ModelId.gpt_6_1_terra,
-        "us." + ModelId.bedrock_openai_gpt_6_1_terra,
+        Models.openai.gpt_6_sol,
+        Models.openai.gpt_6_luna,
+        Models.openai.gpt_5_6_sol,
+        Models.openai.gpt_6_1_terra,
+        "us." + Models.bedrock.gpt_6_1_terra,
         "gpt-6.2-luna"
       ).foreach { model =>
         withClue(model) {
@@ -299,10 +309,10 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
           responsesReasoningEffort(model, ReasoningEffort.none) shouldBe ReasoningEffort.none
         }
       }
-      gpt6Tier(ModelId.gpt_6_1_terra) shouldBe Some("terra")
-      gpt6Tier("global." + ModelId.bedrock_openai_gpt_6_1_sol) shouldBe Some("sol")
+      gpt6Tier(Models.openai.gpt_6_1_terra) shouldBe Some("terra")
+      gpt6Tier("global." + Models.bedrock.gpt_6_1_sol) shouldBe Some("sol")
       gpt6Tier("gpt-6o") shouldBe None
-      gpt6Tier(ModelId.gpt_5_6_terra) shouldBe None
+      gpt6Tier(Models.openai.gpt_5_6_terra) shouldBe None
     }
   }
 
@@ -311,7 +321,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
     import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOps._
     import io.cequence.openaiscala.domain.settings.ServiceTier
 
-    val plain = CreateChatCompletionSettings(model = ModelId.gpt_6_astra)
+    val plain = CreateChatCompletionSettings(model = Models.openai.gpt_6_astra)
 
     "flag the Ultrafast tier and a reasoning mode, with or without tools" in {
       val ultrafast = plain.copy(service_tier = Some(ServiceTier.ultrafast))
@@ -346,7 +356,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
 
     "drop an explicit reasoning_effort for gpt-5.5 and keep everything else" in {
       val settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_5,
+        model = Models.openai.gpt_5_5,
         max_tokens = Some(100),
         reasoning_effort = Some(ReasoningEffort.high)
       )
@@ -361,7 +371,7 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
     }
 
     "force reasoning_effort 'none' for gpt-5.6, also when it is not set" in {
-      val unset = CreateChatCompletionSettings(model = ModelId.gpt_5_6_sol)
+      val unset = CreateChatCompletionSettings(model = Models.openai.gpt_5_6_sol)
       val high = unset.copy(reasoning_effort = Some(ReasoningEffort.high))
       val none = unset.copy(reasoning_effort = Some(ReasoningEffort.none))
 
@@ -403,11 +413,11 @@ class ChatCompletionSettingsConversionsSpec extends AnyWordSpec with Matchers {
     "canonicalize the dated Bedrock snapshots onto their undated parameter rules" in {
       // the per-model dispatch matches on a prefix, so the date suffix must survive stripping
       ChatCompletionSettingsConversions.canonicalOpenAIModel(
-        ModelId.bedrock_openai_gpt_5_5_2026_04_23
-      ) shouldBe ModelId.gpt_5_5_2026_04_23
+        Models.bedrock.gpt_5_5_2026_04_23
+      ) shouldBe Models.openai.gpt_5_5_2026_04_23
       ChatCompletionSettingsConversions.canonicalOpenAIModel(
-        ModelId.bedrock_openai_gpt_5_4_2026_03_05
-      ) shouldBe ModelId.gpt_5_4_2026_03_05
+        Models.bedrock.gpt_5_4_2026_03_05
+      ) shouldBe Models.openai.gpt_5_4_2026_03_05
     }
 
     "leave plain OpenAI ids and other providers' ids alone" in {

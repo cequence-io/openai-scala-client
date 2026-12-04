@@ -41,7 +41,7 @@ object CreateChatToolCompletionGPT6Astra extends Example {
         tools = tools,
         responseToolChoice = None, // "auto"
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_6_astra,
+          model = Models.openai.gpt_6_astra,
           reasoning_effort = Some(ReasoningEffort.high)
         )
       )

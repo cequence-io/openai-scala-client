@@ -17,7 +17,7 @@ object CreateChatCompletionLongResponse extends Example {
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_4o,
+          model = Models.openai.gpt_4o,
           temperature = Some(0)
         )
       )

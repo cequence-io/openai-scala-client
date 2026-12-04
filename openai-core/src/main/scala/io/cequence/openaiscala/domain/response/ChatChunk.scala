@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.domain.response
 
-import io.cequence.wsclient.stream.{AsyncPipe, AsyncStream}
+import io.cequence.wsclient.stream.{AsyncCall, AsyncPipe, AsyncStream}
 import io.cequence.wsclient.stream.AsyncStream.Step
 import io.cequence.openaiscala.domain.FunctionCallSpec
 import io.cequence.wsclient.domain.EnumValue
@@ -411,5 +411,19 @@ object ChatChunk {
       implicit ec: ExecutionContext
     ): Future[AssembledChatCompletion] =
       stream.via(assembleSink).runHead
+
+    /**
+     * [[assembled]] as a lazy call (since 2.1.0): every run runs the stream anew; on ZIO it is
+     * the stream's own fold (interrupting the call cancels the stream).
+     */
+    def assembledCall: AsyncCall[AssembledChatCompletion] =
+      stream
+        .runFoldCall(Option.empty[AssembledChatCompletion.Builder])(
+          (
+            acc,
+            chunk
+          ) => Some(acc.getOrElse(new AssembledChatCompletion.Builder).add(chunk))
+        )
+        .map(_.fold(AssembledChatCompletion.empty)(_.result()))
   }
 }

@@ -1,11 +1,11 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
-  ModelId,
-  NonOpenAIModelId,
   SystemMessage,
   TextContent,
   UserSeqMessage,
@@ -123,16 +123,16 @@ object CreateChatCompletionBatchVLMSmokeTest {
     val results = Await.result(
       Future.sequence(
         Seq(
-          runProvider("openai", OpenAIServiceFactory(), ModelId.gpt_5_6_luna),
+          runProvider("openai", OpenAIServiceFactory(), Models.openai.gpt_5_6_luna),
           runProvider(
             "anthropic",
             AnthropicServiceFactory.asOpenAI(),
-            NonOpenAIModelId.claude_haiku_4_5
+            Models.anthropic.claude_haiku_4_5
           ),
           runProvider(
             "gemini",
             GeminiServiceFactory.asOpenAI(),
-            NonOpenAIModelId.gemini_2_5_flash_lite
+            Models.google.gemini_2_5_flash_lite
           )
         )
       ),

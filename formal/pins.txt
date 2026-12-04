@@ -1,0 +1,12 @@
+# The Scala members the hand-written formal models are about - a Lean model of the code or a TLA+
+# spec of a design. Each line: member, SHA-256 of its tokens (white space and comments left out),
+# source, model. `sbt formalPins` fails when a member changed: re-read the model and its proofs /
+# checks, change them if the behaviour changed, then renew with `sbt "formalPins --pin"`.
+QuotedText                     cee7a880c1c94f733d6858038f7586fde54ddb91d85ba4a6f9f23abd558ae327  openai-core/src/main/scala/io/cequence/openaiscala/service/QuotedText.scala  formal/lean/OpenAIScalaProofs/QuotedText/Model.lean
+PathSegment.apply              e25a8f1188ec5feacc9017aeec7457aab5af53330b6330c3a6e8b259a4f247c1  openai-core/src/main/scala/io/cequence/openaiscala/service/PathSegment.scala  formal/lean/OpenAIScalaProofs/PathSegment/Model.lean
+PathSegment.validate           a5358564a57426a741e6fc8103d1c4f72d8dbf71e56f5141fe3569805ac8f493  openai-core/src/main/scala/io/cequence/openaiscala/service/PathSegment.scala  formal/lean/OpenAIScalaProofs/PathSegment/Model.lean
+PathSegment.literal            a72e347d720ff66dfecdbf543af90781fed2d706e043e9e9d4995605be078f71  openai-core/src/main/scala/io/cequence/openaiscala/service/PathSegment.scala  formal/lean/OpenAIScalaProofs/PathSegment/Model.lean
+SchemaQuestions.questionName   29a3b6bf67866d04699022c17563320f0b2cd8736946a6b581bf3f84e6d0ac19  typesafe-client/src/main/scala/io/cequence/openaiscala/typesafe/service/impl/SchemaQuestions.scala  formal/lean/OpenAIScalaProofs/QuestionName/Model.lean
+ChatCompletionObserving        f4debbe2eac4b5bfc9b55dbe5ef5dd5c481af0db3ba5bc1cc848aed49cdfd014  openai-core/src/main/scala/io/cequence/openaiscala/service/adapter/ChatCompletionObserveAdapter.scala  formal/tla/ObserveStream.tla
+OpenAIAnthropicManagedAgentChatCompletionService.createChatToolCompletionStreamed f58534d1d07f8891130939f62dc1c6e739312424fb7e683658e70591a724d760  anthropic-client/src/main/scala/io/cequence/openaiscala/anthropic/service/impl/OpenAIAnthropicManagedAgentChatCompletionService.scala  formal/tla/ManagedAgentTurn.tla
+OpenAIAnthropicManagedAgentChatCompletionService.turnEventSource df723ce8f7363a859647f1f8ff2a4a9a4a0db299203d25a872fbd4d9ec77b940  anthropic-client/src/main/scala/io/cequence/openaiscala/anthropic/service/impl/OpenAIAnthropicManagedAgentChatCompletionService.scala  formal/tla/ManagedAgentTurn.tla

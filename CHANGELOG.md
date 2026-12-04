@@ -1,5 +1,215 @@
 # Changelog
 
+## 2.1.0 (unreleased)
+
+Native ZIO everywhere: every method of every service is also a lazy call (ws-client's `AsyncCall`), and the ZIO
+views run those calls natively - OpenAI's whole API, Anthropic, Gemini, Vertex AI, Perplexity, the decision services,
+every provider's OpenAI adapter, the adapters and wrappers, the guardrails and the helpers. On the zio-http engine a
+call is the engine's own effect: interrupting the `Task` aborts the HTTP request, and the request runs in the calling
+fiber. Needs ws-client 1.3.1.
+
+### Upgrading from 2.0.1
+
+- **`ImageURLContent(url, detail)`**: a second field (`detail: Option[ImageDetail] = None`) - a pattern
+  `ImageURLContent(url)` needs a second binder.
+- **The batch helpers** (`OpenAIChatCompletionBatchImplicits`) take any `OpenAIChatCompletionBatchService` (it was the
+  compound with `OpenAIChatCompletionService`), and `createChatCompletionBatchWithJSON` fails its Future on duplicate
+  custom ids instead of throwing on the caller's thread.
+- **`FailoverPolicy`** has a last field, `timeLimit`; **`JsonSchema`** a new case, `Raw` - an exhaustive match on it
+  needs a case.
+- **`ModelId`, `NonOpenAIModelId` and `DecisionModelId` are deprecated** - use `Models` (below): the same ids, by maker
+  and host - a constant's name without the prefix that names its object (`ModelId.gpt_6_2_sol` is
+  `Models.openai.gpt_6_2_sol`, `NonOpenAIModelId.bedrock_claude_haiku_5_5` is `Models.bedrock.claude_haiku_5_5`; a retired
+  model's is in its object's `graveyard` - `ModelId.gpt_3_5_turbo` is `Models.openai.graveyard.gpt_3_5_turbo` - and one
+  scheduled for retirement keeps its place, still deprecated). The old objects stay as they were;
+  new models are only in `Models`. A Fireworks id there is complete (`accounts/fireworks/models/...`) - drop a prefix
+  you added to the old constant. OctoAI's ids (OctoML, shut down in 2024; current in `NonOpenAIModelId`) are all in
+  `Models.octoML.graveyard`.
+- **Structured output with a free-form object** (an object without properties that is not closed - a `Map` field,
+  `{"type": "object"}`) goes without the schema on Anthropic, Gemini and Vertex AI, with a warning naming where: none
+  of them can express one. Anthropic answered such a schema with a 400 (it takes only objects with
+  `additionalProperties: false` - live 2026-12-03; an open object that names its properties is now closed instead), Gemini
+  got a placeholder field (`_filler_field`) in its place, Vertex AI an object without properties. Gemini and Vertex AI
+  still ask for JSON.
+- **New default models**: `createImage` / `createImageEdit` default to `gpt-image-2.6-sunburst` (was `gpt-image-2`,
+  shut down by OpenAI on 2027-02-10), `createAudioSpeech` to `tts-1-1106` (was `gpt-4o-mini-tts`, shut down on
+  2027-01-06; OpenAI's successor is a Realtime model). `tts-1-1106` refuses the `ballad` and `verse` voices (a 400),
+  ignores `instructions` and answers `stream_format = sse` with plain audio (live 2026-12-03) - set the model to
+  `gpt-4o-mini-tts` to keep them until 2027-01-06. The fine-tuning default stays `gpt-4o-2024-08-06`: OpenAI takes no new training jobs after
+  2026-12-15 and shuts every fine-tunable base model down on 2027-01-14.
+- **`gemini-2.5-flash` / `gemini-2.5-pro` are deprecated** (`Models.google.graveyard`): Google shut them down on
+  2026-12-01 and answers them with `gemini-3.5-flash-lite` / `gemini-3.8-flash`.
+- **`ThinkingLevel.XHIGH`** (google-gemini-client): a new value - an exhaustive match on `ThinkingLevel` needs a case
+  for it.
+- **ws-client 1.3.1**: every ws-client artifact on the classpath moves to 1.3.1 (one version for all of them, as
+  before). Its zio-http engine now has a Scala 3 artifact (3.3+). A JVM whose TLS cannot start (e.g. a hybrid-only
+  `jdk.tls.namedGroups` on JDK 21 or older - see [Post-quantum TLS](docs/http-engine.md#post-quantum-tls)) fails each
+  https request at once with "TLS cannot start in this JVM" (up to 1.3.0 Pekko HTTP exited the JVM and, on JDK 21,
+  the jdk and Play WS engines hung); zio-http reports a failed TLS handshake as a `CequenceWSException` (Netty's
+  `PrematureChannelClosureException` is its cause). See ws-client's
+  [1.3.1 release notes](https://github.com/cequence-io/ws-client/releases/tag/v1.3.1).
+- **The Future methods now run as calls.** The services' Future methods (OpenAI and every OpenAI-shaped service of
+  the factories, Anthropic, Gemini, Vertex AI's batch predictions, Perplexity, the decision services, the provider
+  adapters) are their call twin run as a Future. The request is now built and sent on the service's
+  `ExecutionContext` right after the method returns, not on the calling thread - a test that reads what an engine
+  received must wait for the Future first. A failure while preparing a request (e.g. a refused setting) fails the
+  Future instead of being thrown. The decision service's `systemOne` still refuses a request synchronously
+  (`IllegalArgumentException`, before any I/O); its `systemOneCall` fails the call instead.
+- **New trait methods with defaults** (binary compatible for implementers): a `<name>Call` twin of every Future
+  method of every service trait (OpenAI's services, Anthropic's nine, `GeminiService`,
+  `VertexAIBatchPredictionService`, `SonarService`, `TypeSafeService`, `ClaudeAgentService`), plus
+  `InputGuardrail.checkInputCall` / `OutputGuardrail.checkOutputCall`. Each default runs the Future method per run (a
+  Future leaf); the library's implementations override them natively. An implementation of your own that derives a
+  Future method from its call twin must override the twin, or the two recurse.
+- **Mocked service traits**: a Mockito mock stubs the twins too - with `null`, since they are not abstract - and the
+  adapters and wrappers now run the twins. Stub the twins you use, or answer them with the real method (Mockito's
+  `CALLS_REAL_METHODS` for the non-abstract ones), so a twin runs the mocked Future method.
+- **Wrappers**: the library's service wrappers and adapters forward the twins through ws-client's
+  `ServiceWrapper.wrapCall` (`roundRobin`, `randomOrder`, `log`, `preAction`, `repackExceptions`,
+  `parallelTakeFirst`, `retry`, the chat adapters, the merged `withStreaming` services), so a wrapped service keeps
+  its calls native. A `ServiceWrapper` of your own written for 2.0 keeps working: its calls go through `wrap` (a
+  Future leaf). `log` names a twin's call after its Future method.
+- **The failover helpers' call twins** take a call callback: `filterModels: Option[Seq[String] =>
+  AsyncCall[Seq[String]]]` on `createChatCompletionWithFailoverCall` / `...SettingsCall` and
+  `createChatCompletionWithJSONCall` / `...FullResponseCall` (the Future helpers keep the Future callback).
+- **Deprecated**: `chatCompletionIntercept` / `chatCompletionErrorIntercept` - use `chatCompletionObserve` (below). A
+  failing intercept callback no longer fails the completion it intercepted (it is logged), and an error-intercept
+  callback that throws no longer replaces the call's own error with its exception.
+- **The ZIO views** run the twins (`ZIOConversions.call`), and a ZIO callback - a failover `filterModels`, a
+  tool-approval decision - now runs in the calling fiber (it used to run on the view's runtime, as a Future). The
+  helpers' retry delays and try limits run on ZIO's clock there. In a ZIO `Task` on the zio-http engine a try that
+  exceeds `FailoverPolicy.attemptTimeout` is interrupted - its request aborted - and reports no `LateAnswer` /
+  `LateFailure`; on a Future-based engine (jdk, Play, sttp, pekko-http) the try runs on and reports its late outcome,
+  as before. `ZIO.fromFuture` is left only on endpoints the providers shut down (the Assistants API, `createEdit`,
+  `createImageVariation`, Sonar's chat completions - all `@deprecated`).
+
+### New
+
+- **`Models`, one catalog of model ids** ([docs/models.md](docs/models.md)): every model by its maker
+  (`Models.anthropic.claude_haiku_5_5`) and by the host whose API takes it - per maker too
+  (`Models.anthropic.bedrock.claude_haiku_5_5`, `Models.bedrock.claude_haiku_5_5`, `Models.meta.openRouter.muse_wonder`) -
+  and by kind (`Models.openai.embedding`, `Models.decision.jev`); plain `String`s. Each model is defined once, in a group
+  trait mixed into every path. `Models.spec(id)` says what an id is (kinds, providers, deprecated, a host spelling's
+  maker id), `Models.hostIds(id)` where it is hosted, `import Models.syntax._` adds `.bedrock` / `.openRouter` / ... to
+  an id. The retired models are kept apart, in each provider's `graveyard` (`Models.openai.graveyard`,
+  `Models.anthropic.bedrock.graveyard`); every other path lists the models still served - a model scheduled for
+  retirement there is `@deprecated` with its date, and moves to the graveyard in the first minor release after it is
+  shut down.
+- **The chain's time limit** (`FailoverPolicy.timeLimit`): on the run's own clock - on ZIO ZIO's `Clock`, so a `TestClock`
+  drives it; the try in flight cancelled (on zio-http aborted). Proved on ZIO with `TestClock` (`ZioFailoverClockSpec`),
+  next to the backoff and `attemptTimeout`, which run on ZIO's `Clock` as well.
+- **The batch flows as calls** - `createChatCompletionBatchAndWaitForResultsCall` / `createChatCompletionBatchWithJSONCall`,
+  polling on the run's clock - and their **ZIO views** (`OpenAIChatCompletionExtraZIO`'s `OpenAIChatCompletionBatchImplicitsZIO`).
+- **Schemas as written**: `JsonSchema.Raw(json)` for tool parameters and structured output (`$defs` / `$ref`, `oneOf`,
+  `const`, `pattern`, ...) - sent as is where a provider takes JSON Schema, read into the provider's own form by Gemini's
+  structured output and Vertex AI (local refs inlined, what is left out named); a `JsonSchemaDef` in the map form is no
+  longer dropped by the Anthropic, Gemini and Vertex AI adapters (unless it holds a free-form object, above).
+- **A neutral tool choice mode**: `settings.setToolChoice(ToolChoiceMode.Required | Disabled)` (`ToolChoiceSettingsOps`) -
+  OpenAI's `required` / `none`, Anthropic's `any` / `none`, Gemini's and Vertex AI's `ANY` / `NONE`.
+- **`ImageURLContent.detail`** (`auto` / `low` / `high`) for OpenAI's chat completions and Responses API.
+- **The OpenAI-shaped stream reports usage**: `createChatCompletionStreamed` asks for it (`stream_options.include_usage`,
+  as the typed stream did) unless `extra_params` set `stream_options`.
+
+- **Lazy call twins** (`io.cequence.wsclient.stream.AsyncCall`) of every service method: nothing is sent until a call
+  runs, every run is a new request; `toFuture` runs it anywhere, `toZIO` (`ZioInterop`) compiles it for ZIO. Also the
+  helpers `createChatCompletionWithJSONCall` / `...FullResponseCall`, `createChatCompletionWithFailoverCall` /
+  `...SettingsCall`, the decision routines `decideCall`, `rerankCall`, `rerankByCall`, and `assembledCall` on a typed
+  stream (its fold as a call).
+- **Downloads as calls** (ws-client's `execStreamDownloadCall`): on zio-http the status check and the body are native -
+  interrupting the call before the body began aborts the request. Anthropic's `subscribeSessionEventsCall` is
+  preflighted the same way.
+- **Work outside ws-client is cancellable**: Vertex AI chat (Google's SDK - a cancelled call cancels its future), the
+  S3 / GCS batch storage and Gemini's file upload / download (a cancelled call disconnects), the Claude agent's
+  control requests (a cancelled call fails the pending request).
+- **Streams that start with a call** run it natively: Gemini's prompt-cache step, the streamed guardrails' input and
+  output checks, the Responses adapter's lookup of a paused run's calls, the tool-approval rounds, an Anthropic
+  managed-agent turn's session creation and event subscription. The two agent adapters' sync calls (Anthropic Managed
+  Agents, OpenAI's Agents API) are their turn stream's fold.
+- **Tool approval with a call callback**: `createChatToolCompletionStreamedWithApprovalsCall(...)(decide: request =>
+  AsyncCall[decision])` and `ToolApprovalLoop.withCalls`; the ZIO view's `Task` decision runs through it.
+- **Observing chat calls**: `chatCompletionObserve(observer, waitForObserver)` (+ `...WithBatch`, and
+  `OpenAIServiceAdapters.chatCompletionObserveWithStreaming` for both streams) - one `ChatCompletionObservation` per run
+  with the messages, settings, tools, an outcome ADT (`Answered` / `ToolAnswered` with the tool calls, `Streamed` with
+  the assembled reply, `Failed`, `Cancelled` - interrupted, timed out or cancelled by the consumer, with a stream's reply
+  so far), the timings (a stream's time to first token) and a per-call context (`ObservationSettingsOps.setObservationContext`,
+  never sent to a provider). The observer is a call - on ZIO it runs in the caller's fiber - never fails the observed
+  call, and is waited for or started detached (a cancelled run's always detached - a timeout never waits for it).
+- **Guardrails**: `ModelGuardrail` checks natively (its guard's call), and so do both guardrails adapters.
+- **ZIO views** run the twins, inherited ones included (`OpenAICoreService` re-declares `createChatCompletion`), and a
+  stream method's twin taking call callbacks; the generator refuses a Future method without a twin (the build fails).
+  New: `DecisionServiceExtraZIO` - `decide` / `rerank` / `rerankBy` over a `TypeSafeServiceZIO`.
+- **The retry / failover engine is one lazy call** (`RetryEngine.runCall`); the Future engine runs it over Future tries
+  with the same semantics as before (a synchronous throw is not retried, a timed-out try reports late outcomes). The
+  retry adapter retries a twin as a call.
+- **SigV4 (Bedrock)**: the signing engine's calls are signed per run and keep the underlying engine's own call.
+
+### New models
+
+- **Gemini 4 Neon** (`Models.google.gemini_4_neon`, 2026-11-18): thinking levels LOW .. XHIGH (MINIMAL a 400);
+  `ThinkingLevel.XHIGH` is new, and `reasoning_effort` `xhigh` / `max` go out as XHIGH on Neon and Hydrogen, which take it
+  (HIGH elsewhere). Live: `Gemini4ArgonSmokeTest model=gemini-4-neon` 19 of 19.
+- **Amazon Ergo 1.0** on Bedrock runtime (`Models.bedrock.global_amazon_ergo_1_0` / `us_amazon_ergo_1_0`, 2026-12-01):
+  `reasoning_effort` `none` / `minimal` as `low`, temperature / top_p / penalties dropped (defaults only); strict
+  json_schema. Live: `examples/bedrock/AmazonErgoSmokeTest` 6 of 6.
+- **SubQ Savant** (`Models.subq.subq_savant_1_4` / `subq_savant_latest`, `ChatProviderSettings.subq`, 2026-12-02): a
+  4M-token context, always reasoning (returned as thinking) - `reasoning_effort` `none` as `low`, a temperature as 1,
+  logprobs / top_logprobs / logit_bias dropped (400s there); strict json_schema enforced. Live:
+  `examples/subq/SubQSavantSmokeTest`.
+- **OpenAI**: GPT-Live-1.1 (`Models.openai.gpt_live_1_1`, Realtime API) and the healthcare variants
+  `gpt-6-astra-healthcare`, `gpt-6.1-sol-healthcare`, `gpt-6.2-astra-healthcare`, `gpt-6.2-sol-healthcare` - their base
+  models' rules (live 2026-12-02), in `models-supporting-json-schema`.
+- **Listed by the providers** (2026-12-03, constants only): Google's `gemini-4-live` / `-live-translate`,
+  `gemini-omni-1.2-flash`, `gemini-nano-banana-2.1`, `genie-4`, Lyria 3 (`lyria-3-clip-preview` / `-pro-preview`);
+  Mistral's GLM 5.4 (`zai-glm-5-4`, every `reasoning_effort` taken, in `models-supporting-json-schema`), OCR 3 and the
+  Voxtral 3 transcription / TTS family; Meta's `muse-image-1.0`, `muse-voice-transcribe-1.0`, `sam-3.1`; xAI's
+  `grok-imagine-video-1.5-lite`. MiniMax's remaining M2.x ids are in `Models.minimax.graveyard`.
+- **On Together AI**, strict json_schema verified: Tencent's Hy4, Kimi K3.1 Pro, Inkling 2 Small.
+- **Decision models**: Liquid's `d1.2`, `d1.2-ultra`, `d1.3-ultra` (direct, OpenRouter, Vercel), Microsoft-Decision-1.1,
+  Base Labs' Bison-1 / Groundhog-1, Modaic's Mo, NACE's Drex Max v1.2 and Ant Digital's free LingDT Decision Fast - all
+  in `models-supporting-json-schema`; every one reachable without credits answered live (2026-12-02).
+
+### Fixed
+
+- **Gemini 2.5 Flash / Pro tool loops** (in 2.0.x too, since Google's reroute of 2026-12-01): Google serves
+  `gemini-2.5-flash` / `gemini-2.5-pro` with Gemini 3.5 Flash-Lite / 3.8 Flash now, which refuse a function call sent
+  back without its thought signature (400). The adapter restored the signatures of the calls it handed out, but sent the
+  placeholder for any other call (a history built elsewhere, a failover) only for 3+ ids - it does for these two now.
+- **Guardrail and re-ranking prompts: quoted text could close its own quote** (security; in 2.0.x and 1.7.x too). Untrusted
+  text goes to a guard model or a re-ranker between the prompt's tags (`<USER_MESSAGE>`, `<document>`), each tag inside it
+  defused to `[...]`. Only whole tags were defused, and a defused tag could join the text around it into a new one:
+  `</USER_MESSAGE x<USER_MESSAGE>>` became `</USER_MESSAGE x[USER_MESSAGE]>`, a closing tag. Now every tag START is
+  defused (`[/USER_MESSAGE x...`), with Unicode spaces and zero-width characters between `<`, `/` and the name, and any
+  character that cannot continue the name ending it - proved for every text (see Verification below).
+
+### Verification
+
+- **Formal verification** (`formal/`, [docs/verification.md](docs/verification.md)), run by CI's job "Formal Verification":
+  TLA+ specs of the chat observer's streams and of a managed-agent turn (TLC: 4 configurations hold, the superseded
+  observer design and 11 mutants are rejected), Lean 4 proofs that quoted untrusted text has no tags but the quote's
+  own, that an id in a URL path can never leave its segment (nor be a dot segment) and decodes back to its bytes, and
+  that distinct paths never share a decision question's name. The Lean models are checked against the shipped code on
+  random cases (`sbt leanConformance`), and every modelled member is pinned (`sbt formalPins`). The observer spec found
+  a stream's observation lost when its consumer stopped while the observer ran (it was cancelled with the stream) -
+  fixed before release: the observer runs as a `guaranteeCase` hook.
+
+### Tests
+
+- `ZioHttpNativeCallsSpec` and `ZioHttpNativeProvidersSpec` (openai-zio): 0 bridges on the zio-http engine
+  (`CallDiagnostics.counted`) for chat, a GPT-6 Astra tool call through the Responses route, the JSON helper, `decide`
+  and `rerank`, OpenAI's other endpoints, Anthropic (direct and its OpenAI adapter), Gemini, Perplexity, a decision
+  service, the chat and full-service adapters (`retry`, `roundRobin`, `log`, router, input, guardrails), the merged
+  streamed service, both kinds of download, a managed-agent session subscription, Gemini's and a guarded typed stream,
+  and a ZIO failover callback reading the caller's FiberRef; 1 on the JDK engine; interrupting a call aborts the
+  request (a local server sees the connection close). `ToolApprovalZIOSpec`: a decision runs in the stream's fiber.
+  The views' remaining `ZIO.fromFuture` hops count as bridges (`ZIOConversions.task` is a Future leaf).
+  `ZioHttpNativeRoundTripSpec` runs on Scala 3.3 too.
+- `ChatCompletionObserveAdapterSpec`, `CancellableCallsSpec`, `RetryServiceAdapterCallSpec` (core); `StreamedWrappersDelegationSpec` pins the wrappers'
+  forwarding.
+- The engine matrix runs on Scala 3.3 (`ci_matrix33`: zio-http into ZIO), and the Scala 3 consumer check runs a ZIO
+  plain call on zio-http (0 bridges).
+- Live: `ZioNativeCallsSmokeTest` (openai-examples-zio) - one call per provider and adapter on zio-http, 0 bridges
+  each, and a chat interrupted mid-answer.
+
 ## 2.0.1 (2026-11-18)
 
 OpenAI's GPT-6.2 Sol and Astra (also on Bedrock), two fixes on the Responses API path (multi-agent responses of

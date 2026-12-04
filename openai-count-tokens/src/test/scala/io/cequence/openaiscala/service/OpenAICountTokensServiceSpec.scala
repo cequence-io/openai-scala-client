@@ -1,10 +1,11 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.{
   AssistantMessage,
   BaseMessage,
   JsonSchema,
-  ModelId,
   ReasoningBlock,
   ReasoningMessage,
   SystemMessage,
@@ -98,7 +99,7 @@ class OpenAICountTokensServiceSpec
       messages: Seq[BaseMessage],
       expectedTokens: Int,
       responseFunctionName: Option[String] = None,
-      model: String = ModelId.gpt_3_5_turbo
+      model: String = Models.openai.graveyard.gpt_3_5_turbo
     ): Unit = {
       val countedTokens = countFunMessageTokens(
         model,
@@ -142,28 +143,28 @@ class OpenAICountTokensServiceSpec
     "count tokens for a system message" in new TestCase {
       checkTokensForMessageCall(
         chat(systemMessage),
-        ModelId.gpt_4_turbo_2024_04_09 -> 24,
-        ModelId.gpt_4_1106_preview -> 24,
-        ModelId.gpt_4_0613 -> 24,
-        ModelId.gpt_4_0125_preview -> 24,
-        ModelId.gpt_4 -> 24,
-        ModelId.gpt_3_5_turbo -> 24,
-        ModelId.gpt_3_5_turbo_0301 -> 25,
-        ModelId.gpt_3_5_turbo_0613 -> 24
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 24,
+        Models.openai.graveyard.gpt_4_1106_preview -> 24,
+        Models.openai.graveyard.gpt_4_0613 -> 24,
+        Models.openai.graveyard.gpt_4_0125_preview -> 24,
+        Models.openai.graveyard.gpt_4 -> 24,
+        Models.openai.graveyard.gpt_3_5_turbo -> 24,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 25,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 24
       )
     }
 
     "count tokens for a named system message" in new TestCase {
       checkTokensForMessageCall(
         chat(systemMessage.withName("James")),
-        ModelId.gpt_4_turbo_2024_04_09 -> 26,
-        ModelId.gpt_4_1106_preview -> 26,
-        ModelId.gpt_4_0613 -> 26,
-        ModelId.gpt_4_0125_preview -> 26,
-        ModelId.gpt_4 -> 26,
-        ModelId.gpt_3_5_turbo -> 26,
-        ModelId.gpt_3_5_turbo_0301 -> 25,
-        ModelId.gpt_3_5_turbo_0613 -> 26
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 26,
+        Models.openai.graveyard.gpt_4_1106_preview -> 26,
+        Models.openai.graveyard.gpt_4_0613 -> 26,
+        Models.openai.graveyard.gpt_4_0125_preview -> 26,
+        Models.openai.graveyard.gpt_4 -> 26,
+        Models.openai.graveyard.gpt_3_5_turbo -> 26,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 25,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 26
       )
     }
 
@@ -174,28 +175,28 @@ class OpenAICountTokensServiceSpec
     "count tokens for a user message" in new TestCase {
       checkTokensForMessageCall(
         chat(userMessage),
-        ModelId.gpt_4_turbo_2024_04_09 -> 33,
-        ModelId.gpt_4_1106_preview -> 33,
-        ModelId.gpt_4_0613 -> 33,
-        ModelId.gpt_4_0125_preview -> 33,
-        ModelId.gpt_4 -> 33,
-        ModelId.gpt_3_5_turbo -> 33,
-        ModelId.gpt_3_5_turbo_0301 -> 34,
-        ModelId.gpt_3_5_turbo_0613 -> 33
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 33,
+        Models.openai.graveyard.gpt_4_1106_preview -> 33,
+        Models.openai.graveyard.gpt_4_0613 -> 33,
+        Models.openai.graveyard.gpt_4_0125_preview -> 33,
+        Models.openai.graveyard.gpt_4 -> 33,
+        Models.openai.graveyard.gpt_3_5_turbo -> 33,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 34,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 33
       )
     }
 
     "count tokens for a user message with name" in new TestCase {
       checkTokensForMessageCall(
         chat(userMessage.withName("Alice")),
-        ModelId.gpt_4_turbo_2024_04_09 -> 35,
-        ModelId.gpt_4_1106_preview -> 35,
-        ModelId.gpt_4_0613 -> 35,
-        ModelId.gpt_4_0125_preview -> 35,
-        ModelId.gpt_4 -> 35,
-        ModelId.gpt_3_5_turbo -> 35,
-        ModelId.gpt_3_5_turbo_0301 -> 34,
-        ModelId.gpt_3_5_turbo_0613 -> 35
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 35,
+        Models.openai.graveyard.gpt_4_1106_preview -> 35,
+        Models.openai.graveyard.gpt_4_0613 -> 35,
+        Models.openai.graveyard.gpt_4_0125_preview -> 35,
+        Models.openai.graveyard.gpt_4 -> 35,
+        Models.openai.graveyard.gpt_3_5_turbo -> 35,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 34,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 35
       )
     }
 
@@ -206,56 +207,56 @@ class OpenAICountTokensServiceSpec
     "count tokens for an assistant message" in new TestCase {
       checkTokensForMessageCall(
         chat(assistantMessage),
-        ModelId.gpt_4_turbo_2024_04_09 -> 44,
-        ModelId.gpt_4_1106_preview -> 44,
-        ModelId.gpt_4_0613 -> 44,
-        ModelId.gpt_4_0125_preview -> 44,
-        ModelId.gpt_4 -> 44,
-        ModelId.gpt_3_5_turbo -> 44,
-        ModelId.gpt_3_5_turbo_0301 -> 45,
-        ModelId.gpt_3_5_turbo_0613 -> 44
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 44,
+        Models.openai.graveyard.gpt_4_1106_preview -> 44,
+        Models.openai.graveyard.gpt_4_0613 -> 44,
+        Models.openai.graveyard.gpt_4_0125_preview -> 44,
+        Models.openai.graveyard.gpt_4 -> 44,
+        Models.openai.graveyard.gpt_3_5_turbo -> 44,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 45,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 44
       )
     }
 
     "count tokens for an assistant message with name" in new TestCase {
       checkTokensForMessageCall(
         chat(assistantMessage.withName("Bob")),
-        ModelId.gpt_4_turbo_2024_04_09 -> 46,
-        ModelId.gpt_4_1106_preview -> 46,
-        ModelId.gpt_4_0613 -> 46,
-        ModelId.gpt_4_0125_preview -> 46,
-        ModelId.gpt_4 -> 46,
-        ModelId.gpt_3_5_turbo -> 46,
-        ModelId.gpt_3_5_turbo_0301 -> 45,
-        ModelId.gpt_3_5_turbo_0613 -> 46
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 46,
+        Models.openai.graveyard.gpt_4_1106_preview -> 46,
+        Models.openai.graveyard.gpt_4_0613 -> 46,
+        Models.openai.graveyard.gpt_4_0125_preview -> 46,
+        Models.openai.graveyard.gpt_4 -> 46,
+        Models.openai.graveyard.gpt_3_5_turbo -> 46,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 45,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 46
       )
     }
 
     "count tokens of a chat with two messages" in new TestCase {
       checkTokensForMessageCall(
         chat(systemMessage, userMessage),
-        ModelId.gpt_4_turbo_2024_04_09 -> 54,
-        ModelId.gpt_4_1106_preview -> 54,
-        ModelId.gpt_4_0613 -> 54,
-        ModelId.gpt_4_0125_preview -> 54,
-        ModelId.gpt_4 -> 54,
-        ModelId.gpt_3_5_turbo -> 54,
-        ModelId.gpt_3_5_turbo_0301 -> 56,
-        ModelId.gpt_3_5_turbo_0613 -> 54
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 54,
+        Models.openai.graveyard.gpt_4_1106_preview -> 54,
+        Models.openai.graveyard.gpt_4_0613 -> 54,
+        Models.openai.graveyard.gpt_4_0125_preview -> 54,
+        Models.openai.graveyard.gpt_4 -> 54,
+        Models.openai.graveyard.gpt_3_5_turbo -> 54,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 56,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 54
       )
     }
 
     "count tokens of a chat with two messages with names" in new TestCase {
       checkTokensForMessageCall(
         chat(systemMessage.withName("James"), userMessage.withName("Alice")),
-        ModelId.gpt_4_turbo_2024_04_09 -> 58,
-        ModelId.gpt_4_1106_preview -> 58,
-        ModelId.gpt_4_0613 -> 58,
-        ModelId.gpt_4_0125_preview -> 58,
-        ModelId.gpt_4 -> 58,
-        ModelId.gpt_3_5_turbo -> 58,
-        ModelId.gpt_3_5_turbo_0301 -> 56,
-        ModelId.gpt_3_5_turbo_0613 -> 58
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 58,
+        Models.openai.graveyard.gpt_4_1106_preview -> 58,
+        Models.openai.graveyard.gpt_4_0613 -> 58,
+        Models.openai.graveyard.gpt_4_0125_preview -> 58,
+        Models.openai.graveyard.gpt_4 -> 58,
+        Models.openai.graveyard.gpt_3_5_turbo -> 58,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 56,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 58
       )
     }
 
@@ -281,14 +282,14 @@ class OpenAICountTokensServiceSpec
     "count tokens of a chat with multiple messages" in new TestCase {
       checkTokensForMessageCall(
         openAICookbookTestCaseMessages,
-        ModelId.gpt_4_turbo_2024_04_09 -> 129,
-        ModelId.gpt_4_1106_preview -> 129,
-        ModelId.gpt_4_0613 -> 129,
-        ModelId.gpt_4_0125_preview -> 129,
-        ModelId.gpt_4 -> 129,
-        ModelId.gpt_3_5_turbo -> 129,
-        ModelId.gpt_3_5_turbo_0301 -> 127,
-        ModelId.gpt_3_5_turbo_0613 -> 129
+        Models.openai.graveyard.gpt_4_turbo_2024_04_09 -> 129,
+        Models.openai.graveyard.gpt_4_1106_preview -> 129,
+        Models.openai.graveyard.gpt_4_0613 -> 129,
+        Models.openai.graveyard.gpt_4_0125_preview -> 129,
+        Models.openai.graveyard.gpt_4 -> 129,
+        Models.openai.graveyard.gpt_3_5_turbo -> 129,
+        Models.openai.graveyard.gpt_3_5_turbo_0301 -> 127,
+        Models.openai.graveyard.gpt_3_5_turbo_0613 -> 129
       )
     }
 
@@ -470,7 +471,7 @@ class OpenAICountTokensServiceSpec
         Seq(function1),
         messages,
         expectedTokens = 46,
-        model = ModelId.gpt_4
+        model = Models.openai.graveyard.gpt_4
       )
     }
 
@@ -493,7 +494,7 @@ class OpenAICountTokensServiceSpec
 
       val messages: Seq[BaseMessage] = Seq(UserMessage("hello"))
 
-      private val model = ModelId.gpt_3_5_turbo
+      private val model = Models.openai.graveyard.gpt_3_5_turbo
       private val responseFunctionName = Some("function")
       checkTokensForFunctionCall(
         Seq(function1),
@@ -533,7 +534,7 @@ class OpenAICountTokensServiceSpec
 
       val messages: Seq[BaseMessage] = Seq(UserMessage("hello"))
 
-      private val model = ModelId.gpt_3_5_turbo
+      private val model = Models.openai.graveyard.gpt_3_5_turbo
       private val responseFunctionName = Some("function")
       checkTokensForFunctionCall(
         Seq(function1),
@@ -553,7 +554,13 @@ class OpenAICountTokensServiceSpec
     "count no tokens in a message call - not even the per-message overhead" in new TestCase {
       val messages = chat(UserMessage("Hello"), AssistantMessage("Hi there!"))
 
-      for (model <- Seq(ModelId.gpt_4o, ModelId.gpt_4_0613, ModelId.gpt_3_5_turbo_0301)) {
+      for (
+        model <- Seq(
+          Models.openai.gpt_4o,
+          Models.openai.graveyard.gpt_4_0613,
+          Models.openai.graveyard.gpt_3_5_turbo_0301
+        )
+      ) {
         withClue(model) {
           val expected = countMessageTokens(model, messages)
           expected should be > 3
@@ -570,7 +577,7 @@ class OpenAICountTokensServiceSpec
     "count no tokens in a function call count" in new TestCase {
       val messages = chat(SystemMessage("Be brief."), UserMessage("Hello"))
       val functions = Seq(weatherFunction)
-      val model = ModelId.gpt_3_5_turbo
+      val model = Models.openai.graveyard.gpt_3_5_turbo
 
       countFunMessageTokens(model, messages :+ reasoning, functions, None) shouldBe
         countFunMessageTokens(model, messages, functions, None)

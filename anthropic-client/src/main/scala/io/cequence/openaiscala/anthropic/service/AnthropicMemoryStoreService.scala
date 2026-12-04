@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.anthropic.domain.managedagents.{
   Memory,
   MemoryEntry,
@@ -37,6 +39,14 @@ trait AnthropicMemoryStoreService {
   def createMemoryStore(settings: AnthropicCreateMemoryStoreSettings): Future[MemoryStore]
 
   /**
+   * `createMemoryStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createMemoryStoreCall(settings: AnthropicCreateMemoryStoreSettings)
+    : AsyncCall[MemoryStore] =
+    AsyncCall.future(createMemoryStore(settings))
+
+  /**
    * Lists memory stores (`GET /v1/memory_stores`).
    *
    * @see
@@ -50,6 +60,17 @@ trait AnthropicMemoryStoreService {
   ): Future[PagedResponse[MemoryStore]]
 
   /**
+   * `listMemoryStores` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listMemoryStoresCall(
+    includeArchived: Option[Boolean] = None,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[MemoryStore]] =
+    AsyncCall.future(listMemoryStores(includeArchived, limit, page))
+
+  /**
    * Retrieves a memory store (`GET /v1/memory_stores/{id}`).
    *
    * @see
@@ -57,6 +78,13 @@ trait AnthropicMemoryStoreService {
    *   Stores API</a>
    */
   def getMemoryStore(memoryStoreId: String): Future[MemoryStore]
+
+  /**
+   * `getMemoryStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getMemoryStoreCall(memoryStoreId: String): AsyncCall[MemoryStore] =
+    AsyncCall.future(getMemoryStore(memoryStoreId))
 
   /**
    * Updates a memory store (`POST /v1/memory_stores/{id}`).
@@ -71,6 +99,16 @@ trait AnthropicMemoryStoreService {
   ): Future[MemoryStore]
 
   /**
+   * `updateMemoryStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateMemoryStoreCall(
+    memoryStoreId: String,
+    settings: AnthropicUpdateMemoryStoreSettings
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.future(updateMemoryStore(memoryStoreId, settings))
+
+  /**
    * Deletes a memory store (`DELETE /v1/memory_stores/{id}`).
    *
    * @see
@@ -80,6 +118,13 @@ trait AnthropicMemoryStoreService {
   def deleteMemoryStore(memoryStoreId: String): Future[Unit]
 
   /**
+   * `deleteMemoryStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteMemoryStoreCall(memoryStoreId: String): AsyncCall[Unit] =
+    AsyncCall.future(deleteMemoryStore(memoryStoreId))
+
+  /**
    * Archives a memory store (`POST /v1/memory_stores/{id}/archive`).
    *
    * @see
@@ -87,6 +132,13 @@ trait AnthropicMemoryStoreService {
    *   Stores API</a>
    */
   def archiveMemoryStore(memoryStoreId: String): Future[MemoryStore]
+
+  /**
+   * `archiveMemoryStore` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def archiveMemoryStoreCall(memoryStoreId: String): AsyncCall[MemoryStore] =
+    AsyncCall.future(archiveMemoryStore(memoryStoreId))
 
   // -- Memories --
 
@@ -103,6 +155,17 @@ trait AnthropicMemoryStoreService {
     path: String,
     content: String
   ): Future[Memory]
+
+  /**
+   * `createMemory` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createMemoryCall(
+    memoryStoreId: String,
+    path: String,
+    content: String
+  ): AsyncCall[Memory] =
+    AsyncCall.future(createMemory(memoryStoreId, path, content))
 
   /**
    * Lists memories (`GET /v1/memory_stores/{id}/memories`).
@@ -123,6 +186,24 @@ trait AnthropicMemoryStoreService {
   ): Future[PagedResponse[MemoryEntry]]
 
   /**
+   * `listMemories` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listMemoriesCall(
+    memoryStoreId: String,
+    pathPrefix: Option[String] = None,
+    depth: Option[Int] = None,
+    view: Option[MemoryView] = None,
+    orderBy: Option[String] = None,
+    order: Option[String] = None,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[MemoryEntry]] =
+    AsyncCall.future(
+      listMemories(memoryStoreId, pathPrefix, depth, view, orderBy, order, limit, page)
+    )
+
+  /**
    * Retrieves a memory by id (`GET /v1/memory_stores/{id}/memories/{memoryId}`).
    *
    * @see
@@ -134,6 +215,17 @@ trait AnthropicMemoryStoreService {
     memoryId: String,
     view: Option[MemoryView] = None
   ): Future[Memory]
+
+  /**
+   * `getMemory` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    view: Option[MemoryView] = None
+  ): AsyncCall[Memory] =
+    AsyncCall.future(getMemory(memoryStoreId, memoryId, view))
 
   /**
    * Updates a memory's content and/or path (`POST
@@ -154,6 +246,21 @@ trait AnthropicMemoryStoreService {
   ): Future[Memory]
 
   /**
+   * `updateMemory` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    content: Option[String] = None,
+    path: Option[String] = None,
+    expectedContentSha256: Option[String] = None
+  ): AsyncCall[Memory] =
+    AsyncCall.future(
+      updateMemory(memoryStoreId, memoryId, content, path, expectedContentSha256)
+    )
+
+  /**
    * Deletes a memory (`DELETE /v1/memory_stores/{id}/memories/{memoryId}`).
    *
    * @param expectedContentSha256
@@ -167,6 +274,17 @@ trait AnthropicMemoryStoreService {
     memoryId: String,
     expectedContentSha256: Option[String] = None
   ): Future[Unit]
+
+  /**
+   * `deleteMemory` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    expectedContentSha256: Option[String] = None
+  ): AsyncCall[Unit] =
+    AsyncCall.future(deleteMemory(memoryStoreId, memoryId, expectedContentSha256))
 
   // -- Memory versions --
 
@@ -187,6 +305,19 @@ trait AnthropicMemoryStoreService {
   ): Future[PagedResponse[MemoryVersion]]
 
   /**
+   * `listMemoryVersions` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listMemoryVersionsCall(
+    memoryStoreId: String,
+    memoryId: Option[String] = None,
+    operation: Option[MemoryVersionOperation] = None,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[MemoryVersion]] =
+    AsyncCall.future(listMemoryVersions(memoryStoreId, memoryId, operation, limit, page))
+
+  /**
    * Retrieves a memory version (`GET /v1/memory_stores/{id}/memory_versions/{versionId}`).
    *
    * @see
@@ -198,6 +329,16 @@ trait AnthropicMemoryStoreService {
     memoryStoreId: String,
     memoryVersionId: String
   ): Future[MemoryVersion]
+
+  /**
+   * `getMemoryVersion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.future(getMemoryVersion(memoryStoreId, memoryVersionId))
 
   /**
    * Redacts a memory version's content while preserving the audit row (`POST
@@ -212,4 +353,14 @@ trait AnthropicMemoryStoreService {
     memoryStoreId: String,
     memoryVersionId: String
   ): Future[MemoryVersion]
+
+  /**
+   * `redactMemoryVersion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def redactMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.future(redactMemoryVersion(memoryStoreId, memoryVersionId))
 }

@@ -6,7 +6,7 @@ import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.ChatCompletionTool.{MCPServerTool, SkillTool}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{JsonSchema, ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{JsonSchema, Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.wsclient.domain.WsRequestContext
 import io.cequence.openaiscala.testkit.{StreamSpecSupport, TestEngines}
@@ -126,7 +126,7 @@ class ResponsesRoutingWireSpec
   )
   private val deepwiki = MCPServerTool("deepwiki", "https://mcp.deepwiki.com/mcp")
   private val messages = Seq(UserMessage("hi"))
-  private val gpt54 = CreateChatCompletionSettings(ModelId.gpt_5_4)
+  private val gpt54 = CreateChatCompletionSettings(Models.openai.gpt_5_4)
 
   "the full service (plain)" should {
 

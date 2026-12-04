@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.domain.Content.ContentBlock
 import io.cequence.openaiscala.anthropic.domain.Message.{
   SystemMessage => AntSystem,
@@ -19,13 +21,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
 import io.cequence.openaiscala.anthropic.domain.tools.Tool
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  ModelId,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.settings.{
   GenerateContentSettings,
@@ -133,7 +129,7 @@ object StreamingEventsProbe {
           .createMessageStreamedEvents(
             Seq(AntSystem("You are a terse assistant."), AntUser(weatherQuestion)),
             AnthropicCreateMessageSettings(
-              model = NonOpenAIModelId.claude_sonnet_5,
+              model = Models.anthropic.claude_sonnet_5,
               max_tokens = 2048,
               thinking = Some(ThinkingSettings.adaptive),
               output_config = Some(OutputConfig(effort = Some(OutputEffort.low))),
@@ -152,7 +148,7 @@ object StreamingEventsProbe {
               )
             ),
             AnthropicCreateMessageSettings(
-              model = NonOpenAIModelId.claude_sonnet_5,
+              model = Models.anthropic.claude_sonnet_5,
               max_tokens = 2048,
               tools = Seq(Tool.webSearch())
             )
@@ -169,7 +165,7 @@ object StreamingEventsProbe {
               UserMessage("Why is the sky blue? One sentence.")
             ),
             CreateChatCompletionSettings(
-              model = NonOpenAIModelId.claude_sonnet_5,
+              model = Models.anthropic.claude_sonnet_5,
               max_tokens = Some(600),
               reasoning_effort = Some(ReasoningEffort.low)
             )
@@ -208,7 +204,7 @@ object StreamingEventsProbe {
           .generateContentStreamed(
             Seq(Content.textPart(weatherQuestion, User)),
             GenerateContentSettings(
-              model = NonOpenAIModelId.gemini_3_8_flash,
+              model = Models.google.gemini_3_8_flash,
               tools = Some(Seq(weatherDecl)),
               generationConfig = Some(thinking)
             )
@@ -226,7 +222,7 @@ object StreamingEventsProbe {
               )
             ),
             GenerateContentSettings(
-              model = NonOpenAIModelId.gemini_3_8_flash,
+              model = Models.google.gemini_3_8_flash,
               tools = Some(Seq(GeminiTool.CodeExecution)),
               generationConfig = Some(thinking)
             )
@@ -243,7 +239,7 @@ object StreamingEventsProbe {
               UserMessage("Why is the sky blue? One sentence.")
             ),
             CreateChatCompletionSettings(
-              model = NonOpenAIModelId.gemini_3_8_flash,
+              model = Models.google.gemini_3_8_flash,
               max_tokens = Some(600),
               reasoning_effort = Some(ReasoningEffort.low)
             )
@@ -263,7 +259,7 @@ object StreamingEventsProbe {
           .createChatCompletionStreamed(
             Seq(SystemMessage("You are a terse assistant."), UserMessage(weatherQuestion)),
             CreateChatCompletionSettings(
-              model = ModelId.gpt_5_4,
+              model = Models.openai.gpt_5_4,
               // GPT-5.4 rejects function tools with reasoning on the chat completions API
               reasoning_effort = Some(ReasoningEffort.none),
               extra_params = Map(
@@ -320,7 +316,7 @@ object StreamingEventsProbe {
             Seq(weatherTool),
             None,
             CreateChatCompletionSettings(
-              model = NonOpenAIModelId.claude_sonnet_5,
+              model = Models.anthropic.claude_sonnet_5,
               max_tokens = Some(4000),
               reasoning_effort = Some(ReasoningEffort.medium)
             ).setAnthropicTools(Seq(Tool.webSearch()))
@@ -339,7 +335,7 @@ object StreamingEventsProbe {
             Seq(weatherTool),
             None,
             CreateChatCompletionSettings(
-              model = NonOpenAIModelId.gemini_3_8_flash,
+              model = Models.google.gemini_3_8_flash,
               reasoning_effort = Some(ReasoningEffort.low)
             )
           )
@@ -356,7 +352,7 @@ object StreamingEventsProbe {
             Nil,
             None,
             CreateChatCompletionSettings(
-              model = NonOpenAIModelId.gemini_3_8_flash,
+              model = Models.google.gemini_3_8_flash,
               reasoning_effort = Some(ReasoningEffort.low)
             ).setGeminiTools(Seq(GeminiTool.CodeExecution))
           )
@@ -374,7 +370,7 @@ object StreamingEventsProbe {
             Seq(weatherTool),
             None,
             CreateChatCompletionSettings(
-              model = ModelId.gpt_5_4,
+              model = Models.openai.gpt_5_4,
               reasoning_effort = Some(ReasoningEffort.none)
             )
           )
@@ -390,7 +386,7 @@ object StreamingEventsProbe {
                 "Then compute the 30th Fibonacci number with python. Then call get_weather for Oslo."
             ),
             CreateModelResponseSettings(
-              model = ModelId.gpt_5_4,
+              model = Models.openai.gpt_5_4,
               reasoning = Some(
                 ReasoningConfig(effort = Some(ReasoningEffort.low), summary = Some("auto"))
               ),
@@ -425,7 +421,7 @@ object StreamingEventsProbe {
             Seq(weatherTool),
             None,
             CreateChatCompletionSettings(
-              model = ModelId.gpt_5_4,
+              model = Models.openai.gpt_5_4,
               reasoning_effort = Some(ReasoningEffort.low)
             ).setResponsesTools(Seq(WebSearchTool()))
           )
@@ -438,7 +434,7 @@ object StreamingEventsProbe {
             Seq(weatherTool),
             None,
             CreateChatCompletionSettings(
-              model = ModelId.gpt_6_astra,
+              model = Models.openai.gpt_6_astra,
               reasoning_effort = Some(ReasoningEffort.low)
             )
           )
@@ -454,7 +450,7 @@ object StreamingEventsProbe {
             .createChatCompletionStreamedTyped(
               Seq(UserMessage("Why is the sky blue? One sentence.")),
               CreateChatCompletionSettings(
-                model = NonOpenAIModelId.deepseek_v4_flash,
+                model = Models.deepseek.deepseek_flash,
                 extra_params = Map("thinking" -> Map("type" -> "enabled"))
               )
             )
@@ -480,28 +476,28 @@ object StreamingEventsProbe {
         "grok",
         "GROK_API_KEY",
         ChatProviderSettings.grok,
-        NonOpenAIModelId.grok_4_6,
+        Models.xai.grok_4_6,
         Map.empty
       ),
       (
         "groq",
         "GROQ_API_KEY",
         ChatProviderSettings.groq,
-        NonOpenAIModelId.groq_qwen3_8_27b,
+        Models.groq.qwen3_8_27b,
         Map("reasoning_format" -> "parsed")
       ),
       (
         "cerebras",
         "CEREBRAS_API_KEY",
         ChatProviderSettings.cerebras,
-        NonOpenAIModelId.cerebras_qwen_3_8_27b,
+        Models.cerebras.qwen_3_8_27b,
         Map.empty
       ),
       (
         "fireworks",
         "FIREWORKS_API_KEY",
         ChatProviderSettings.fireworks,
-        "accounts/fireworks/models/" + NonOpenAIModelId.gpt_oss_120b,
+        Models.fireworks.gpt_oss_120b,
         Map.empty
       )
     )

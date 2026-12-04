@@ -26,7 +26,7 @@ plan, sent only when it is run (each run is a new request), and run with the imp
   service
     .createChatCompletionStreamed(
       Seq(UserMessage("Name three Norwegian fjords.")),
-      CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+      CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
     )
     .runForeach(println)
 ```
@@ -76,7 +76,7 @@ Then you can obtain a service in one of the following ways.
   // OpenAI provider models (e.g. "openai.gpt-5.5") are served from the `openai/v1` base path
   val service = OpenAIServiceFactory.forBedrock(isOpenAIModel = true)
   service.createModelResponse(Inputs.Text("What is the capital of France?"),
-    settings = CreateModelResponseSettings(model = ModelId.bedrock_openai_gpt_5_5))
+    settings = CreateModelResponseSettings(model = Models.bedrock.gpt_5_5))
 
   // other models (e.g. "openai.gpt-oss-120b") use the standard `v1` base path
   val service = OpenAIServiceFactory.forBedrock()
@@ -103,6 +103,13 @@ Then you can obtain a service in one of the following ways.
   eu-north-1, eu-west-1; live 2026-10-26), and `eu.openai.gpt-6.1-sol` an invalid id in eu-central-1. The mantle
   host serves the bare ids instead, in us-east-1 only of those regions (404 elsewhere).
 
+  **Amazon Ergo 1.0** (`Models.bedrock.global_amazon_ergo_1_0` / `bedrock_us_amazon_ergo_1_0`, 2026-12-01 - an
+  open-weight mixture of experts for agentic coding and professional work, text only, 1M context, $1 / $3 per 1M) runs on
+  the runtime host through the `global.` and `us.` profiles (the bare id is a 400, `eu.` an invalid id). It always
+  reasons: `reasoning_effort` `none` / `minimal` go out as `low`, and temperature, top_p and both penalties - accepted only
+  at their defaults - are dropped with a warning (`ChatCompletionSettingsConversions.amazonErgo`); strict `json_schema`,
+  tools and the typed stream work (live 2026-12-02: `examples/bedrock/AmazonErgoSmokeTest`, all 6 sections).
+
 - Minimal `OpenAICoreService` supporting `listModels`, `createCompletion`, `createChatCompletion`, and `createEmbeddings` calls - provided e.g. by [FastChat](https://github.com/lm-sys/FastChat) service running on the port 8000
 
 ```scala
@@ -124,7 +131,7 @@ Then you can obtain a service in one of the following ways.
 ```scala
   val service = AnthropicServiceFactory.asOpenAI() // or AnthropicServiceFactory.bedrockAsOpenAI
 ```
-   **Claude Fable 5.2** (`NonOpenAIModelId.claude_fable_5_2`, released and live-verified 2026-11-09; $8 / $40 per MTok,
+   **Claude Fable 5.2** (`Models.anthropic.claude_fable_5_2`, released and live-verified 2026-11-09; $8 / $40 per MTok,
    1M context, 128k output) has Fable 5.1's API: adaptive thinking only, effort low..max, `json_schema`, and no forced
    `tool_choice` (the adapter sends `auto` with an instruction instead). **Claude Mythos 5.2** (`claude_mythos_5_2`) is the
    same model with fewer safeguards, for Anthropic's verification programs only, and is treated alike. On Bedrock Fable 5.2
@@ -183,7 +190,7 @@ Then you can obtain a service in one of the following ways.
 ```scala
   val service = GeminiServiceFactory.asOpenAI()
 ```
-   **Gemini 4 Argon** (`NonOpenAIModelId.gemini_4_argon`, on the Gemini API since 2026-10-13): `reasoning_effort` maps
+   **Gemini 4 Argon** (`Models.google.gemini_4_argon`, on the Gemini API since 2026-10-13): `reasoning_effort` maps
    to the thinking levels LOW / MEDIUM / HIGH (`none` / `minimal` go as LOW - MINIMAL is a 400 on Argon, assumed for the
    Gemini 4 family until a member takes it), json_schema, function tools, Google Search, code execution and images work
    through the adapter and its typed stream (`examples/googlegemini/Gemini4ArgonSmokeTest` - 19 sections, all passed;
@@ -193,13 +200,26 @@ Then you can obtain a service in one of the following ways.
    body for a `gemini-*` id, e.g. on Google's OpenAI-compatible endpoint) drops both with a warning; `n` > 1 is kept on
    Gemini 2.x, which answers several candidates.
 
-   **Gemini 4 Carbon** (`NonOpenAIModelId.gemini_4_carbon`, 2026-11-10 - Google's strongest reasoning model, above
+   **Gemini 4 Carbon** (`Models.google.gemini_4_carbon`, 2026-11-10 - Google's strongest reasoning model, above
    Argon; 1M context; $4 / $20 per 1M tokens after the introductory period ending 2026-11-30) has Argon's API, so the same
    rules apply (live 2026-11-11: `Gemini4ArgonSmokeTest model=gemini-4-carbon`, all 19 sections).
 
-   **Gemini 4 Hydrogen** (`NonOpenAIModelId.gemini_4_hydrogen`, 2026-11-12 - the fast model of the Gemini 4 family;
+   **Gemini 4 Hydrogen** (`Models.google.gemini_4_hydrogen`, 2026-11-12 - the fast model of the Gemini 4 family;
    1M input / 64k output tokens) has Argon's API too: thinking levels LOW / MEDIUM / HIGH (MINIMAL a 400), the same
-   rules (live 2026-11-16: `Gemini4ArgonSmokeTest model=gemini-4-hydrogen`, all 19 sections).
+   rules (live 2026-11-16: `Gemini4ArgonSmokeTest model=gemini-4-hydrogen`, all 19 sections). It also takes the level
+   XHIGH (live 2026-12-02), which `reasoning_effort` `xhigh` / `max` is sent as.
+
+   **Gemini 4 Neon** (`Models.google.gemini_4_neon`, 2026-11-18 - the middle of the Gemini 4 family, between Hydrogen
+   and Carbon, for coding and agentic work; 1M input / 64k output tokens; $3 / $15 per 1M, not on the free tier): thinking
+   levels LOW / MEDIUM / HIGH / XHIGH (default HIGH, MINIMAL a 400) - `xhigh` / `max` go out as XHIGH, on Neon and
+   Hydrogen only (Carbon, Argon and 3.8 Flash refuse XHIGH) - otherwise Argon's API (live 2026-12-02:
+   `Gemini4ArgonSmokeTest model=gemini-4-neon`, all 19 sections).
+
+   **Gemini 2.5 Flash / Pro** were shut down on 2026-12-01: Google serves `gemini-2.5-flash` with Gemini 3.5 Flash-Lite and
+   `gemini-2.5-pro` with Gemini 3.8 Flash (live 2026-12-02 - the response's `modelVersion` says so). They still take a
+   thinking budget, but a function call sent back without its thought signature is a 400 now, so the adapter sends the
+   placeholder signature for them too (`GeminiThinking.requiresFunctionCallSignatures`). `gemini-2.5-flash-lite` is
+   still itself.
 
    **URL context** (`Tool.UrlContext`): Gemini fetches the URLs named in the prompt (up to 20) and answers from them.
 ```scala
@@ -365,7 +385,7 @@ Then you can obtain a service in one of the following ways.
   // or with streaming
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.mistral)
 ```
-   **Mistral Large 4** (`NonOpenAIModelId.mistral_large_4`, public preview since 2026-10-06) reasons by default and
+   **Mistral Large 4** (`Models.mistral.mistral_large_4`, public preview since 2026-10-06) reasons by default and
    then answers `content` as a list of thinking / text chunks - read as the text (and as `Thinking` + `Text` on the typed
    stream), so the usual calls work unchanged. Mistral's reasoning models take few `reasoning_effort` values and the
    others are mapped onto them: Large 4 `low` / `medium` / `high` (it always reasons - `none` is sent as `low`; until
@@ -398,7 +418,7 @@ or with streaming
   // MiniMax's models: MiniMax-M3.1-Flash and MiniMax-M3 (1M context each)
   service.createChatCompletion(
     Seq(UserMessage("Hello!")),
-    CreateChatCompletionSettings(NonOpenAIModelId.minimax_m3_1_flash)
+    CreateChatCompletionSettings(Models.minimax.minimax_m3_1_flash)
   )
 ```
    The provider settings pick only the endpoint and the key, so pass a MiniMax model explicitly - see the
@@ -432,7 +452,7 @@ or with streaming
   anthropicService.createMessage(
     Seq(io.cequence.openaiscala.anthropic.domain.Message.UserMessage("Hello!")),
     io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings(
-      model = NonOpenAIModelId.minimax_m3_1_flash,
+      model = Models.minimax.minimax_m3_1_flash,
       max_tokens = 4096
     )
   )
@@ -473,7 +493,7 @@ or with streaming
    `MuseSmokeTest target=meta models=muse-ember-1.0`, all 9 sections).
 ```scala
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.meta)
-  service.createChatCompletion(messages, CreateChatCompletionSettings(NonOpenAIModelId.muse_wonder_1_0))
+  service.createChatCompletion(messages, CreateChatCompletionSettings(Models.meta.muse_wonder_1_0))
 ```
    Live 2026-10-13 on the Meta Model API, [MuseSmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/meta/MuseSmokeTest.scala)
    `target=meta` passed all 12 sections on Muse Wonder and Muse Spark 1.3 Contributor: chat, `none` (sent as `minimal`) and
@@ -488,8 +508,8 @@ or with streaming
 
    **Muse Spark Open** (2026-10-15, [Meta's post](https://x.com/AIatMeta/status/2110779754274292212)) is the open-weight
    Muse Spark - 816B total / 42B active parameters, a 1M-token context, text, image, video and audio in - NOT on the Meta
-   Model API but on Together (`NonOpenAIModelId.meta_models_muse_spark_open_816b_a42b`), Fireworks
-   (`accounts/fireworks/models/` + `NonOpenAIModelId.muse_spark_open`), OpenRouter and Vercel's AI Gateway
+   Model API but on Together (`Models.together.meta_models_muse_spark_open_816b_a42b`), Fireworks
+   (`Models.fireworks.muse_spark_open`), OpenRouter and Vercel's AI Gateway
    (`meta/muse-spark-open`, `ChatProviderSettings.vercel`), $1.25 / $4.25 per 1M tokens, with its weights on Hugging
    Face. It always reasons and, unlike the Meta Model API's Muse, returns the reasoning (thinking on the typed stream);
    `stop`, `logit_bias`, logprobs, tools with a forced `tool_choice` and images all work. Each host takes
@@ -502,7 +522,7 @@ or with streaming
    | OpenRouter, Vercel (`meta/muse-spark-open`) | OpenRouter: a 400 ("Reasoning is mandatory for this endpoint and cannot be disabled."); Vercel takes it but reasons anyway - sent as `minimal` to both | fine | Vercel: taken | Vercel: strict `json_schema` NOT enforced - the JSON helper's JSON-object mode (unlisted) |
 ```scala
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.togetherAI)
-  service.createChatCompletion(messages, CreateChatCompletionSettings(NonOpenAIModelId.meta_models_muse_spark_open_816b_a42b))
+  service.createChatCompletion(messages, CreateChatCompletionSettings(Models.together.meta_models_muse_spark_open_816b_a42b))
 ```
    `MuseSmokeTest target=together` / `fireworks` / `vercel` passed all 9 sections on each (chat, `none` / `minimal` / `max`,
    a tool loop, both JSON helpers, an image, the typed stream with thinking); on its launch day the hosts answered in
@@ -512,7 +532,7 @@ or with streaming
 18. [OpenRouter](https://openrouter.ai/) - requires `OPENROUTER_API_KEY`
 ```scala
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.openRouter)
-  service.createChatCompletion(messages, CreateChatCompletionSettings(NonOpenAIModelId.tencent_hy4_preview))
+  service.createChatCompletion(messages, CreateChatCompletionSettings(Models.novita.tencent_hy4_preview))
 ```
    `provider/model` ids. Tencent's **HY4 preview** (`tencent/hy4-preview`, also on Novita) reasons and calls tools (live
    2026-10-13, `MuseSmokeTest target=openrouter models=tencent/hy4-preview`, all passed); its `json_schema` output is flaky
@@ -530,6 +550,19 @@ or with streaming
    [ProviderConnectivitySmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/ProviderConnectivitySmokeTest.scala)
    `vercel`. The gateway's decision models go through `DecisionProviderSettings.vercel` (see
    [Decision models](decision-models.md)).
+
+20. [SubQ](https://docs.subq.ai/) - requires `SUBQ_API_KEY`
+```scala
+  val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.subq)
+  service.createChatCompletion(messages, CreateChatCompletionSettings(Models.subq.subq_savant_1_4))
+```
+   SubQ Savant (Subquadratic, preview since 2026-12-02): a long-context model - 4M tokens, text and images in, $0.10 /
+   $0.50 per 1M tokens. It always reasons and returns the reasoning (`reasoning` / `delta.reasoning`, read as thinking);
+   `reasoning_effort` `none`, a temperature other than 1 and logprobs / top_logprobs / logit_bias are 400s there, so
+   `none` goes out as `low`, a temperature as 1 and the others are dropped, each with a warning. Strict `json_schema` is enforced (listed under
+   `models-supporting-json-schema`), tools, images and both streams work - live walkthrough
+   [SubQSavantSmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/subq/SubQSavantSmokeTest.scala).
+   SubQ's decision model, SubQ Snap, goes through `DecisionProviderSettings.subq` (see [Decision models](decision-models.md)).
 
 - Note that services with additional streaming support - `createCompletionStreamed` and `createChatCompletionStreamed` provided by [OpenAIStreamedServiceExtra](../openai-core/src/main/scala/io/cequence/openaiscala/service/OpenAIStreamedServiceExtra.scala) (requires `openai-scala-client-stream` lib). They need an engine that streams; the default `jdk` engine does - see [HTTP engines](http-engine.md#choosing-an-engine) for the others.
 

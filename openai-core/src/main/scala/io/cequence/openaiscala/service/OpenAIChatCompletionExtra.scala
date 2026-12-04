@@ -1,6 +1,7 @@
 package io.cequence.openaiscala.service
 
-import io.cequence.wsclient.concurrent.{AsyncScheduler, Futures}
+import io.cequence.wsclient.concurrent.AsyncScheduler
+import io.cequence.wsclient.stream.AsyncCall
 import io.cequence.jsonrepair.JsonRepair
 import io.cequence.openaiscala.JsonFormats.eitherJsonSchemaFormat
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
@@ -27,6 +28,7 @@ import io.cequence.openaiscala.JsonFormats.jsonSchemaFormat
 import org.slf4j.{Logger, LoggerFactory}
 import play.api.libs.json.{Format, JsObject, JsValue, Json}
 
+import java.util.concurrent.TimeoutException
 import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
@@ -105,48 +107,137 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
       implicit ec: ExecutionContext,
       scheduler: AsyncScheduler
     ): Future[ChatCompletionResponse] =
-      for {
-        filteredSettings <- filterSettings(settings +: failoverSettings, filterModels)
+      failoverCall(
+        messages,
+        settings +: failoverSettings,
+        maxRetries,
+        retryOnAnyError,
+        failureMessage,
+        filterModels.map(callFilter),
+        policy,
+        futureTriesOn = Some(ec)
+      ).toFuture
 
-        response <- FailoverChain.run[ChatCompletionResponse](
+    /**
+     * [[createChatCompletionWithFailover]] as a lazy call (since 2.1.0): nothing is sent until
+     * it runs, every run is a new chain. Each try is the service's `createChatCompletionCall`,
+     * so ZIO runs it natively (`call.toZIO`) - on the zio-http engine interrupting it aborts
+     * the try in flight. A try over its `attemptTimeout` on zio-http is interrupted (its
+     * request aborted) and reports no `LateAnswer` / `LateFailure`; on a Future-based engine
+     * (jdk, Play, sttp, pekko-http) it runs on and reports its late outcome, as in
+     * [[createChatCompletionWithFailover]].
+     */
+    def createChatCompletionWithFailoverCall(
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings,
+      failoverModels: Seq[String],
+      maxRetries: Option[Int] = Some(defaultMaxRetries),
+      retryOnAnyError: Boolean = false,
+      failureMessage: String,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]] = None,
+      policy: FailoverPolicy = FailoverPolicy.default
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[ChatCompletionResponse] =
+      createChatCompletionWithFailoverSettingsCall(
+        messages,
+        settings,
+        failoverModels.map(model => settings.copy(model = model)),
+        maxRetries,
+        retryOnAnyError,
+        failureMessage,
+        filterModels,
+        policy
+      )
+
+    /**
+     * [[createChatCompletionWithFailoverSettings]] as a lazy call (since 2.1.0) - see
+     * [[createChatCompletionWithFailoverCall]].
+     */
+    def createChatCompletionWithFailoverSettingsCall(
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings,
+      failoverSettings: Seq[CreateChatCompletionSettings],
+      maxRetries: Option[Int] = Some(defaultMaxRetries),
+      retryOnAnyError: Boolean = false,
+      failureMessage: String,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]] = None,
+      policy: FailoverPolicy = FailoverPolicy.default
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[ChatCompletionResponse] =
+      failoverCall(
+        messages,
+        settings +: failoverSettings,
+        maxRetries,
+        retryOnAnyError,
+        failureMessage,
+        filterModels,
+        policy,
+        futureTriesOn = None
+      )
+
+    private def failoverCall(
+      messages: Seq[BaseMessage],
+      allSettingsInOrder: Seq[CreateChatCompletionSettings],
+      maxRetries: Option[Int],
+      retryOnAnyError: Boolean,
+      failureMessage: String,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]],
+      policy: FailoverPolicy,
+      futureTriesOn: Option[ExecutionContext]
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[ChatCompletionResponse] =
+      filterSettings(allSettingsInOrder, filterModels).flatMap { filteredSettings =>
+        FailoverChain.chainCall[ChatCompletionResponse](
           openAIChatCompletionService,
-          filteredSettings.map(FailoverChain.Step(messages, _)),
+          filteredSettings.map { s =>
+            val step = FailoverChain.Step(messages, s)
+            new FailoverChain.LazyStep(s.model, () => step)
+          },
           accept = response => Right(response),
           policy = policy,
           retrySettings = RetrySettings(maxRetries = maxRetries.getOrElse(0)),
           isRetryable = isRetryable(retryOnAnyError),
           failureMessage = failureMessage,
-          logger = logger
+          logger = logger,
+          futureTriesOn = futureTriesOn
         )
-      } yield response
+      }
+
+    // the filter is a call: a ZIO view's callback runs natively, in the calling fiber
+    // a Future helper's filter as the call the builders take (a Future leaf)
+    private def callFilter(
+      filter: Seq[String] => Future[Seq[String]]
+    ): Seq[String] => AsyncCall[Seq[String]] =
+      models => AsyncCall.future(filter(models))
 
     private def filterSettings(
       allSettingsInOrder: Seq[CreateChatCompletionSettings],
-      filterModels: Option[Seq[String] => Future[Seq[String]]]
-    )(
-      implicit ec: ExecutionContext
-    ): Future[Seq[CreateChatCompletionSettings]] =
-      for {
-        filteredSettings <- filterModels match {
-          case Some(filter) =>
-            val allModels = allSettingsInOrder.map(_.model)
-            filter(allModels).map { filteredModelNames =>
-              allSettingsInOrder.filter(s => filteredModelNames.contains(s.model))
-            }
-          case None =>
-            Future.successful(allSettingsInOrder)
-        }
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]]
+    ): AsyncCall[Seq[CreateChatCompletionSettings]] = {
+      val filtered = filterModels match {
+        case Some(filter) =>
+          AsyncCall.defer(filter(allSettingsInOrder.map(_.model))).map { filteredModelNames =>
+            allSettingsInOrder.filter(s => filteredModelNames.contains(s.model))
+          }
 
-        _ <-
-          if (filteredSettings.isEmpty)
-            Future.failed(
-              new OpenAIScalaClientException(
-                "At least one model/settings must remain after filtering."
-              )
+        case None =>
+          AsyncCall.successful(allSettingsInOrder)
+      }
+
+      filtered.flatMap { filteredSettings =>
+        if (filteredSettings.isEmpty)
+          AsyncCall.failed(
+            new OpenAIScalaClientException(
+              "At least one model/settings must remain after filtering."
             )
-          else
-            Future.successful(())
-      } yield filteredSettings
+          )
+        else
+          AsyncCall.successful(filteredSettings)
+      }
+    }
 
     /**
      * Creates a chat completion that returns a JSON-parseable response and converts it to the
@@ -220,7 +311,47 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
       implicit ec: ExecutionContext,
       scheduler: AsyncScheduler
     ): Future[T] =
-      createChatCompletionWithJSONFullResponse[T](
+      jsonCall[T](
+        messages,
+        settings,
+        failoverModels,
+        maxRetries,
+        retryOnAnyError,
+        taskNameForLogging,
+        jsonSchemaModels,
+        enforceMode,
+        parseJson,
+        filterModels.map(callFilter),
+        policy,
+        futureTriesOn = Some(ec)
+      ).map(_._1).toFuture
+
+    /**
+     * [[createChatCompletionWithJSON]] as a lazy call (since 2.1.0): nothing is sent until it
+     * runs, and every run is a new chain (the JSON mode per model, the parse with repair, the
+     * re-asks and failover as in [[createChatCompletionWithJSON]]). Each try is the service's
+     * `createChatCompletionCall`, so ZIO runs it natively (`call.toZIO`) - on the zio-http
+     * engine interrupting it aborts the try in flight. A try over its `attemptTimeout` on
+     * zio-http is interrupted (its request aborted) and reports no `LateAnswer` /
+     * `LateFailure`; on a Future-based engine (jdk, Play, sttp, pekko-http) it runs on and
+     * reports its late outcome, as in [[createChatCompletionWithJSON]].
+     */
+    def createChatCompletionWithJSONCall[T: Format: InferredJsonSchema](
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings,
+      failoverModels: Seq[String] = Nil,
+      maxRetries: Option[Int] = Some(defaultMaxRetries),
+      retryOnAnyError: Boolean = false,
+      taskNameForLogging: Option[String] = None,
+      jsonSchemaModels: Seq[String] = Nil,
+      enforceMode: Option[ChatCompletionResponseFormatType] = None,
+      parseJson: String => JsValue = defaultParseJsonOrRepair,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]] = None,
+      policy: FailoverPolicy = FailoverPolicy.default
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[T] =
+      jsonCall[T](
         messages,
         settings,
         failoverModels,
@@ -231,8 +362,43 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
         enforceMode,
         parseJson,
         filterModels,
-        policy
+        policy,
+        futureTriesOn = None
       ).map(_._1)
+
+    /**
+     * [[createChatCompletionWithJSONFullResponse]] as a lazy call (since 2.1.0) - see
+     * [[createChatCompletionWithJSONCall]].
+     */
+    def createChatCompletionWithJSONFullResponseCall[T: Format: InferredJsonSchema](
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings,
+      failoverModels: Seq[String] = Nil,
+      maxRetries: Option[Int] = Some(defaultMaxRetries),
+      retryOnAnyError: Boolean = false,
+      taskNameForLogging: Option[String] = None,
+      jsonSchemaModels: Seq[String] = Nil,
+      enforceMode: Option[ChatCompletionResponseFormatType] = None,
+      parseJson: String => JsValue = defaultParseJsonOrRepair,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]] = None,
+      policy: FailoverPolicy = FailoverPolicy.default
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[(T, ChatCompletionResponse)] =
+      jsonCall[T](
+        messages,
+        settings,
+        failoverModels,
+        maxRetries,
+        retryOnAnyError,
+        taskNameForLogging,
+        jsonSchemaModels,
+        enforceMode,
+        parseJson,
+        filterModels,
+        policy,
+        futureTriesOn = None
+      )
 
     /**
      * Creates a chat completion that returns a JSON-parseable response, converts it to the
@@ -264,9 +430,41 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
     )(
       implicit ec: ExecutionContext,
       scheduler: AsyncScheduler
-    ): Future[(T, ChatCompletionResponse)] = {
-      val start = new java.util.Date()
+    ): Future[(T, ChatCompletionResponse)] =
+      jsonCall[T](
+        messages,
+        settings,
+        failoverModels,
+        maxRetries,
+        retryOnAnyError,
+        taskNameForLogging,
+        jsonSchemaModels,
+        enforceMode,
+        parseJson,
+        filterModels.map(callFilter),
+        policy,
+        futureTriesOn = Some(ec)
+      ).toFuture
 
+    // the JSON helpers' chain; the schema, the mode lists and the enforceMode refusal are
+    // settled when the call is BUILT, on the caller's thread (the config is read through its
+    // context class loader), everything else per run
+    private def jsonCall[T: Format: InferredJsonSchema](
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings,
+      failoverModels: Seq[String],
+      maxRetries: Option[Int],
+      retryOnAnyError: Boolean,
+      taskNameForLogging: Option[String],
+      jsonSchemaModels: Seq[String],
+      enforceMode: Option[ChatCompletionResponseFormatType],
+      parseJson: String => JsValue,
+      filterModels: Option[Seq[String] => AsyncCall[Seq[String]]],
+      policy: FailoverPolicy,
+      futureTriesOn: Option[ExecutionContext]
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[(T, ChatCompletionResponse)] = {
       val taskNameForLoggingFinal = taskNameForLogging.getOrElse("JSON-based chat-completion")
 
       val settingsWithSchema = withInferredSchema[T](settings, taskNameForLoggingFinal)
@@ -280,6 +478,8 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
       // OpenAIScalaJsonParseException carrying the response, so callers can account for
       // the token usage of the failed attempt (it was billed by the provider)
       def accept(
+        start: java.util.Date
+      )(
         response: ChatCompletionResponse
       ): Either[OpenAIScalaJsonParseException, (T, ChatCompletionResponse)] = {
         val outcome = Try(parseJsonResponse[T](response, taskNameForLoggingFinal, parseJson))
@@ -335,22 +535,23 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
         } else
           FailoverChain.Step(messages, s)
 
-      for {
-        _ <- Future.fromTry(jsonSchemaModelsFinal)
+      AsyncCall.fromTry(jsonSchemaModelsFinal).flatMap { _ =>
+        val start = new java.util.Date()
 
-        filteredSettings <- filterSettings(allSettings, filterModels)
-
-        result <- FailoverChain.runLazy[(T, ChatCompletionResponse)](
-          openAIChatCompletionService,
-          filteredSettings.map(s => new FailoverChain.LazyStep(s.model, () => step(s))),
-          accept = accept,
-          policy = policy,
-          retrySettings = RetrySettings(maxRetries = maxRetries.getOrElse(0)),
-          isRetryable = isRetryable(retryOnAnyError),
-          failureMessage = s"${taskNameForLoggingFinal.capitalize} failed.",
-          logger = logger
-        )
-      } yield result
+        filterSettings(allSettings, filterModels).flatMap { filteredSettings =>
+          FailoverChain.chainCall[(T, ChatCompletionResponse)](
+            openAIChatCompletionService,
+            filteredSettings.map(s => new FailoverChain.LazyStep(s.model, () => step(s))),
+            accept = accept(start),
+            policy = policy,
+            retrySettings = RetrySettings(maxRetries = maxRetries.getOrElse(0)),
+            isRetryable = isRetryable(retryOnAnyError),
+            failureMessage = s"${taskNameForLoggingFinal.capitalize} failed.",
+            logger = logger,
+            futureTriesOn = futureTriesOn
+          )
+        }
+      }
     }
 
     private def isRetryable(
@@ -384,9 +585,10 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
       adapter.OpenAIResponsesChatCompletionService(service)
   }
 
+  // the batch endpoints are all the helpers use - any batch service (since 2.1.0; it was the
+  // compound `OpenAIChatCompletionService with OpenAIChatCompletionBatchService`)
   implicit class OpenAIChatCompletionBatchImplicits(
-    openAIChatCompletionService: OpenAIChatCompletionService
-      with OpenAIChatCompletionBatchService
+    batchService: OpenAIChatCompletionBatchService
   ) {
 
     /**
@@ -412,8 +614,10 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
      * @param pollingInterval
      *   How often to poll the batch status (default 30 seconds).
      * @param timeout
-     *   Optional max wait; on expiry the future fails (the batch keeps processing - its id is
-     *   included in the error message so it can be picked up later).
+     *   Optional max wait for the batch to finish, from its submission (on the run's clock -
+     *   on ZIO ZIO's `Clock`); on expiry the call fails with
+     *   [[io.cequence.openaiscala.OpenAIScalaBatchTimeoutException]] (the batch keeps
+     *   processing - its id is included in the error message so it can be picked up later).
      * @param deleteBatchAfterUse
      *   Whether to delete the batch - including all the files it created or staged - once the
      *   results are retrieved (default false). On OpenAI the batch's input/output/error files
@@ -430,58 +634,100 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
     )(
       implicit ec: ExecutionContext,
       scheduler: AsyncScheduler
-    ): Future[Seq[ChatCompletionBatchResultItem]] = {
-      val deadline = timeout.map(t => System.currentTimeMillis() + t.toMillis)
+    ): Future[Seq[ChatCompletionBatchResultItem]] =
+      createChatCompletionBatchAndWaitForResultsCall(
+        requests,
+        settings,
+        pollingInterval,
+        timeout,
+        deleteBatchAfterUse
+      ).toFuture
+
+    /**
+     * [[createChatCompletionBatchAndWaitForResults]] as a lazy call (since 2.1.0): nothing is
+     * sent until it runs, and every run is a new batch. Polling sleeps on the run's clock - on
+     * ZIO ZIO's `Clock`, so a `TestClock` drives it - and every request is the service's own
+     * call (on zio-http native).
+     */
+    def createChatCompletionBatchAndWaitForResultsCall(
+      requests: Seq[ChatCompletionBatchRequest],
+      settings: CreateChatCompletionSettings,
+      pollingInterval: FiniteDuration = 30.seconds,
+      timeout: Option[FiniteDuration] = None,
+      deleteBatchAfterUse: Boolean = false
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[Seq[ChatCompletionBatchResultItem]] = AsyncCall.defer {
       val model = settings.model
 
-      def pollUntilDone(batchId: String): Future[ChatCompletionBatchInfo] =
-        openAIChatCompletionService.getChatCompletionBatch(batchId, model).flatMap { info =>
+      def pollUntilDone(batchId: String): AsyncCall[ChatCompletionBatchInfo] =
+        batchService.getChatCompletionBatchCall(batchId, model).flatMap { info =>
           if (info.isDone)
-            Future.successful(info)
-          else if (deadline.exists(System.currentTimeMillis() > _))
-            Future.failed(
-              new OpenAIScalaBatchTimeoutException(
-                s"Chat-completion batch '$batchId' did not finish within the requested timeout of ${timeout.get}. " +
-                  "The batch keeps processing - poll getChatCompletionBatch with this id to pick it up later."
-              )
-            )
+            AsyncCall.successful(info)
           else {
             logger.debug(
               s"Chat-completion batch '$batchId' still in progress (${info.providerStatus}) - polling again in $pollingInterval."
             )
-            Futures.after(pollingInterval)(pollUntilDone(batchId))(scheduler, ec)
+            AsyncCall.sleep(pollingInterval).flatMap(_ => pollUntilDone(batchId))
           }
         }
 
-      def cleanup(batchId: String): Future[Unit] =
+      // the wait - not the submission, nor the results' download - is what the timeout limits;
+      // when it passes, one last look: a batch finished since the last poll is not timed out
+      // (a timer the scheduler refuses leaves the wait unlimited, with a warning)
+      def waitForIt(batchId: String): AsyncCall[ChatCompletionBatchInfo] =
+        timeout match {
+          case None => pollUntilDone(batchId)
+          case Some(limit) =>
+            val limitPassed =
+              new TimeoutException(s"The wait for batch '$batchId' passed $limit.")
+            pollUntilDone(batchId).timeout(limit, limitPassed).recoverWith {
+              case e if e eq limitPassed =>
+                batchService.getChatCompletionBatchCall(batchId, model).flatMap { info =>
+                  if (info.isDone)
+                    AsyncCall.successful(info)
+                  else
+                    AsyncCall.failed(
+                      new OpenAIScalaBatchTimeoutException(
+                        s"Chat-completion batch '$batchId' did not finish within the requested timeout of $limit. " +
+                          "The batch keeps processing - poll getChatCompletionBatch with this id to pick it up later."
+                      )
+                    )
+                }
+            }
+        }
+
+      def cleanup(batchId: String): AsyncCall[Unit] =
         if (deleteBatchAfterUse)
-          openAIChatCompletionService.deleteChatCompletionBatch(batchId, model).recover {
+          batchService.deleteChatCompletionBatchCall(batchId, model).map(_ => ()).recover {
             case e =>
               logger.warn(
                 s"Failed to delete the chat-completion batch '$batchId': ${e.getMessage}"
               )
           }
         else
-          Future.successful(())
+          AsyncCall.unit
 
       for {
-        batch <- openAIChatCompletionService.createChatCompletionBatch(requests, settings)
+        batch <- batchService.createChatCompletionBatchCall(requests, settings)
 
         _ = logger.debug(
           s"Chat-completion batch '${batch.id}' with ${requests.size} request(s) submitted."
         )
 
-        finishedBatch <- pollUntilDone(batch.id)
+        finishedBatch <- waitForIt(batch.id)
 
         results <- finishedBatch.status match {
           case ChatCompletionBatchStatus.Completed | ChatCompletionBatchStatus.Cancelled =>
             // cancelled batches may still contain partial results
-            openAIChatCompletionService
-              .retrieveChatCompletionBatchResults(batch.id, model)
-              .transformWith(result => cleanup(batch.id).transform(_ => result))
+            batchService
+              .retrieveChatCompletionBatchResultsCall(batch.id, model)
+              .transformWith(result =>
+                cleanup(batch.id).transformWith(_ => AsyncCall.fromTry(result))
+              )
 
           case failedStatus =>
-            Future.failed(
+            AsyncCall.failed[Seq[ChatCompletionBatchResultItem]](
               new OpenAIScalaClientException(
                 s"Chat-completion batch '${batch.id}' finished with the status '$failedStatus' (provider status: '${finishedBatch.providerStatus}')."
               )
@@ -538,7 +784,40 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
     )(
       implicit ec: ExecutionContext,
       scheduler: AsyncScheduler
-    ): Future[Seq[ChatCompletionBatchTypedResultItem[T]]] = {
+    ): Future[Seq[ChatCompletionBatchTypedResultItem[T]]] =
+      createChatCompletionBatchWithJSONCall[T](
+        requests,
+        settings,
+        pollingInterval,
+        timeout,
+        deleteBatchAfterUse,
+        failoverModels,
+        taskNameForLogging,
+        jsonSchemaModels,
+        enforceMode,
+        parseJson
+      ).toFuture
+
+    /**
+     * [[createChatCompletionBatchWithJSON]] as a lazy call (since 2.1.0): nothing is sent
+     * until it runs; polling sleeps on the run's clock (on ZIO ZIO's `Clock`) and every
+     * request is the service's own call. Non-unique custom ids fail the call (an
+     * `IllegalArgumentException`).
+     */
+    def createChatCompletionBatchWithJSONCall[T: Format: InferredJsonSchema](
+      requests: Seq[ChatCompletionBatchRequest],
+      settings: CreateChatCompletionSettings,
+      pollingInterval: FiniteDuration = 30.seconds,
+      timeout: Option[FiniteDuration] = None,
+      deleteBatchAfterUse: Boolean = false,
+      failoverModels: Seq[String] = Nil,
+      taskNameForLogging: Option[String] = None,
+      jsonSchemaModels: Seq[String] = Nil,
+      enforceMode: Option[ChatCompletionResponseFormatType] = None,
+      parseJson: String => JsValue = defaultParseJsonOrRepair
+    )(
+      implicit scheduler: AsyncScheduler
+    ): AsyncCall[Seq[ChatCompletionBatchTypedResultItem[T]]] = AsyncCall.defer {
       require(
         requests.map(_.customId).distinct.size == requests.size,
         "Batch request custom ids must be unique."
@@ -581,7 +860,7 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
       }
 
       if (requests.isEmpty)
-        Future.successful(Nil)
+        AsyncCall.successful(Nil)
       else {
         // mirror the sync JSON path: adapt each request's messages and the shared settings
         // (recomputed per candidate model - json-schema mode is model-dependent)
@@ -611,11 +890,11 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
         // work elsewhere would double it.
         def attempt(
           allSettingsInOrder: Seq[CreateChatCompletionSettings]
-        ): Future[Seq[ChatCompletionBatchResultItem]] = {
+        ): AsyncCall[Seq[ChatCompletionBatchResultItem]] = {
           val currentSettings = allSettingsInOrder.head
           val (requestsFinal, settingsFinal) = adaptForSettings(currentSettings)
 
-          createChatCompletionBatchAndWaitForResults(
+          createChatCompletionBatchAndWaitForResultsCall(
             requestsFinal,
             settingsFinal,
             pollingInterval,
@@ -623,7 +902,7 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
             deleteBatchAfterUse
           ).recoverWith {
             case e: OpenAIScalaBatchTimeoutException =>
-              Future.failed(e)
+              AsyncCall.failed(e)
 
             case e if allSettingsInOrder.tail.nonEmpty =>
               logger.warn(
@@ -965,11 +1244,12 @@ object OpenAIChatCompletionExtra extends OpenAIServiceConsts with HasOpenAIConfi
         case other                            => other
       }
 
+    // a type array's elements come wrapped in `Some` from `JsonUtil.toValueMap`
     def isObject(tpe: Any): Boolean =
       tpe match {
         case Some(inner)                  => isObject(inner)
         case "object"                     => true
-        case seq: scala.collection.Seq[_] => seq.contains("object")
+        case seq: scala.collection.Seq[_] => seq.exists(isObject)
         case _                            => false
       }
 

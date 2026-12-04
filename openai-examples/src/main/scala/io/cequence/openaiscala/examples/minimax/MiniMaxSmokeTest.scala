@@ -90,7 +90,7 @@ object MiniMaxSmokeTest {
         ChatProviderSettings.minimax
     val models = arg("models")
       .map(_.split(',').map(_.trim).toSeq)
-      .getOrElse(Seq(NonOpenAIModelId.minimax_m3_1_flash, NonOpenAIModelId.minimax_m3))
+      .getOrElse(Seq(Models.minimax.minimax_m3_1_flash, Models.minimax.minimax_m3))
 
     val service = OpenAIChatCompletionServiceFactory.withStreaming(provider)
     val failures = new AtomicInteger(0)

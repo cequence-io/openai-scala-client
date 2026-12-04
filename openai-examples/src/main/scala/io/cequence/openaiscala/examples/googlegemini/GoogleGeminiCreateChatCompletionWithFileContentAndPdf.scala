@@ -42,7 +42,7 @@ object GoogleGeminiCreateChatCompletionWithFileContentAndPdf
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(model = NonOpenAIModelId.gemini_2_5_pro)
+        settings = CreateChatCompletionSettings(model = Models.google.gemini_3_8_flash)
       )
       .map(printMessageContent)
 }

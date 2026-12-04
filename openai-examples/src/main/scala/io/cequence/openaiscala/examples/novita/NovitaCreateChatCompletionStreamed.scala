@@ -24,7 +24,7 @@ object NovitaCreateChatCompletionStreamed
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.novita_deepseek_r1
+  private val modelId = Models.novita.deepseek_r1
 
   override protected def run: Future[_] =
     service

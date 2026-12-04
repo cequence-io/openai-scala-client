@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.responsesapi
 
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.tools.{
   CodeInterpreterContainer,
   CodeInterpreterTool,
@@ -42,7 +42,7 @@ object CreateModelResponseStreamed extends ExampleBase[OpenAIStreamedService] {
             "Then compute the 30th Fibonacci number with python. Then call get_weather for Oslo."
         ),
         settings = CreateModelResponseSettings(
-          model = ModelId.gpt_5_4,
+          model = Models.openai.gpt_5_4,
           reasoning =
             Some(ReasoningConfig(effort = Some(ReasoningEffort.low), summary = Some("auto"))),
           tools = Seq(

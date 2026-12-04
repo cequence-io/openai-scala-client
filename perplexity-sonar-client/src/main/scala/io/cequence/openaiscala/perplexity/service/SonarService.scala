@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.perplexity.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 
 import io.cequence.openaiscala.perplexity.domain.agent._
@@ -80,6 +82,16 @@ trait SonarService extends CloseableService with SonarServiceConsts {
   ): Future[AgentResponse]
 
   /**
+   * `createAgentResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createAgentResponseCall(
+    input: AgentInput,
+    settings: CreateAgentResponseSettings = DefaultSettings.CreateAgentResponse
+  ): AsyncCall[AgentResponse] =
+    AsyncCall.future(createAgentResponse(input, settings))
+
+  /**
    * [[createAgentResponse]] as a stream of typed server-sent events (text deltas, search
    * queries and results, output items, the final `response.completed`). With
    * `settings.background = true` a dropped stream can be resumed with
@@ -101,6 +113,13 @@ trait SonarService extends CloseableService with SonarServiceConsts {
    *   <a href="https://docs.perplexity.ai/api-reference/agent-get">Perplexity Docs</a>
    */
   def retrieveAgentResponse(responseId: String): Future[Option[AgentResponse]]
+
+  /**
+   * `retrieveAgentResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveAgentResponseCall(responseId: String): AsyncCall[Option[AgentResponse]] =
+    AsyncCall.future(retrieveAgentResponse(responseId))
 
   /**
    * Streams a background response (`GET /v1/agent/{id}?stream=true`), resuming after the event
@@ -126,12 +145,26 @@ trait SonarService extends CloseableService with SonarServiceConsts {
   def cancelAgentResponse(responseId: String): Future[AgentCancelResponse]
 
   /**
+   * `cancelAgentResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelAgentResponseCall(responseId: String): AsyncCall[AgentCancelResponse] =
+    AsyncCall.future(cancelAgentResponse(responseId))
+
+  /**
    * The files a response shared from its sandbox (`share_file`).
    *
    * @see
    *   <a href="https://docs.perplexity.ai/api-reference/agent-files-get">Perplexity Docs</a>
    */
   def listAgentResponseFiles(responseId: String): Future[Seq[AgentResponseFile]]
+
+  /**
+   * `listAgentResponseFiles` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listAgentResponseFilesCall(responseId: String): AsyncCall[Seq[AgentResponseFile]] =
+    AsyncCall.future(listAgentResponseFiles(responseId))
 
   /**
    * The raw bytes of a shared file, or `None` if it does not exist.
@@ -146,10 +179,27 @@ trait SonarService extends CloseableService with SonarServiceConsts {
   ): Future[Option[AsyncStream[Bytes]]]
 
   /**
+   * `downloadAgentResponseFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def downloadAgentResponseFileCall(
+    responseId: String,
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.future(downloadAgentResponseFile(responseId, fileId))
+
+  /**
    * The models of the Agent API (`provider/model` ids, usable as `model` / `models`).
    *
    * @see
    *   <a href="https://docs.perplexity.ai/api-reference/models-get">Perplexity Docs</a>
    */
   def listAgentModels: Future[Seq[AgentModel]]
+
+  /**
+   * `listAgentModels` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listAgentModelsCall: AsyncCall[Seq[AgentModel]] =
+    AsyncCall.future(listAgentModels)
 }

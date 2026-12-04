@@ -127,7 +127,13 @@ object JsonFormats {
       Json.obj("type" -> "text", "text" -> c.text)
 
     case c: ImageURLContent =>
-      Json.obj("type" -> "image_url", "image_url" -> Json.obj("url" -> c.url))
+      Json.obj(
+        "type" -> "image_url",
+        "image_url" ->
+          (Json.obj("url" -> c.url) ++ c.detail.fold(Json.obj())(d =>
+            Json.obj("detail" -> d.toString)
+          ))
+      )
 
     case c: FileContent =>
       val fileObj =
@@ -141,7 +147,15 @@ object JsonFormats {
     (json \ "type").validate[String].flatMap {
       case "text" => (json \ "text").validate[String].map(TextContent.apply)
       case "image_url" =>
-        (json \ "image_url" \ "url").validate[String].map(ImageURLContent.apply)
+        (json \ "image_url" \ "url").validate[String].map { url =>
+          // an unknown detail level reads as none
+          val detail = (json \ "image_url" \ "detail")
+            .asOpt[String]
+            .flatMap(name =>
+              io.cequence.openaiscala.domain.ImageDetail.values.find(_.toString == name)
+            )
+          ImageURLContent(url, detail)
+        }
       case "file" =>
         val file = json \ "file"
         JsSuccess(
@@ -1222,7 +1236,7 @@ object JsonFormats {
 
   implicit lazy val fileSearchResourcesReads
     : Reads[AssistantToolResource.FileSearchResources] = {
-    implicit val config: JsonConfiguration = JsonConfiguration(JsonNaming.SnakeCase)
+    JsonConfiguration(JsonNaming.SnakeCase)
 
     (
       (__ \ "vector_store_ids").readNullable[Seq[String]].map(_.getOrElse(Seq.empty)) and
@@ -1642,7 +1656,7 @@ object JsonFormats {
   implicit val toolCallsFormat: Format[ToolCalls] = Json.format[ToolCalls]
 
   implicit val stepDetailFormat: Format[StepDetail] = {
-    implicit val jsonConfig: JsonConfiguration = JsonConfiguration(SnakeCase)
+    JsonConfiguration(SnakeCase)
 
     implicit val stepDetailReads: Reads[StepDetail] = Reads[StepDetail] { json =>
       (json \ "type").as[String] match {
@@ -1680,7 +1694,7 @@ object JsonFormats {
 
   implicit lazy val threadAndRunContentBlockWrites
     : Writes[ThreadAndRun.Content.ContentBlock] = {
-    implicit val mapFormat = JsonUtil.StringAnyMapFormat
+    JsonUtil.StringAnyMapFormat
     Writes {
       case ThreadAndRun.Content.ContentBlock.TextBlock(text) =>
         Json.toJson("type" -> "text", "text" -> text)
@@ -1758,6 +1772,10 @@ object JsonFormats {
 
         case typed: JsonSchema.Typed =>
           writesTyped(typed) ++ Json.obj("type" -> typed.`type`.toString)
+
+        // a schema as written goes out as it is
+        case raw: JsonSchema.Raw =>
+          raw.json
       }
 
     def writesTyped(o: JsonSchema.Typed): JsObject =

@@ -3,7 +3,7 @@ package io.cequence.openaiscala.examples.responsesapi
 import scala.concurrent.Future
 import io.cequence.openaiscala.domain.responsesapi.{CreateModelResponseSettings, Inputs}
 import io.cequence.openaiscala.examples.Example
-import io.cequence.openaiscala.domain.ModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.responsesapi.tools.{
   ImageGenerationBackground,
   ImageGenerationTool,
@@ -17,7 +17,7 @@ object CreateModelResponseWithImageGeneration extends Example {
       .createModelResponse(
         Inputs.Text("Generate an image of a sunset over the ocean with a sailboat."),
         settings = CreateModelResponseSettings(
-          model = ModelId.gpt_5_mini,
+          model = Models.openai.gpt_6_1_terra,
           tools = Seq(
             Tool.imageGeneration(
               background = Some(ImageGenerationBackground.auto),

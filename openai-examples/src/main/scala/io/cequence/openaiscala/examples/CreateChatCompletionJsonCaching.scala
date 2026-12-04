@@ -278,7 +278,7 @@ object CreateChatCompletionJsonCaching extends Example {
     service.createChatCompletionWithJSONFullResponse[JsObject](
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_2,
+        model = Models.openai.gpt_5_2,
         temperature = Some(0),
         max_tokens = Some(4000),
         response_format_type = Some(ChatCompletionResponseFormatType.json_schema),

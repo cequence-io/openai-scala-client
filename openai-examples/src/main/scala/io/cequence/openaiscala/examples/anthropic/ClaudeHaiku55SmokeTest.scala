@@ -246,9 +246,9 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
         .find(_.startsWith("model="))
         .map(_.drop("model=".length))
         .getOrElse(
-          NonOpenAIModelId.claude_haiku_5_5
+          Models.anthropic.claude_haiku_5_5
         )
-    val isHaiku55 = apiModel == NonOpenAIModelId.claude_haiku_5_5
+    val isHaiku55 = apiModel == Models.anthropic.claude_haiku_5_5
     val groupArgs = args.filterNot(a => a.startsWith("target=") || a.startsWith("model="))
     val selected = if (groupArgs.isEmpty) groups.toSet else groupArgs.toSet
 
@@ -1045,7 +1045,7 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
           }
 
           _ <- section(
-            s"eu.${NonOpenAIModelId.bedrock_claude_haiku_5_5} from eu-central-1, us. from us-east-1"
+            s"eu.${Models.bedrock.claude_haiku_5_5} from eu-central-1, us. from us-east-1"
           ) {
             withBedrock(bearer) {
               def ask(
@@ -1059,7 +1059,7 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
                     Seq(UserMessage("Say ok.")),
                     settings(
                       maxTokens = 200,
-                      modelId = s"$profile.${NonOpenAIModelId.bedrock_claude_haiku_5_5}"
+                      modelId = s"$profile.${Models.bedrock.claude_haiku_5_5}"
                     )
                   )
                   .map(r => s"$profile from $region: '${r.contentHead}'")
@@ -1081,7 +1081,7 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
               prefixed
                 .createChatCompletionWithJSON[Capital](
                   Seq(UserMessage("Capital of Portugal?")),
-                  settings(modelId = NonOpenAIModelId.bedrock_claude_haiku_5_5)
+                  settings(modelId = Models.bedrock.claude_haiku_5_5)
                     .copy(jsonSchema = Some(capitalSchema))
                 )
                 .map { c =>
@@ -1099,7 +1099,7 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
                   Seq(UserMessage("Say ok.")),
                   settings(
                     maxTokens = 200,
-                    modelId = NonOpenAIModelId.bedrock_claude_haiku_5_5
+                    modelId = Models.bedrock.claude_haiku_5_5
                   )
                 )
                 .map(r => s"answered?! '${r.contentHead}'")

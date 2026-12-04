@@ -1,0 +1,11 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.167434223 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.167434223 +0100
+@@ -109,7 +109,7 @@
+ T2: if ~cleaned then                  \* the end marker: cleanupOnce, waited for
+       cleaned := TRUE;
+       cleanupStarted := TRUE;
+-T3:   await pc["cleaner"] = "Done";
++T3:   skip;                           \* (mutant) the end does not wait for the cleanup
+     end if;
+ T4: if ~ended then
+       runEnd := "completed";

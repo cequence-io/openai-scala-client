@@ -37,7 +37,7 @@ object AnthropicCreateChatCompletionWithOpenAIAdapterAndPdf
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.claude_sonnet_4_5_20250929
+          Models.anthropic.claude_sonnet_5_5
         )
       )
       .map { response =>

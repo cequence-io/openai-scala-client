@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.anthropic.service.impl.toAnthropicSettings
 import io.cequence.openaiscala.domain.settings.{
@@ -8,12 +10,7 @@ import io.cequence.openaiscala.domain.settings.{
   JsonSchemaDef,
   ReasoningEffort
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra.OpenAIChatCompletionImplicits
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps.RichCreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
@@ -45,8 +42,8 @@ object AnthropicSonnet5JsonSchemaAndReasoningLive {
 
   implicit val ec: ExecutionContext = ExecutionContext.Implicits.global
 
-  private val vanillaModel = NonOpenAIModelId.claude_sonnet_5
-  private val bedrockModel = "eu." + NonOpenAIModelId.bedrock_claude_sonnet_5
+  private val vanillaModel = Models.anthropic.claude_sonnet_5
+  private val bedrockModel = "eu." + Models.bedrock.claude_sonnet_5
 
   private val weatherSchema: JsonSchema = JsonSchema.Object(
     properties = Seq(

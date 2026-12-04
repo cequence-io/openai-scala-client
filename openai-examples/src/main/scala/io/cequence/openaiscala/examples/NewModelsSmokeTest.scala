@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.{
   ChatProviderSettings,
@@ -64,33 +64,33 @@ object NewModelsSmokeTest {
         Seq(
           Case(
             "gemini-3.8-flash / effort low",
-            NonOpenAIModelId.gemini_3_8_flash,
+            Models.google.gemini_3_8_flash,
             Some(ReasoningEffort.low)
           ),
           Case(
             "gemini-3.8-flash / effort minimal (must downgrade to LOW)",
-            NonOpenAIModelId.gemini_3_8_flash,
+            Models.google.gemini_3_8_flash,
             Some(ReasoningEffort.minimal)
           ),
-          Case("gemma-4-31b-it", NonOpenAIModelId.gemma_4_31b_it)
+          Case("gemma-4-31b-it", Models.google.gemma_4_31b_it)
         )
       ),
       (
         "grok",
         "GROK_API_KEY",
         Seq(
-          Case("grok-4.6", NonOpenAIModelId.grok_4_6),
-          Case("grok-4.5", NonOpenAIModelId.grok_4_5)
+          Case("grok-4.6", Models.xai.grok_4_6),
+          Case("grok-4.5", Models.xai.grok_4_5)
         )
       ),
       (
         "cerebras",
         "CEREBRAS_API_KEY",
         Seq(
-          Case("qwen-3.8-27b", NonOpenAIModelId.cerebras_qwen_3_8_27b),
+          Case("qwen-3.8-27b", Models.cerebras.qwen_3_8_27b),
           Case(
             "qwen-3.8-27b / effort none",
-            NonOpenAIModelId.cerebras_qwen_3_8_27b,
+            Models.cerebras.qwen_3_8_27b,
             Some(ReasoningEffort.none)
           )
         )
@@ -99,7 +99,7 @@ object NewModelsSmokeTest {
         "groq",
         "GROQ_API_KEY",
         Seq(
-          Case("qwen/qwen3.8-27b", NonOpenAIModelId.groq_qwen3_8_27b),
+          Case("qwen/qwen3.8-27b", Models.groq.qwen3_8_27b),
           Case(
             "groq/compound (gone from Groq's catalog)",
             "groq/compound",
@@ -111,12 +111,12 @@ object NewModelsSmokeTest {
         "deepseek",
         "DEEPSEEK_API_KEY",
         Seq(
-          Case("deepseek-v4-flash", NonOpenAIModelId.deepseek_v4_flash),
-          Case("deepseek-v4-pro", NonOpenAIModelId.deepseek_v4_pro),
-          Case("deepseek-flash", NonOpenAIModelId.deepseek_flash),
+          Case("deepseek-v4-flash", Models.deepseek.graveyard.deepseek_v4_flash),
+          Case("deepseek-v4-pro", Models.deepseek.deepseek_v4_pro),
+          Case("deepseek-flash", Models.deepseek.deepseek_flash),
           Case(
             "deepseek-chat (legacy alias, retirement announced)",
-            NonOpenAIModelId.deepseek_chat
+            Models.deepseek.graveyard.deepseek_chat
           )
         )
       ),
@@ -124,11 +124,11 @@ object NewModelsSmokeTest {
         "mistral",
         "MISTRAL_API_KEY",
         Seq(
-          Case("mistral-large-2512", NonOpenAIModelId.mistral_large_2512),
-          Case("mistral-medium-2604 (Medium 3.5)", NonOpenAIModelId.mistral_medium_2604),
-          Case("mistral-small-2603 (Small 4)", NonOpenAIModelId.mistral_small_2603),
-          Case("ministral-8b-2512", NonOpenAIModelId.ministral_8b_2512),
-          Case("magistral-medium-latest", NonOpenAIModelId.magistral_medium_latest)
+          Case("mistral-large-2512", Models.mistral.mistral_large_2512),
+          Case("mistral-medium-2604 (Medium 3.5)", Models.mistral.mistral_medium_2604),
+          Case("mistral-small-2603 (Small 4)", Models.mistral.mistral_small_2603),
+          Case("ministral-8b-2512", Models.mistral.ministral_8b_2512),
+          Case("magistral-medium-latest", Models.mistral.magistral_medium_latest)
         )
       ),
       (
@@ -137,7 +137,7 @@ object NewModelsSmokeTest {
         Seq(
           Case(
             "claude-mythos-5-1 (invite-only)",
-            NonOpenAIModelId.claude_mythos_5_1,
+            Models.anthropic.claude_mythos_5_1,
             expectedToFail = Some("invite-only")
           )
         )

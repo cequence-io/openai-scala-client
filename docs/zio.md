@@ -87,7 +87,7 @@ Every view has two constructors in its companion.
 scope). The view does not own the service - close it with `view.close` or `service.close()` when done:
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{OpenAIServiceFactory, OpenAIServiceZIO}
 import zio._
@@ -104,7 +104,7 @@ object ZioChat extends ZIOAppDefault {
     service
       .createChatCompletion(
         Seq(UserMessage("What is the capital of Norway?")),
-        CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       )
       .flatMap(response => Console.printLine(response.contentHead))
       .ensuring(service.close)
@@ -118,7 +118,7 @@ cannot take a by-name call). `layerFromZIO(effect)` builds the service with a ZI
 becomes the layer's input, e.g. an engine (see [Native ZIO](#native-zio-the-zio-http-engine)):
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{OpenAIServiceFactory, OpenAIStreamedServiceZIO}
@@ -139,7 +139,7 @@ object ZioStreamedChat extends ZIOAppDefault {
       service
         .createChatCompletionStreamedTyped(
           Seq(UserMessage("Name three rivers in Europe.")),
-          CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+          CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
         )
         .collect { case ChatChunk.Text(text) => text }
         .runForeach(text => Console.print(text))
@@ -155,7 +155,7 @@ A provider's view is built the same way, e.g. Anthropic's native message stream:
 import io.cequence.openaiscala.anthropic.domain.Message.UserMessage
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicServiceFactory, AnthropicServiceZIO}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import zio._
 
 import scala.concurrent.ExecutionContext
@@ -170,7 +170,7 @@ val answer: ZIO[AnthropicServiceZIO, Throwable, String] =
     service
       .createMessageStreamed(
         Seq(UserMessage("What is the capital of Norway?")),
-        AnthropicCreateMessageSettings(NonOpenAIModelId.claude_haiku_5_5, max_tokens = 1000)
+        AnthropicCreateMessageSettings(Models.anthropic.claude_haiku_5_5, max_tokens = 1000)
       )
       .map(_.text)
       .runFold("")(_ + _)
@@ -185,12 +185,32 @@ val answer: ZIO[AnthropicServiceZIO, Throwable, String] =
   `completion`) gives every run the same outcome.
 - **A `ZStream` is cold.** Nothing is sent until it runs, and each run is a new request. Interrupting the fiber that
   runs it, or a `take` that stops early, cancels the run, which aborts the HTTP request.
-- **Interrupting a `Task` does not abort its request.** A call is `ZIO.fromFuture` over the Future-based service, on
-  every engine: interruption stops the wait for the answer, while a request already sent runs to its end.
+- **Native calls (since 2.1.0).** Every method of every service has a lazy twin (`createChatCompletionCall`,
+  `createEmbeddingsCall`, `createMessageCall`, `generateContentCall`, ...), and the view runs it compiled for ZIO:
+  OpenAI's whole API, every OpenAI-shaped service of `OpenAIServiceFactory` / `OpenAIChatCompletionServiceFactory`
+  (the OpenAI-compatible providers, Azure, Bedrock), Anthropic (all its services, Bedrock included), Gemini,
+  Vertex AI's batch predictions, Perplexity, the decision services, every provider's OpenAI adapter, the adapters
+  (`retry`, `roundRobin`, `randomOrder`, `log`, `preAction`, `repackExceptions`, `parallelTakeFirst`, the router,
+  the input / output / intercept / guardrails adapters, `chatToCompletion`, the batch emulation) and the merged
+  `withStreaming` services, the guardrails, the JSON and failover helpers, and `decide` / `rerank`. On the
+  [zio-http engine](#native-zio-the-zio-http-engine) such a `Task` is the engine's own effect: interrupting it
+  aborts the HTTP request, and it runs in the calling fiber (FiberRefs, log annotations). On a Future-based engine
+  (`jdk`, Play, pekko-http, sttp) it is the engine's `Future`: interruption stops the wait for the answer, while a
+  request already sent runs to its end.
+  - Work outside ws-client is a cancellable leaf: Vertex AI chat (Google's SDK - interrupting cancels its future),
+    the S3 / GCS batch storage and Gemini's file upload / download (interrupting disconnects the connection), the
+    Claude agent's control requests (interrupting fails the pending request). One bridge each, but interruptible.
+  - `ZIO.fromFuture` is left only on endpoints OpenAI / Perplexity shut down - the Assistants API, `createEdit`,
+    `createImageVariation`, Sonar's chat completions - all `@deprecated`.
+  - The two agent adapters (Anthropic Managed Agents, OpenAI's Agents API) run their sync calls as their turn stream's
+    fold. Anthropic's creates the turn's session and subscribes to its events natively; the posts and the cleanup
+    inside the turn, and OpenAI's Agents adapter's session plumbing, are Futures inside the stream. Interrupting ends
+    the stream, which cancels the subscription and cleans the session up.
 - **Downloads** (`createAudioSpeech`, `retrieveFileContentAsSource`, `getAgentSessionArtifactContent`, Anthropic's
   `downloadFile`, Perplexity's `downloadAgentResponseFile`): each run of the `Task` starts the download and completes
   once the body began (with `None` for a missing file where the result is an `Option`); the byte `ZStream` it returns
-  reads that body: run it once - an abandoned one holds its connection.
+  reads that body: run it once - an abandoned one holds its connection. On zio-http the status check and the body
+  are native (since 2.1.0): interrupting the `Task` before the body began aborts the request.
 - **The Claude agent's `events` are hot.** The CLI session runs from the moment the service is built (with `layer`:
   from the layer's acquisition until its scope closes). Each run of `events` joins the session as a new consumer: it
   starts with the replayed `system`/`init` event, then gets the live events from that moment on. The slowest running
@@ -250,7 +270,7 @@ it is not a defect. ZIO's own retries work on these failures - each retry is a n
 
 ```scala
 import io.cequence.openaiscala.{OpenAIScalaClientException, Retryable}
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.response.ChatCompletionResponse
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceZIO
@@ -266,7 +286,7 @@ def answer(service: OpenAIServiceZIO): Task[ChatCompletionResponse] =
   service
     .createChatCompletion(
       Seq(UserMessage("What is the capital of Norway?")),
-      CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+      CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
     )
     .retry(
       Schedule.recurs(3) && Schedule.exponential(1.second) && Schedule.recurWhile[Throwable](retryable)
@@ -278,7 +298,7 @@ def answer(service: OpenAIServiceZIO): Task[ChatCompletionResponse] =
 The JSON and failover helpers come with one import and return `Task`s:
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtraZIO._
 import io.cequence.openaiscala.service.OpenAIStreamedServiceZIO
@@ -295,13 +315,21 @@ val capital: ZIO[OpenAIStreamedServiceZIO, Throwable, City] =
   ZIO.serviceWithZIO[OpenAIStreamedServiceZIO] { service =>
     service.createChatCompletionWithJSON[City](
       Seq(UserMessage("Which city is the capital of Norway?")),
-      CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+      CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
     )
   }
 ```
 
-Human approval of tool calls mid-stream takes a ZIO decision: it runs on the view's runtime when the run pauses, its
-answer resumes the run, and the rounds come back as one `ZStream` (a failed decision fails the stream). See
+These helpers are the Future ones' engine compiled to ZIO, not a wrapper around Futures: each try is the service's own
+effect in your fiber (on zio-http interrupting it aborts the request), the backoff between retries, `attemptTimeout`
+and the chain's `timeLimit` (`FailoverPolicy`, since 2.1.0) run on ZIO's `Clock` - a `TestClock` drives them - and
+`filterModels` is a ZIO effect run in your fiber. The batch flows have ZIO views too (since 2.1.0) -
+`createChatCompletionBatchAndWaitForResults` / `createChatCompletionBatchWithJSON` over any
+`OpenAIChatCompletionBatchServiceZIO`, polling on ZIO's `Clock`.
+
+Human approval of tool calls mid-stream takes a ZIO decision: it runs in the stream's fiber when the run pauses (since
+2.1.0 - its FiberRefs reach it, and interrupting the stream interrupts it), its answer resumes the run, and the rounds
+come back as one `ZStream` (a failed decision fails the stream). See
 [Streaming](streaming.md) for the approval flow itself.
 
 ```scala
@@ -323,10 +351,51 @@ def approved(
   }
 ```
 
-The helpers' timers (failover deadlines, retry delays) run on the implicit `AsyncScheduler`
-(`io.cequence.wsclient.concurrent`), whose default needs nothing. To run them on ZIO's clock instead, put
-`implicit val scheduler: AsyncScheduler = ZioInterop.scheduler(runtime)` (`io.cequence.wsclient.stream.ZioInterop`,
-with your `Runtime[Any]`) in scope.
+The helpers run natively (since 2.1.0): each try is the service's call, so on the zio-http engine interrupting the
+`Task` aborts the try in flight. A try over its `FailoverPolicy.attemptTimeout` on zio-http is interrupted - its request
+aborted - and reports no `LateAnswer` / `LateFailure`; on a Future-based engine (jdk, Play, sttp, pekko-http) it runs on
+and reports its late outcome, as the Future helpers do on every engine. Their timers (retry delays, try limits, deadlines) run on ZIO's clock - `TestClock`
+works; the implicit `AsyncScheduler` (`io.cequence.wsclient.concurrent`, whose default needs nothing) is taken but
+used only by the Future helpers. A `FailoverPolicy.wrapAttempt` other than the identity sees each try as a Future (one
+bridge); a `filterModels` callback runs natively, in the calling fiber.
+
+The decision routines come the same way - `DecisionServiceExtraZIO._` over a `TypeSafeServiceZIO`:
+
+```scala
+import io.cequence.openaiscala.typesafe.service.DecisionServiceExtraZIO._
+import io.cequence.openaiscala.typesafe.service.TypeSafeServiceZIO
+import zio._
+
+def ranked(decisions: TypeSafeServiceZIO, query: String, passages: Seq[String]) =
+  decisions.rerank(query, passages) // Task[Seq[Ranked[String]]], best first
+```
+
+A chat log, metrics or tracing take a ZIO observer (since 2.1.0): the adapters work on the service behind the view, and
+[chatCompletionObserve](adapters.md) runs the observer as a call - on ZIO in the caller's fiber, so its FiberRefs
+(request ids, log annotations) reach it, with no bridge on zio-http. One observation per call - answered (tool calls
+kept), failed, or cancelled (interrupted, timed out) - with the timings and an optional per-call context that is never
+sent to the provider; a stream's (`chatCompletionObserveWithStreaming`) also with its time to first token:
+
+```scala
+import io.cequence.openaiscala.domain.ChatCompletionObservation
+import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
+import io.cequence.openaiscala.service.{OpenAIService, OpenAIServiceZIO}
+import io.cequence.wsclient.stream.ZioInterop._
+import zio._
+
+import scala.concurrent.ExecutionContext
+
+def observed(service: OpenAIService, log: ChatCompletionObservation => UIO[Unit])(
+  implicit runtime: Runtime[Any],
+  ec: ExecutionContext
+): OpenAIServiceZIO =
+  OpenAIServiceZIO(
+    // `log(observation).forkDaemon.unit` instead does not hold the call back (and keeps the fiber's context)
+    OpenAIServiceAdapters.forFullService.chatCompletionObserve(observation =>
+      log(observation).toAsyncCall(runtime)
+    )(service)
+  )
+```
 
 ## The service behind a view: `asFuture`
 
@@ -340,9 +409,11 @@ view leaves as it is:
   views' `close` closes nothing and they have no `layer`. Take the view of the whole service instead
   (`OpenAIServiceZIO`, `AnthropicServiceZIO`): it has all their methods.
 - **Helpers without a ZIO form:** the chat batch helpers (`createChatCompletionBatchWithJSON`,
-  `createChatCompletionBatchAndWaitForResults`) and the decision routines `decide` / `rerank`
-  (`io.cequence.openaiscala.typesafe.service.DecisionServiceExtra._`) work on the Future-based service - call them on
-  `asFuture` inside `ZIO.fromFuture`, e.g. `ZIO.fromFuture(implicit ec => decisions.asFuture.rerank(query, passages))`.
+  `createChatCompletionBatchAndWaitForResults`) work on the Future-based service - call them on `asFuture` inside
+  `ZIO.fromFuture`, e.g. `ZIO.fromFuture(implicit ec => service.asFuture.createChatCompletionBatchWithJSON[T](...))`.
+- **The lazy calls themselves:** `view.asFuture.createChatCompletionCall(...)` is an `AsyncCall`
+  (`io.cequence.wsclient.stream`); `import io.cequence.wsclient.stream.ZioInterop._` and `.toZIO` compiles it - what
+  the view does for you.
 - **Your own streams:** to turn any `AsyncStream` into a `ZStream`, `import io.cequence.wsclient.stream.ZioInterop._`
   and call `.toZStream` (`.toZByteStream` for bytes) - see
   [Consuming a stream: Akka, Pekko, fs2, ZIO](streaming.md#consuming-a-stream-akka-pekko-fs2-zio).
@@ -353,20 +424,27 @@ The views work on any engine. Which engine runs them decides whether a stream cr
 
 - **On the default `jdk` engine** an HTTP stream is a `java.util.concurrent.Flow.Publisher`: the view hands it to
   ZIO through one bridge per request, and the operators after it run as ZIO stages.
-- **On the `zio-http` engine** (ws-client-zio-http, zio-http on Netty and the ZIO runtime; Scala 2.12 and 2.13) an
-  HTTP stream is the engine's own `ZStream`: the view hands it on with the operators as ZIO stages - no bridge, for
-  typed chat chunks, raw byte streams and downloads alike (a download's up-front status check runs inside ZIO and
-  keeps the native stream). [ZioHttpNativeRoundTripSpec](../openai-zio/src/test/scala-2/io/cequence/openaiscala/service/ZioHttpNativeRoundTripSpec.scala)
+- **On the `zio-http` engine** (ws-client-zio-http, zio-http on Netty and the ZIO runtime; Scala 2.12, 2.13 and,
+  since ws-client 1.3.0, 3.3+) an HTTP stream is the engine's own `ZStream`: the view hands it on with the operators
+  as ZIO stages - no bridge, for typed chat chunks, raw byte streams and downloads alike (a download's up-front status
+  check runs inside ZIO and keeps the native stream). [ZioHttpNativeRoundTripSpec](../openai-zio/src/test/scala/io/cequence/openaiscala/service/ZioHttpNativeRoundTripSpec.scala)
   counts the bridges with `StreamDiagnostics.counted` (`io.cequence.wsclient.stream`).
-- A plain call is `ZIO.fromFuture` on every engine: on `zio-http` the engine runs it as a ZIO effect to a `Future`,
-  and interrupting the `Task` does not abort the request.
+- **A plain call** (see [Laziness](#laziness-tasks-and-streams); since 2.1.0) is the engine's own effect on
+  `zio-http`: no bridge, interrupting the `Task` aborts the request, and the request runs in the calling fiber - so
+  is a stream that starts with a call (Gemini's prompt cache, the streamed guardrails' input checks, the
+  tool-approval rounds). [ZioHttpNativeCallsSpec](../openai-zio/src/test/scala/io/cequence/openaiscala/service/ZioHttpNativeCallsSpec.scala)
+  and [ZioHttpNativeProvidersSpec](../openai-zio/src/test/scala/io/cequence/openaiscala/service/ZioHttpNativeProvidersSpec.scala)
+  count the bridges with `CallDiagnostics.counted` (0 on `zio-http`, 1 on `jdk`) across the providers, adapters and
+  downloads, and check the abort against a local server. Live:
+  [ZioNativeCallsSmokeTest](../openai-examples-zio/src/main/scala/io/cequence/openaiscala/examples/interop/ZioNativeCallsSmokeTest.scala)
+  makes one call per provider and adapter with its bridge count, plus an interrupted chat.
 - The Claude agent's `events` are no HTTP stream: they are fanned out by ws-client's own interpreter, so a `ZStream` of
   them crosses one bridge on every engine.
 
 To run on `zio-http`, add the engine with the same version as the other ws-client artifacts:
 
 ```
-"io.cequence" %% "ws-client-zio-http" % "1.2.2"
+"io.cequence" %% "ws-client-zio-http" % "1.3.1"
 ```
 
 Every factory then picks it (priority 7, above `jdk`'s 0 - an Akka or Pekko engine on the classpath ranks higher;
@@ -386,7 +464,7 @@ timeouts, proxy, TLS, connection pool (zio-http's default is a fixed pool of 10 
 trusts any certificate.
 
 ```scala
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{OpenAIServiceFactory, OpenAIStreamedServiceZIO}
@@ -421,7 +499,7 @@ object ZioNativeChat extends ZIOAppDefault {
       service
         .createChatCompletionStreamedTyped(
           Seq(UserMessage("Name three rivers in Europe.")),
-          CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+          CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
         )
         .collect { case ChatChunk.Text(text) => text }
         .runForeach(text => Console.print(text))
@@ -431,9 +509,9 @@ object ZioNativeChat extends ZIOAppDefault {
 }
 ```
 
-On Scala 3 there is no `zio-http` engine (ws-client-zio-http is published for Scala 2.12 and 2.13): the views run on
-`jdk` (or an Akka / Pekko engine), one bridge per HTTP stream. Embedding the library's engines in an existing ZIO,
-Akka or Pekko application is covered in [HTTP engines](http-engine.md#embedding-in-an-akka-pekko-or-zio-application).
+The engine runs on Scala 3.3+ too (since ws-client 1.3.0; up to 2.0.x the views ran on `jdk` there, one bridge
+per HTTP stream). Embedding the library's engines in an existing ZIO, Akka or Pekko application is covered in
+[HTTP engines](http-engine.md#embedding-in-an-akka-pekko-or-zio-application).
 
 Examples to start from are the module's tests:
 [OpenAIServiceZIOWireSpec](../openai-zio/src/test/scala/io/cequence/openaiscala/service/OpenAIServiceZIOWireSpec.scala)

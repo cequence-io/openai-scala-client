@@ -33,10 +33,11 @@ import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.response.ChatChunk._
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.testkit.StreamSpecSupport
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.mockito.invocation.InvocationOnMock
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -67,7 +68,7 @@ class AnthropicStreamedContinuationSpec
   private val server = MCPServerURLDefinition("deepwiki", "https://mcp.deepwiki.com/mcp")
 
   private val settings =
-    CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_5)
+    CreateChatCompletionSettings(Models.anthropic.claude_sonnet_5)
       .setAnthropicMcpServers(Seq(server))
 
   private val userTurn = Seq(UserMessage("What does scala/scala say about `given`?"))
@@ -157,7 +158,7 @@ class AnthropicStreamedContinuationSpec
     val streamedRequests = ListBuffer.empty[(Seq[Message], AnthropicCreateMessageSettings)]
     val plainRequests = ListBuffer.empty[(Seq[Message], AnthropicCreateMessageSettings)]
 
-    val underlying: AnthropicService = mock(classOf[AnthropicService])
+    val underlying: AnthropicService = CallTwinMocks.mockService(classOf[AnthropicService])
 
     when(underlying.createMessageStreamedEvents(any(), any())).thenAnswer {
       (invocation: InvocationOnMock) =>

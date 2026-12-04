@@ -23,7 +23,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
 
 - Retrieve model
 ```scala
-  service.retrieveModel(ModelId.gpt_5_5).map(model =>
+  service.retrieveModel(Models.openai.gpt_5_5).map(model =>
     println(model.getOrElse("N/A"))
   )
 ```
@@ -32,7 +32,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
 
 ```scala
   val createChatCompletionSettings = CreateChatCompletionSettings(
-    model = ModelId.gpt_5_5
+    model = Models.openai.gpt_5_5
   )
 
   val messages = Seq(
@@ -82,11 +82,14 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
 
   // if we want to force the model to use the above function as a response
   // we can do so by passing: responseToolChoice = Some("get_current_weather")`
+  // (since 2.1.0 any tool, or none: settings.setToolChoice(ToolChoiceMode.Required / Disabled)
+  // with ToolChoiceSettingsOps._ - OpenAI's `required` / `none`, Anthropic's `any` / `none`,
+  // Gemini's and Vertex AI's ANY / NONE; a forced function wins over it)
   service.createChatToolCompletion(
     messages = messages,
     tools = tools,
     responseToolChoice = None, // means "auto"
-    settings = CreateChatCompletionSettings(ModelId.gpt_5_5)
+    settings = CreateChatCompletionSettings(Models.openai.gpt_5_5)
   ).map { response =>
     val chatFunCompletionMessage = response.choices.head.message
     val toolCalls = chatFunCompletionMessage.tool_calls.collect {
@@ -149,7 +152,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
 ```scala
   def loop(messages: Seq[BaseMessage]): Future[ChatToolCompletionResponse] =
     service
-      .createChatToolCompletion(messages, tools, None, CreateChatCompletionSettings(ModelId.gpt_6_luna))
+      .createChatToolCompletion(messages, tools, None, CreateChatCompletionSettings(Models.openai.gpt_6_luna))
       .flatMap { response =>
         val calls = response.assistantToolMessage.tool_calls
         if (calls.isEmpty)
@@ -195,12 +198,17 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     strict = true,
     structure = capitalsSchema
   )
+  // a schema of your own as written ($defs / $ref, oneOf, const, pattern, ...): JsonSchema.Raw(json)
+  // - for structured output and tool parameters alike (since 2.1.0). OpenAI, Anthropic (numeric
+  // bounds dropped) and Gemini's tool parameters take it as it is; Gemini's structured output and
+  // Vertex AI read it into their own schema (local refs inlined; the keywords left out named in a
+  // warning). The map form `Right(map)` is no longer dropped by Anthropic, Gemini and Vertex AI.
 
   service
     .createChatCompletion(
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_5,
+        model = Models.openai.gpt_5_5,
         max_tokens = Some(1000),
         response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
         jsonSchema = Some(jsonSchemaDef)
@@ -213,6 +221,9 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
 ```
 
 - Create chat completion with **JSON/structured output** using a handly implicit function (`createChatCompletionWithJSON[T]`) that handles JSON extraction with a potential repair, as well as deserialization to an object T.
+  The repair makes some JSON value of almost any text - a prose refusal ("Sorry, I cannot help with that.") included - so
+  with `T = JsValue` such an answer parses; ask for `JsObject` (or a case class) to have it fail as an
+  `OpenAIScalaJsonParseException` instead.
 
 ```scala
   import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
@@ -223,7 +234,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     .createChatCompletionWithJSON[JsObject](
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_5,
+        model = Models.openai.gpt_5_5,
         max_tokens = Some(1000),
         response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
         jsonSchema = Some(jsonSchemaDef)
@@ -263,7 +274,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     .createChatCompletionWithJSON[JsObject](
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_6_sol,
+        model = Models.openai.gpt_6_sol,
         jsonSchema = Some(jsonSchemaDef)
       ),
       enforceMode = Some(ChatCompletionResponseFormatType.json_object)
@@ -320,7 +331,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     .createChatCompletionWithJSON[CapitalsResponse](
       messages,
       CreateChatCompletionSettings(
-        model = ModelId.gpt_5_4_mini,
+        model = Models.openai.gpt_5_4_mini,
         jsonSchema = Some(JsonSchemaDef("capitals_response", strict = true, jsonSchemaFor[CapitalsResponse]()))
       )
     )
@@ -349,7 +360,7 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
   service
     .createChatCompletionWithJSON[CapitalsResponse](
       messages,
-      CreateChatCompletionSettings(model = ModelId.gpt_5_4_mini)
+      CreateChatCompletionSettings(model = Models.openai.gpt_5_4_mini)
     )
     .map(_.capitals.foreach(println))
 ```
@@ -372,9 +383,9 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     .createChatCompletionWithFailover(
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_5
+        model = Models.openai.gpt_5_5
       ),
-      failoverModels = Seq(ModelId.gpt_5_4, ModelId.gpt_5_4_mini),
+      failoverModels = Seq(Models.openai.gpt_5_4, Models.openai.gpt_5_4_mini),
       retryOnAnyError = true,
       failureMessage = "Weather assistant failed to provide a response."
     )
@@ -424,14 +435,14 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     .createChatCompletionWithJSON[JsObject](
       messages = messages,
       settings = CreateChatCompletionSettings(
-        model = ModelId.gpt_5_5, // Primary model
+        model = Models.openai.gpt_5_5, // Primary model
         max_tokens = Some(1000),
         response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
         jsonSchema = Some(jsonSchemaDef)
       ),
       failoverModels = Seq(
-        ModelId.gpt_5_4,  // First fallback model
-        ModelId.gpt_5_4_mini     // Second fallback model
+        Models.openai.gpt_5_4,  // First fallback model
+        Models.openai.gpt_5_4_mini     // Second fallback model
       ),
       maxRetries = Some(3),       // Maximum number of retries per model
       retryOnAnyError = true,     // Retry on any error, not just retryable ones
@@ -460,6 +471,7 @@ Every failover call (`createChatCompletionWithFailover`, `createChatCompletionWi
 | `wrapAttempt` | An `AttemptWrapper` around the RAW call of every try (not the timeout race), e.g. an in-flight counter that still sees a timed-out call until it really lands. |
 | `finalError` | Picks the error of a chain that ran out of models from each model's final error, in chain order. `FailoverPolicy.lastError` (default) or `FailoverPolicy.tokenCountExceededFirst`. |
 | `failoverLogLevel` | `Throwable => FailoverLogLevel` (`Error` / `Warn` / `Info` / `Debug`): the level of the failover line after a model's last error, and of the final "no more models" line. `Error` logs the stack trace, the other levels the message plus `Reason: <error message>`. Default `FailoverLogLevel.default`: `Warn` for `OpenAIScalaModelSkippedException`, `Error` for everything else. |
+| `timeLimit` | Since 2.1.0: the whole chain's time, on the run's own clock - on ZIO ZIO's `Clock`, so a `TestClock` drives it. When it passes, the try in flight is cancelled (on ZIO interrupted - a zio-http request aborted) and reported `TimedOut`, and the chain fails with `OpenAIScalaChainStoppedException` (`byDeadline`). Unlike `deadline`, no instant of the JVM's clock. |
 
 Per try, in this order: the deadline is checked, then the stop flag (either one fails the chain with
 `OpenAIScalaChainStoppedException`, whose `byDeadline` tells which, `attempts` how many tries were made and
@@ -523,8 +535,8 @@ that cannot be prepared fails that model's try (reported as `Failed`) and the ch
 
   service.createChatCompletionWithJSON[Capital](
     messages,
-    CreateChatCompletionSettings(ModelId.gpt_5_5),
-    failoverModels = Seq(ModelId.gpt_5_4_mini),
+    CreateChatCompletionSettings(Models.openai.gpt_5_5),
+    failoverModels = Seq(Models.openai.gpt_5_4_mini),
     policy = policy
   )
 ```
@@ -549,7 +561,8 @@ Live walkthrough: [FailoverPolicySmokeTest](../openai-examples/src/main/scala/io
   with a warning by [ChatCompletionSettingsConversions](../openai-core/src/main/scala/io/cequence/openaiscala/service/adapter/ChatCompletionSettingsConversions.scala)
   and the provider adapters.
 
-- **Files and images as provider-uniform attachments** - `FileContent` (PDF) and `ImageURLContent` (JPEG/PNG/GIF/WebP, data URLs or http URLs)
+- **Files and images as provider-uniform attachments** - `FileContent` (PDF) and `ImageURLContent` (JPEG/PNG/GIF/WebP, data URLs or http URLs;
+  since 2.1.0 with an optional `detail` - `ImageDetail.auto` / `low` / `high` - which OpenAI's chat completions and Responses API take, the others ignore)
   are accepted by the OpenAI, Anthropic (+ Bedrock), Gemini, and Vertex AI chat completion services. Because only OpenAI
   carries the filename on the wire, [VLMContent](../openai-core/src/main/scala/io/cequence/openaiscala/domain/VLMContent.scala)
   emits each file as a `[file: NAME]` label plus the right content envelope for the file type, so the model can refer
@@ -573,7 +586,7 @@ Live walkthrough: [FailoverPolicySmokeTest](../openai-examples/src/main/scala/io
 
   service.createChatCompletion(
     messages = messages,
-    settings = CreateChatCompletionSettings(model = NonOpenAIModelId.claude_sonnet_5)
+    settings = CreateChatCompletionSettings(model = Models.anthropic.claude_sonnet_5)
   )
 ```
   See the `*WithFileContentAndPdf`, `*WithMultipleNamedPdfsAsFileContent`, and `*VLMSmokeTest` [examples](../openai-examples/src/main/scala/io/cequence/openaiscala/examples).

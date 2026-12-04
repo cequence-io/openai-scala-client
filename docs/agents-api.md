@@ -14,7 +14,7 @@ OpenAI's Agents API: durable cloud agents, sessions and their event streams, and
   service // OpenAIServiceFactory.withStreaming()
     .createAgentSessionStreamed(
       CreateAgentSessionSettings(
-        agent = Some(AgentConfig(model = Some(ModelId.gpt_6_luna), instructions = Some("Be brief."))),
+        agent = Some(AgentConfig(model = Some(Models.openai.gpt_6_luna), instructions = Some("Be brief."))),
         environment = AgentEnvironment.OpenAIHosted() // or NoEnvironment (the default)
       ),
       AgentInput.Text("Run `uname -s` and report the output.")

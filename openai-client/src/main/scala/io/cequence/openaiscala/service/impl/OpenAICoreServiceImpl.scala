@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.JsonFormats._
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.response._
@@ -27,54 +29,75 @@ private[service] trait OpenAICoreServiceImpl
     with ThreadAndRunBodyMaker {
 
   override def listModels: Future[Seq[ModelInfo]] =
-    execGET(EndPoint.models).map { response =>
-      // `{"data": [...]}` as OpenAI sends it, or a bare array (Together)
-      val models = response.asSafeJson[JsValue] match {
-        case array: JsArray => Some(array)
-        case json           => (json \ "data").toOption
-      }
-      models.map {
-        _.asSafeArray[ModelInfo]
-      }.getOrElse(
-        throw new OpenAIScalaClientException(
-          s"Neither a 'data' attribute nor an array of models in the response: ${response.toString()}."
+    listModelsCall.toFuture
+
+  override def listModelsCall: AsyncCall[Seq[ModelInfo]] =
+    AsyncCall.defer {
+      execGETCall(EndPoint.models).map { response =>
+        // `{"data": [...]}` as OpenAI sends it, or a bare array (Together)
+        val models = response.asSafeJson[JsValue] match {
+          case array: JsArray => Some(array)
+          case json           => (json \ "data").toOption
+        }
+        models.map {
+          _.asSafeArray[ModelInfo]
+        }.getOrElse(
+          throw new OpenAIScalaClientException(
+            s"Neither a 'data' attribute nor an array of models in the response: ${response.toString()}."
+          )
         )
-      )
+      }
     }
 
   override def createCompletion(
     prompt: String,
     settings: CreateCompletionSettings
   ): Future[TextCompletionResponse] =
-    execPOST(
-      EndPoint.completions,
-      bodyParams = createBodyParamsForCompletion(prompt, settings, stream = false)
-    ).map(
-      _.asSafeJson[TextCompletionResponse]
-    )
+    createCompletionCall(prompt, settings).toFuture
+
+  override def createCompletionCall(
+    prompt: String,
+    settings: CreateCompletionSettings
+  ): AsyncCall[TextCompletionResponse] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.completions,
+        bodyParams = createBodyParamsForCompletion(prompt, settings, stream = false)
+      ).map(
+        _.asSafeJson[TextCompletionResponse]
+      )
+    }
 
   override def createEmbeddings(
     input: Seq[String],
     settings: CreateEmbeddingsSettings
   ): Future[EmbeddingResponse] =
-    execPOST(
-      EndPoint.embeddings,
-      bodyParams = jsonBodyParams(
-        Param.input -> {
-          input.size match {
-            case 0 => None
-            case 1 => Some(input.head)
-            case _ => Some(input)
-          }
-        },
-        Param.model -> Some(settings.model),
-        Param.encoding_format -> settings.encoding_format.map(_.toString),
-        Param.user -> settings.user,
-        Param.dimensions -> settings.dimensions
+    createEmbeddingsCall(input, settings).toFuture
+
+  override def createEmbeddingsCall(
+    input: Seq[String],
+    settings: CreateEmbeddingsSettings
+  ): AsyncCall[EmbeddingResponse] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.embeddings,
+        bodyParams = jsonBodyParams(
+          Param.input -> {
+            input.size match {
+              case 0 => None
+              case 1 => Some(input.head)
+              case _ => Some(input)
+            }
+          },
+          Param.model -> Some(settings.model),
+          Param.encoding_format -> settings.encoding_format.map(_.toString),
+          Param.user -> settings.user,
+          Param.dimensions -> settings.dimensions
+        )
+      ).map(
+        _.asSafeJson[EmbeddingResponse]
       )
-    ).map(
-      _.asSafeJson[EmbeddingResponse]
-    )
+    }
 }
 
 trait CompletionBodyMaker {

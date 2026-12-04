@@ -11,8 +11,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   AnthropicCreateDeploymentSettings,
   AnthropicCreateEnvironmentSettings
 }
-import io.cequence.openaiscala.domain.NonOpenAIModelId
-
+import io.cequence.openaiscala.domain.Models
 import scala.concurrent.Future
 import scala.util.{Failure, Success}
 
@@ -27,7 +26,7 @@ object AnthropicDeploymentRunsLive extends AnthropicManagedAgentsExample {
       agent <- service.createAgent(
         AnthropicCreateAgentSettings(
           name = "openai-scala-client smoke run agent",
-          model = AgentModelConfig(NonOpenAIModelId.claude_opus_4_6),
+          model = AgentModelConfig(Models.anthropic.claude_opus_4_6),
           system = Some("You are concise."),
           tools = Seq(AgentTool.Toolset())
         )

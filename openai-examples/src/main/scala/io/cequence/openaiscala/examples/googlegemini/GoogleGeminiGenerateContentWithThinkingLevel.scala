@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.googlegemini
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.{Content, ThinkingLevel}
@@ -30,7 +30,7 @@ object GoogleGeminiGenerateContentWithThinkingLevel extends ExampleBase[GeminiSe
       .generateContent(
         contents,
         settings = GenerateContentSettings(
-          model = NonOpenAIModelId.gemini_3_flash_preview,
+          model = Models.google.gemini_3_flash_preview,
           systemInstruction = Some(systemPrompt),
           generationConfig = Some(
             GenerationConfig(

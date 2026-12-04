@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
 import io.cequence.openaiscala.domain.{JsonSchema, UserMessage}
 import io.cequence.wsclient.concurrent.Futures
@@ -173,15 +175,14 @@ object VercelAIGatewaySmokeTest {
         }
       }.flatMap(_ => service.listModels.map(_.map(_.name)))
 
-      _ <- section(s"the review on ${DecisionModelId.vercel_laya_free}") {
-        paced(service.systemOne(review, questions, DecisionModelId.vercel_laya_free)).map {
-          response =>
-            if (response.noul("defect").noul < 0.5) sys.error("no defect?")
-            summary(response)
+      _ <- section(s"the review on ${Models.vercel.laya_free}") {
+        paced(service.systemOne(review, questions, Models.vercel.laya_free)).map { response =>
+          if (response.noul("defect").noul < 0.5) sys.error("no defect?")
+          summary(response)
         }
       }
 
-      _ <- models.filterNot(_ == DecisionModelId.vercel_laya_free).foldLeft(Future.unit) {
+      _ <- models.filterNot(_ == Models.vercel.laya_free).foldLeft(Future.unit) {
         (
           acc,
           model
@@ -194,7 +195,7 @@ object VercelAIGatewaySmokeTest {
       }
 
       _ <- section(
-        s"a blue square on ${DecisionModelId.vercel_liquid_d1} - an image_url part in the state"
+        s"a blue square on ${Models.vercel.liquid_d1} - an image_url part in the state"
       ) {
         val square = Json.arr(
           "Which color is the square?",
@@ -208,7 +209,7 @@ object VercelAIGatewaySmokeTest {
         )
         orPaidTier(
           paced(
-            service.systemOne(square, colorQuestion, DecisionModelId.vercel_liquid_d1)
+            service.systemOne(square, colorQuestion, Models.vercel.liquid_d1)
           ).map { response =>
             val answer = response.choice("color")
             if (answer.choice != "blue") sys.error(s"saw ${answer.choice}")
@@ -221,7 +222,7 @@ object VercelAIGatewaySmokeTest {
         paced(
           asOpenAI.createChatCompletionWithJSON[Review](
             Seq(UserMessage(review.toString)),
-            CreateChatCompletionSettings(model = DecisionModelId.vercel_laya_free)
+            CreateChatCompletionSettings(model = Models.vercel.laya_free)
               .withJsonSchema(reviewSchema)
           )
         ).map { triage =>
@@ -244,7 +245,7 @@ object VercelAIGatewaySmokeTest {
           service.systemOne(
             "x",
             Map("s" -> ScoreQuestion("How much?", "one")),
-            DecisionModelId.vercel_laya_free
+            Models.vercel.laya_free
           )
         ).map(_ => "answered?!")
           .recover { case e: TypeSafeScalaInvalidRequestException =>

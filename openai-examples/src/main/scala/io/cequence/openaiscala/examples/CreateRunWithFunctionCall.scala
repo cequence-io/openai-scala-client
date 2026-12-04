@@ -20,7 +20,7 @@ object CreateRunWithFunctionCall extends Example {
     )
 
   val userId = "123"
-  val model = ModelId.gpt_5_4
+  val model = Models.openai.gpt_5_4
 
   val whatIsTheWeatherMessages: Seq[ThreadMessage] = Seq(
     ThreadMessage(

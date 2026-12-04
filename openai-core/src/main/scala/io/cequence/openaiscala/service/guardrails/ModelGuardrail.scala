@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.guardrails
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.OpenAIScalaJsonParseException
 import io.cequence.openaiscala.domain._
 import io.cequence.openaiscala.domain.guardrails._
@@ -49,31 +51,49 @@ final class ModelGuardrail(
   override def checkInput(
     messages: Seq[BaseMessage]
   ): Future[GuardrailVerdict] =
-    inputText(messages) match {
+    checkInputCall(messages).toFuture
+
+  // native: the guard's own chat call (on zio-http the engine's effect)
+  override def checkInputCall(
+    messages: Seq[BaseMessage]
+  ): AsyncCall[GuardrailVerdict] =
+    AsyncCall.defer(inputText(messages) match {
       case Some(text) if settings.inputChecks.nonEmpty =>
         classify(GuardrailStage.Input, settings.inputChecks, quoted(UserTag, text))
 
       case _ =>
-        Future.successful(GuardrailVerdict(name, GuardrailStage.Input))
-    }
+        AsyncCall.successful(GuardrailVerdict(name, GuardrailStage.Input))
+    })
 
   override def checkOutput(
     messages: Seq[BaseMessage],
     reply: String
   ): Future[GuardrailVerdict] =
-    if (reply.trim.isEmpty || settings.outputChecks.isEmpty)
-      Future.successful(GuardrailVerdict(name, GuardrailStage.Output))
-    else {
-      val context = lastUserText(messages).map(quoted(UserTag, _) + "\n\n").getOrElse("")
-      classify(GuardrailStage.Output, settings.outputChecks, context + quoted(ReplyTag, reply))
-    }
+    checkOutputCall(messages, reply).toFuture
+
+  override def checkOutputCall(
+    messages: Seq[BaseMessage],
+    reply: String
+  ): AsyncCall[GuardrailVerdict] =
+    AsyncCall.defer(
+      if (reply.trim.isEmpty || settings.outputChecks.isEmpty)
+        AsyncCall.successful(GuardrailVerdict(name, GuardrailStage.Output))
+      else {
+        val context = lastUserText(messages).map(quoted(UserTag, _) + "\n\n").getOrElse("")
+        classify(
+          GuardrailStage.Output,
+          settings.outputChecks,
+          context + quoted(ReplyTag, reply)
+        )
+      }
+    )
 
   private def classify(
     stage: GuardrailStage,
     checks: Seq[GuardrailCheck],
     prompt: String
-  ): Future[GuardrailVerdict] =
-    Future.unit.flatMap { _ =>
+  ): AsyncCall[GuardrailVerdict] =
+    AsyncCall.defer {
       val chatSettings = settings.adjustSettings(
         CreateChatCompletionSettings(
           model = settings.model,
@@ -127,20 +147,20 @@ final class ModelGuardrail(
     checks: Seq[GuardrailCheck],
     retriesLeft: Int,
     usageSoFar: Option[UsageInfo]
-  ): Future[(Seq[GuardrailCheckResult], ChatCompletionResponse, Option[UsageInfo])] =
-    guard.createChatCompletion(messages, chatSettings).flatMap { response =>
+  ): AsyncCall[(Seq[GuardrailCheckResult], ChatCompletionResponse, Option[UsageInfo])] =
+    guard.createChatCompletionCall(messages, chatSettings).flatMap { response =>
       val usage = UsageInfo.sumOption(usageSoFar, response.usage)
 
       parseResults(response, checks) match {
         case Right(results) =>
-          Future.successful((results, response, usage))
+          AsyncCall.successful((results, response, usage))
 
         case Left(problem) if retriesLeft > 0 =>
           logger.warn(s"Guardrail '$name' got no usable answer ($problem) - asking again.")
           ask(messages, chatSettings, checks, retriesLeft - 1, usage)
 
         case Left(problem) =>
-          Future.failed(
+          AsyncCall.failed(
             new OpenAIScalaJsonParseException(
               s"Guardrail '$name' got no usable answer from '${chatSettings.model}': $problem",
               response

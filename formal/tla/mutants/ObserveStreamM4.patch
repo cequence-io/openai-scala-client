@@ -1,0 +1,11 @@
+--- a/ObserveStream.tla	2026-12-02 13:55:20.991658270 +0100
++++ b/ObserveStream.tla	2026-12-02 13:55:20.991658270 +0100
+@@ -66,7 +66,7 @@
+ S2: if cancelled then                     \* cancelled before observeEnd started
+       goto SDone;
+     end if;
+-S2c: if ~claimed then                     \* observed.compareAndSet(false, true)
++S2c: if TRUE then                         \* (mutant) no claim at the end
+       claimed := TRUE;
+       observations := Append(observations,
+         [outcome |-> IF upstream = "ok" THEN "Streamed" ELSE "Failed",

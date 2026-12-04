@@ -27,10 +27,17 @@ lazy val pinnedScalaLibrary =
       Nil
   }
 
+lazy val byteBuddy = Seq(
+  "net.bytebuddy" % "byte-buddy" % Dependencies.Versions.byteBuddy,
+  "net.bytebuddy" % "byte-buddy-agent" % Dependencies.Versions.byteBuddy
+)
+
 lazy val commonSettings = Seq(
   libraryDependencies += "org.scalactic" %% "scalactic" % "3.2.16",
   libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.16" % Test,
   libraryDependencies += "org.scalatestplus" %% "mockito-4-11" % "3.2.16.0" % Test,
+  // Mockito's Byte Buddy, raised for JDK 25+ (see Dependencies.Versions.byteBuddy)
+  libraryDependencies ++= byteBuddy.map(_ % Test),
   // logging is the caller's choice since 2.0.0 - logback only for our own tests
   libraryDependencies += "ch.qos.logback" % "logback-classic" % Dependencies.Versions.logback % Test,
   scalacOptions += "-feature",
@@ -88,8 +95,10 @@ lazy val testkit = (project in file("openai-testkit")).settings(
     publishLocal / skip := true,
     libraryDependencies ++= Seq(
       "io.cequence" %% "ws-client-core" % Dependencies.Versions.wsClient,
-      "org.scalatest" %% "scalatest" % "3.2.16"
-    )
+      "org.scalatest" %% "scalatest" % "3.2.16",
+      // CallTwinMocks
+      "org.scalatestplus" %% "mockito-4-11" % "3.2.16.0"
+    ) ++ byteBuddy
   )) *
 )
 
@@ -117,14 +126,11 @@ lazy val zio = (project in file("openai-zio"))
       name := "openai-scala-zio",
       crossScalaVersions := List(scala212, scala213, scala33),
       libraryDependencies += "io.cequence" %% "ws-client-zio" % Dependencies.Versions.wsClient,
-      // the native ZIO engine for the round-trip specs (src/test/scala-2): zio-http publishes no
-      // Scala 3 artifacts for ws-client's line
-      libraryDependencies ++= (CrossVersion.partialVersion(scalaVersion.value) match {
-        case Some((2, _)) =>
-          Seq("io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient % Test)
-        case _ =>
-          Nil
-      }),
+      // the native ZIO engine for the round-trip specs (on every Scala version since ws-client
+      // 1.3.0, whose zio-http engine has a Scala 3 artifact built with 3.3)
+      libraryDependencies += "io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient % Test,
+      // TestClock: the failover helpers' time on ZIO's Clock (the ZIO version ws-client-zio is built on)
+      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.26" % Test,
       Compile / sourceGenerators += Def.task {
         def traits(
           dir: File,
@@ -204,6 +210,17 @@ lazy val zio = (project in file("openai-zio"))
             coreServices / "OpenAIChatCompletionExtra.scala",
             "OpenAIChatCompletionExtra",
             "OpenAIChatCompletionImplicits"
+          ),
+          // the batch flows (since 2.1.0) - over the batch service's view
+          ZioServiceGenerator.Extension(
+            coreServices / "OpenAIChatCompletionExtra.scala",
+            "OpenAIChatCompletionExtra",
+            "OpenAIChatCompletionBatchImplicits"
+          ),
+          ZioServiceGenerator.Extension(
+            typeSafeServices / "DecisionServiceExtra.scala",
+            "DecisionServiceExtra",
+            "DecisionServiceImplicits"
           )
         )
         ZioServiceGenerator
@@ -380,17 +397,24 @@ lazy val examples_sttp = (project in file("openai-examples-sttp"))
   )
   .dependsOn(client_stream)
 
-// zio-http publishes no Scala 3 artifacts for ws-client's line
+// ws-client-zio-http's Scala 3 artifact (since 1.3.0) is built with 3.3, like the ZIO module's
 lazy val examples_zio = (project in file("openai-examples-zio"))
   .settings(
     (interopExampleSettings ++ Seq(
       name := "openai-examples-zio",
-      crossScalaVersions := List(scala212, scala213),
+      crossScalaVersions := List(scala212, scala213, scala33),
       libraryDependencies +=
         "io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient
     )) *
   )
-  .dependsOn(zio)
+  // the provider modules are the views' `Provided` dependencies - the live smoke test brings them
+  .dependsOn(
+    zio,
+    anthropic_client,
+    google_gemini_client,
+    perplexity_sonar_client,
+    typesafe_client
+  )
 
 // The engine x consumer matrix (unpublished, tests only): each project runs the specs of the
 // stream modules (`test->test`) in a forked JVM on one engine (`-Dws-client.engine`) and one
@@ -407,6 +431,9 @@ def matrixSettings(
     pinnedScalaLibrary,
     publish / skip := true,
     libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.16" % Test,
+    // the modules' Mockito specs run here too: their Byte Buddy, raised for JDK 25+ (it does not
+    // come along with `test->test` - without it the matrix resolves Mockito's own 1.12)
+    libraryDependencies ++= byteBuddy.map(_ % Test),
     Test / fork := true,
     Test / javaOptions ++= Seq(
       s"-Dws-client.engine=$engine",
@@ -461,14 +488,16 @@ lazy val matrix_pekko = (project in file("openai-matrix/pekko"))
   )
   .dependsOn(matrixDependencies(matrixStreamModules) *)
 
-// zio-http publishes no Scala 3 artifacts for ws-client's line
+// zio-http on Scala 2.12 / 2.13 and 3.3 (ws-client-zio-http's Scala 3 artifact, since 1.3.0)
 lazy val matrix_zio = (project in file("openai-matrix/zio"))
   .settings(
     (matrixSettings("zio-http", "zio", Some(0)) ++ Seq(
       name := "openai-matrix-zio",
-      crossScalaVersions := List(scala212, scala213),
+      crossScalaVersions := List(scala212, scala213, scala33),
       libraryDependencies +=
         "io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient % Test,
+      // the zio module's TestClock specs
+      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.26" % Test,
       matrixSpecs(matrixStreamModules :+ (zio: ProjectReference))
     )) *
   )
@@ -507,6 +536,32 @@ lazy val matrix_nostream = (project in file("openai-matrix/nostream"))
     )) *
   )
   .dependsOn(client_stream % "test->test", testkit % Test)
+
+// The formal verification's Scala side (unpublished, tests only; formal/, docs/verification.md):
+// the conformance run between the shipped code and its Lean models (`leanConformance`, after
+// `formal/lean/check.sh` built the Lean executable)
+lazy val verification = (project in file("openai-verification"))
+  .settings(
+    (commonSettings ++ Seq(
+      name := "openai-verification",
+      crossScalaVersions := List(scala213),
+      // the runs exit with 1 on a difference: in a JVM of their own, from the build's root
+      Test / run / fork := true,
+      Test / run / baseDirectory := (ThisBuild / baseDirectory).value,
+      publish / skip := true,
+      publishLocal / skip := true,
+      publishM2 / skip := true
+    )) *
+  )
+  .dependsOn(core, typesafe_client)
+
+// formal/pins.txt: the Scala members the formal models are about (`formalPins`, `--pin`)
+commands += FormalPins.command
+
+addCommandAlias(
+  "leanConformance",
+  "verification/Test/runMain io.cequence.openaiscala.verification.LeanConformance"
+)
 
 // CI's Scala lines (aggregates only - no sources, never published). The root aggregates every
 // project, but `++<v>` leaves a project built for fewer Scala versions on 2.13 next to
@@ -560,7 +615,7 @@ lazy val ci_scala213 =
 lazy val ci_scala3 = ciLine("ci_scala3", List(scala3), scala3LineProjects)
 
 // the ZIO module's Scala 3 line (its dependencies build on 3.3.8 unpublished, see alsoOnScala33)
-lazy val ci_scala33 = ciLine("ci_scala33", List(scala33), Seq(zio))
+lazy val ci_scala33 = ciLine("ci_scala33", List(scala33), Seq(zio, examples_zio))
 
 lazy val ci_matrix212 = ciLine(
   "ci_matrix212",
@@ -575,6 +630,9 @@ lazy val ci_matrix213 = ciLine(
 )
 
 lazy val ci_matrix3 = ciLine("ci_matrix3", List(scala3), Seq(matrix_akka))
+
+// zio-http into ZIO on Scala 3 (the 3.3 builds of the stream modules, see alsoOnScala33)
+lazy val ci_matrix33 = ciLine("ci_matrix33", List(scala33), Seq(matrix_zio))
 
 // POM settings for Sonatype
 ThisBuild / homepage := Some(

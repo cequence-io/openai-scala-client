@@ -57,6 +57,36 @@ class ToVertexAIGenerationConfigSpec extends AnyWordSpec with Matchers {
       shape.getAnyOf(1).getPropertiesMap.containsKey("side") shouldBe true
     }
 
+    "send a map-form schema as Vertex AI's, and go without one, as JSON, when it holds a free-form object" in {
+      def config(map: Map[String, Any]) =
+        toVertexAI(
+          CreateChatCompletionSettings(
+            model = "gemini-2.5-flash",
+            response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
+            jsonSchema = Some(JsonSchemaDef("rating", strict = false, Right(map)))
+          )
+        )
+
+      val rated = config(
+        Map("type" -> "object", "properties" -> Map("stars" -> Map("type" -> "integer")))
+      )
+      rated.getResponseSchema.getPropertiesMap.get("stars").getType shouldBe Type.INTEGER
+      rated.getResponseMimeType shouldBe "application/json"
+
+      // an object needs properties on Vertex AI
+      val freeForm = config(
+        Map(
+          "type" -> "object",
+          "properties" -> Map(
+            "stars" -> Map("type" -> "integer"),
+            "meta" -> Map("type" -> "object", "additionalProperties" -> true)
+          )
+        )
+      )
+      freeForm.hasResponseSchema shouldBe false
+      freeForm.getResponseMimeType shouldBe "application/json"
+    }
+
     "wire logprobs/top_logprobs to responseLogprobs/logprobs and never touch topK" in {
       val settings = CreateChatCompletionSettings(
         model = "gemini-2.5-flash",

@@ -15,6 +15,10 @@ import io.cequence.openaiscala.domain.NonOpenAIModelId
  * free; the state and the questions share an input limit of ~32k tokens (~150k characters),
  * see the TypeSafe AI section of [[NonOpenAIModelId]].
  */
+@deprecated(
+  "Use io.cequence.openaiscala.domain.Models.decision (e.g. Models.decision.jev.jev_1_14_0, Models.liquid.d1_1), the retired models in a provider's graveyard (Models.liquid.graveyard) - the same ids.",
+  "2.1.0"
+)
 object DecisionModelId {
   val jev_latest: String = NonOpenAIModelId.jev_latest
 

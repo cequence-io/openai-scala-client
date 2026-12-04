@@ -60,7 +60,12 @@ private[service] trait OpenAIChatCompletionServiceStreamedExtraImpl
           .map(AsyncStream.failed)
       )
       .getOrElse(
-        execChunkStream(createBodyParamsForChatCompletion(messages, settings, stream = true))
+        // the trailing usage chunk, as on the typed stream (since 2.1.0 - without it OpenAI's
+        // OpenAI-shaped stream reported no usage at all)
+        execChunkStream(
+          createBodyParamsForChatCompletion(messages, settings, stream = true) ++
+            createStreamOptionsParams(settings)
+        )
       )
 
   // Responses-native tools / a reasoning mode: refused, never dropped (the Ultrafast tier is
@@ -116,7 +121,13 @@ private[service] trait OpenAIChatCompletionServiceStreamedExtraImpl
 
       val bodyParams =
         createBodyParamsForChatCompletion(messages, settingsFinal, stream = true) ++
-          (if (tools.nonEmpty) createToolBodyParams(tools, responseToolChoice) else Nil) ++
+          (if (tools.nonEmpty)
+             createToolBodyParams(
+               tools,
+               responseToolChoice,
+               ToolChoiceSettingsOps.ToolChoiceSettingsExt(settingsFinal).toolChoiceMode
+             )
+           else Nil) ++
           createStreamOptionsParams(settingsFinal)
 
       execChunkStream(bodyParams).via(ChatChunks.fromOpenAIChunks)

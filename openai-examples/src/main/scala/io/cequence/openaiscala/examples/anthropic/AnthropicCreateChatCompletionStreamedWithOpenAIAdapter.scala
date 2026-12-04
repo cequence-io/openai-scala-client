@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 import io.cequence.wsclient.concurrent.Futures
@@ -35,7 +35,7 @@ object AnthropicCreateChatCompletionStreamedWithOpenAIAdapter
         .createChatCompletionStreamed(
           messages = messages,
           settings = CreateChatCompletionSettings(
-            model = NonOpenAIModelId.claude_sonnet_5
+            model = Models.anthropic.claude_sonnet_5
           )
         )
         .map(

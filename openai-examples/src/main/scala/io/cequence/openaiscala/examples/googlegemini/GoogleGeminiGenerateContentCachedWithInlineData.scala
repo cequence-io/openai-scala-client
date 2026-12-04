@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.googlegemini
 
 import com.typesafe.scalalogging.Logger
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.settings.{
@@ -33,7 +33,7 @@ object GoogleGeminiGenerateContentCachedWithInlineData extends ExampleBase[Gemin
     finally source.close()
   }
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash
+  private val model = Models.google.gemini_3_5_flash_lite
 
   private val knowledgeInlineData: Content =
     Content(

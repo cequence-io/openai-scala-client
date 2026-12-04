@@ -1,13 +1,11 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.concurrent.Futures
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  NonOpenAIModelId,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.adapter.OpenAIChatCompletionServiceRouter.BatchChatService
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -39,7 +37,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
  */
 object ChatCompletionBatchRegistryPollingDemo {
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash
+  private val model = Models.google.gemini_3_5_flash_lite
 
   // the router config is a fixed, static thing - built identically by the submitting step and
   // the poller, exactly like any other use of chatCompletionBatchRouter

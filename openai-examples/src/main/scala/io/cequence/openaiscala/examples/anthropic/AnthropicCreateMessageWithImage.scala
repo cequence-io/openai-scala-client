@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.Message.UserMessageContent
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.{BufferedImageHelper, ExampleBase}
 
 import scala.concurrent.Future
@@ -37,7 +37,7 @@ object AnthropicCreateMessageWithImage
       .createMessage(
         messages,
         settings = AnthropicCreateMessageSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           max_tokens = 4096
         )
       )

@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.openaiscala.domain.Models
+
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.JsonFormats.{messageReads, messageWrites}
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
@@ -9,7 +11,6 @@ import io.cequence.openaiscala.domain.{
   BaseMessage,
   FunctionCallSpec,
   JsonSchema,
-  ModelId,
   ReasoningBlock,
   ReasoningMessage,
   ToolMessage,
@@ -183,7 +184,7 @@ class ReasoningCarryWireSpec
   )
 
   private val question = UserMessage("Weather in Oslo?")
-  private val luna = CreateChatCompletionSettings(ModelId.gpt_6_luna)
+  private val luna = CreateChatCompletionSettings(Models.openai.gpt_6_luna)
 
   private val carried = ReasoningMessage(
     Seq(
@@ -384,8 +385,10 @@ class ReasoningCarryWireSpec
       val adapter = OpenAIResponsesChatCompletionService(full)
 
       await(
-        adapter
-          .createChatCompletion(Seq(question), CreateChatCompletionSettings(ModelId.gpt_4_1))
+        adapter.createChatCompletion(
+          Seq(question),
+          CreateChatCompletionSettings(Models.openai.gpt_4_1)
+        )
       )
 
       (lastRequest().body \ "include").toOption shouldBe None
@@ -504,7 +507,7 @@ class ReasoningCarryWireSpec
           Seq(question) ++ first.historyMessages :+ toolResult,
           Seq(weather),
           None,
-          CreateChatCompletionSettings(ModelId.gpt_4_1)
+          CreateChatCompletionSettings(Models.openai.gpt_4_1)
         )
       )
       lastRequest().path should endWith("/chat/completions")

@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.googlevertexai
 
 import io.cequence.wsclient.concurrent.Futures
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.vertexai.domain.{
   BatchJobInput,
@@ -45,7 +45,7 @@ object GoogleVertexAIBatchPredictionLive extends ExampleBase[VertexAIBatchPredic
       job <- service.createBatchPredictionJob(
         CreateBatchPredictionJobSettings(
           displayName = "openai-scala-client example batch",
-          model = NonOpenAIModelId.gemini_2_5_flash_lite,
+          model = Models.google.gemini_2_5_flash_lite,
           input = BatchJobInput.Gcs(inputUri),
           output = BatchJobOutput.Gcs(outputUri)
         )

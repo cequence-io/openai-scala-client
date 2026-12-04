@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.anthropic.domain.skills.{Container, SkillParams, SkillSource}
 import io.cequence.openaiscala.anthropic.domain.tools.{
@@ -14,13 +16,8 @@ import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.ChatCompletionTool.{MCPServerTool, SkillTool}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
-import io.cequence.openaiscala.domain.{
-  ChatCompletionTool,
-  JsonSchema,
-  NonOpenAIModelId,
-  UserMessage
-}
-import org.mockito.Mockito.mock
+import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema, UserMessage}
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -32,10 +29,10 @@ class AnthropicNeutralToolsSpec extends AnyWordSpec with Matchers {
   private implicit val ec: ExecutionContext = ExecutionContext.global
 
   private val adapter = new OpenAIAnthropicChatCompletionService(
-    mock(classOf[AnthropicService])
+    CallTwinMocks.mockService(classOf[AnthropicService])
   )
 
-  private val settings = CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_5)
+  private val settings = CreateChatCompletionSettings(Models.anthropic.claude_sonnet_5)
 
   private def request(
     tools: Seq[ChatCompletionTool],

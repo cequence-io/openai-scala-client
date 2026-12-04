@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.typesafe.JsonFormats._
 import io.cequence.openaiscala.typesafe.domain._
 import org.scalatest.matchers.should.Matchers
@@ -182,7 +184,7 @@ class JsonFormatsSpec extends AnyWordSpec with Matchers {
         state = JsString(
           "Hi, I've been trying to connect my Stripe account for 3 days and it keeps failing. I'm losing sales. Please help ASAP."
         ),
-        model = DecisionModelId.jev_latest,
+        model = Models.typesafe.jev_latest,
         questions = Map(
           "department" -> ChoiceQuestion(
             "Which team should handle this",

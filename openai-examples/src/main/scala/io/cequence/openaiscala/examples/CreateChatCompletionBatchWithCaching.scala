@@ -1,11 +1,12 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.response.ChatCompletionResponse
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
   ChatCompletionBatchResultItem,
-  ModelId,
   SystemMessage,
   UserMessage
 }
@@ -38,7 +39,7 @@ object CreateChatCompletionBatchWithCaching extends ExampleBase[OpenAIService] {
 
   override val service: OpenAIService = OpenAIServiceFactory()
 
-  private val model = ModelId.gpt_4o_mini
+  private val model = Models.openai.gpt_4o_mini
 
   private val settings = CreateChatCompletionSettings(model)
 

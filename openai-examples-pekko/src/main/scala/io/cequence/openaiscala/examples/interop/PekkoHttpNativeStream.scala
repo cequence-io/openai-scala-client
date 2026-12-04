@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.interop
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.{
   OpenAIChatCompletionStreamedServiceExtra,
   OpenAIServiceFactory
@@ -56,11 +56,11 @@ object PekkoHttpNativeStream {
     }
 
     try {
-      printAnswer("OpenAI", openAI, CreateChatCompletionSettings(ModelId.gpt_5_4_mini))
+      printAnswer("OpenAI", openAI, CreateChatCompletionSettings(Models.openai.gpt_5_4_mini))
       printAnswer(
         "Anthropic",
         anthropic,
-        CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_5_5, max_tokens = Some(200))
+        CreateChatCompletionSettings(Models.anthropic.claude_haiku_5_5, max_tokens = Some(200))
       )
     } finally {
       openAI.close()

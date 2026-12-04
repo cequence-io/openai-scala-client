@@ -86,7 +86,7 @@ object ClaudeSonnet55SmokeTest {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
     val anthropic = AnthropicServiceFactory.asOpenAI()
-    val model = NonOpenAIModelId.claude_sonnet_5_5
+    val model = Models.anthropic.claude_sonnet_5_5
     val failures = new AtomicInteger(0)
 
     def section(
@@ -205,7 +205,7 @@ object ClaudeSonnet55SmokeTest {
 
       // the global. profile takes output_config.format (us. does not - live 2026-10-07)
       _ <- section(
-        s"global.${NonOpenAIModelId.bedrock_claude_sonnet_5_5}: JSON (json_schema)"
+        s"global.${Models.bedrock.claude_sonnet_5_5}: JSON (json_schema)"
       ) {
         if (sys.env.get("AWS_BEARER_TOKEN_BEDROCK").forall(_.isEmpty))
           Future.successful("skipped - AWS_BEARER_TOKEN_BEDROCK not set")
@@ -216,7 +216,7 @@ object ClaudeSonnet55SmokeTest {
             .createChatCompletionWithJSON[Capital](
               Seq(UserMessage("Capital of Norway?")),
               CreateChatCompletionSettings(
-                model = "global." + NonOpenAIModelId.bedrock_claude_sonnet_5_5,
+                model = "global." + Models.bedrock.claude_sonnet_5_5,
                 max_tokens = Some(2000),
                 response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
                 jsonSchema = Some(capitalSchema)

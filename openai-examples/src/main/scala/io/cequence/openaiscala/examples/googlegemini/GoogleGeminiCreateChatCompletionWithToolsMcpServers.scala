@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.googlegemini
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.gemini.domain.ChatRole.User
 import io.cequence.openaiscala.gemini.domain.{
@@ -61,7 +61,7 @@ object GoogleGeminiCreateChatCompletionWithToolsMcpServers extends ExampleBase[G
       .generateContent(
         contents,
         settings = GenerateContentSettings(
-          model = NonOpenAIModelId.gemini_3_flash_preview,
+          model = Models.google.gemini_3_flash_preview,
           tools = Some(tools),
           generationConfig = Some(
             GenerationConfig(

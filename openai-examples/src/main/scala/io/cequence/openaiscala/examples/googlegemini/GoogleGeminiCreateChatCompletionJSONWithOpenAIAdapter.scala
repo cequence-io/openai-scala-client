@@ -37,7 +37,7 @@ object GoogleGeminiCreateChatCompletionJSONWithOpenAIAdapter
 
   private val timeout = 5 * 60 * 1000 // 5 minutes
 
-  private val modelId = NonOpenAIModelId.gemini_3_1_flash_lite_preview
+  private val modelId = Models.google.gemini_3_5_flash_lite
 
   override val service: OpenAIChatCompletionService =
     GeminiServiceFactory.asOpenAI(

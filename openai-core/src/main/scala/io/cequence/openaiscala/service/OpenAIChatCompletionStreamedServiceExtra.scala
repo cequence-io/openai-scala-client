@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service
 
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{BaseMessage, ChatCompletionTool}
 import io.cequence.openaiscala.domain.response.{
@@ -121,6 +121,25 @@ trait OpenAIChatCompletionStreamedServiceExtra
     implicit ec: ExecutionContext
   ): AsyncStream[ChatChunk] =
     ToolApprovalLoop(settings, decide, maxApprovalRounds)(roundSettings =>
+      createChatToolCompletionStreamed(messages, tools, responseToolChoice, roundSettings)
+    )
+
+  /**
+   * [[createChatToolCompletionStreamedWithApprovals]] with a callback returning a lazy call
+   * (since 2.1.0): `decide`'s call runs per pending request inside the stream - on ZIO in the
+   * stream's fiber (its FiberRefs reach it, and interrupting the stream interrupts it). The
+   * ZIO views run their `Task` callbacks through it.
+   */
+  final def createChatToolCompletionStreamedWithApprovalsCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool] = Nil,
+    responseToolChoice: Option[String] = None,
+    settings: CreateChatCompletionSettings = DefaultSettings.CreateChatCompletion,
+    maxApprovalRounds: Int = ToolApprovalLoop.DefaultMaxRounds
+  )(
+    decide: ChatChunk.ToolApprovalRequest => AsyncCall[ToolApprovalDecision]
+  ): AsyncStream[ChatChunk] =
+    ToolApprovalLoop.withCalls(settings, decide, maxApprovalRounds)(roundSettings =>
       createChatToolCompletionStreamed(messages, tools, responseToolChoice, roundSettings)
     )
 

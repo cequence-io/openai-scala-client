@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.bedrock
 
 import io.cequence.openaiscala.aws.AwsCredentialsProvider
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.{
   BedrockAuth,
@@ -42,8 +42,8 @@ object BedrockAuthEndpointMatrix extends ExampleBase[OpenAIService] {
 
   // the runtime host needs a cross-region inference profile, mantle needs the bare id
   private val endpoints = Seq(
-    ("mantle ", BedrockEndpoint.Mantle, ModelId.bedrock_openai_gpt_5_6_luna),
-    ("runtime", BedrockEndpoint.Runtime, "global." + ModelId.bedrock_openai_gpt_5_6_luna)
+    ("mantle ", BedrockEndpoint.Mantle, Models.bedrock.gpt_5_6_luna),
+    ("runtime", BedrockEndpoint.Runtime, "global." + Models.bedrock.gpt_5_6_luna)
   )
 
   private val messages = Seq(UserMessage("What is the capital of Norway? One word."))

@@ -5,7 +5,7 @@ import akka.actor.ActorSystem
 import akka.stream.scaladsl.{FileIO, Flow, Sink, Source}
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.service.{
   OpenAIChatCompletionIOConversionAdapter,
@@ -30,7 +30,7 @@ object AkkaSnippets {
     service
       .createChatCompletionStreamed(
         Seq(UserMessage("Name three Norwegian fjords.")),
-        CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       )
       .toSource // the engine's own Source - no bridge
       .runWith(Sink.foreach(chunk => print(chunk.contentHead.getOrElse(""))))

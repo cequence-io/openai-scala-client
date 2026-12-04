@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -35,10 +35,10 @@ object RoundRobinAdapterExample extends ExampleBase[OpenAIService] {
   override protected def run: Future[_] =
     for {
       // runs on the first service
-      _ <- runChatCompletionAux(ModelId.gpt_4o)
+      _ <- runChatCompletionAux(Models.openai.gpt_4o)
 
       // runs on the second service
-      _ <- runChatCompletionAux(ModelId.gpt_4o)
+      _ <- runChatCompletionAux(Models.openai.gpt_4o)
     } yield ()
 
   private def runChatCompletionAux(model: String) = {

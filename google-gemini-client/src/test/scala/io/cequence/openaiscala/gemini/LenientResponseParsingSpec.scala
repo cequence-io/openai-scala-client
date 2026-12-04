@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.gemini
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.gemini.JsonFormats._
 import io.cequence.openaiscala.gemini.domain.{HarmProbability, Modality, Part}
 import io.cequence.openaiscala.gemini.domain.response.{
@@ -167,7 +167,7 @@ class LenientResponseParsingSpec extends AnyWordSpecLike with Matchers {
 
     "default to a currently supported (non shut-down) model" in {
       val consts = new GeminiServiceConsts {}
-      consts.DefaultSettings.GenerateContent.model shouldBe NonOpenAIModelId.gemini_3_6_flash
+      consts.DefaultSettings.GenerateContent.model shouldBe Models.google.gemini_3_6_flash
     }
   }
 }

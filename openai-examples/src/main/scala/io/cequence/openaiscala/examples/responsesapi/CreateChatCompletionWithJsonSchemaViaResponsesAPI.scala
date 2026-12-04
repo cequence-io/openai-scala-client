@@ -60,7 +60,7 @@ object CreateChatCompletionWithJsonSchemaViaResponsesAPI extends Example {
           )
         ),
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_5_mini,
+          model = Models.openai.gpt_6_1_terra,
           response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
           jsonSchema = Some(personSchema)
         )

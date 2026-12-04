@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.graders
 
-import io.cequence.openaiscala.domain.{ChatRole, ModelId}
+import io.cequence.openaiscala.domain.{ChatRole, Models}
 import io.cequence.openaiscala.domain.graders._
 import io.cequence.openaiscala.examples.Example
 
@@ -14,7 +14,7 @@ object RunGrader extends Example {
   // - o1-2024-12-17, o3-mini-2025-01-31, o4-mini-2025-04-16, o3-2025-04-16
 
   // Try gpt-4o-mini first as it may have fewer restrictions
-  val gradingModel = ModelId.gpt_4o_mini_2024_07_18
+  val gradingModel = Models.openai.gpt_4o_mini_2024_07_18
 
   def run: Future[Unit] = {
     // Define a ScoreModelGrader to evaluate the quality of a model's response

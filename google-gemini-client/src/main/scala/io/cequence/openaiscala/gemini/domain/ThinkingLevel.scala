@@ -11,12 +11,14 @@ object ThinkingLevel {
   case object LOW extends ThinkingLevel
   case object MEDIUM extends ThinkingLevel
   case object HIGH extends ThinkingLevel
+  case object XHIGH extends ThinkingLevel // Gemini 4 Neon / Hydrogen only (since 2.1.0)
 
   def values: Seq[ThinkingLevel] = Seq(
     THINKING_LEVEL_UNSPECIFIED,
     MINIMAL,
     LOW,
     MEDIUM,
-    HIGH
+    HIGH,
+    XHIGH
   )
 }

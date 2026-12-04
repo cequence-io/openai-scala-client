@@ -98,6 +98,8 @@ jobs:
             line: 'ci_matrix213'
           - scala: '3.2.2'
             line: 'ci_matrix3'
+          - scala: '3.3.8'
+            line: 'ci_matrix33'
 
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +140,56 @@ jobs:
       # and 3.3 (Pekko, fs2, ZIO): the migration snippets with -Werror, a stream per consumer
       - name: Publish locally, compile and run the consumers
         run: ./it/scala3-consumer/run.sh
+
+  # beyond the tests (formal/, docs/verification.md): the TLA+ designs, the Lean proofs, the Lean
+  # models against the shipped code, and the pins tying both to the Scala they are about
+  formal-verification:
+    name: Formal Verification
+    needs: [ validate ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'corretto'
+          java-version: '17'
+          cache: 'sbt'
+
+      - name: Set up sbt
+        uses: sbt/setup-sbt@v1
+
+      # TLC: the specs must hold, the seeded bugs and the superseded designs must fail as recorded
+      - name: TLA+ specs
+        run: formal/tla/check.sh --fetch
+
+      # the toolchain is pinned in formal/lean/lean-toolchain
+      - uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ hashFiles('formal/lean/lean-toolchain') }}
+
+      - name: Install elan
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.3/elan-init.sh |
+              sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # no sorry, no axiom beyond Lean's three; builds the conformance executable
+      - name: Lean proofs
+        run: formal/lean/check.sh
+
+      - name: Lean conformance
+        run: sbt leanConformance
+
+      # no modelled member changed without its model being re-read
+      - name: Pins
+        run: sbt formalPins
 
   optional-build:
     name: Build (Optional)

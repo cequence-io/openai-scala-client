@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -30,7 +30,7 @@ object RetryAdapterExample extends ExampleBase[OpenAIService] {
   // we then map the failing service to a specific model - gpt_4o
   // for all other models we use the regular service
   private val mergedService = adapters.chatCompletionRouter(
-    serviceModels = Map(failingService -> Seq(ModelId.gpt_4o)),
+    serviceModels = Map(failingService -> Seq(Models.openai.gpt_4o)),
     regularService
   )
 
@@ -48,12 +48,13 @@ object RetryAdapterExample extends ExampleBase[OpenAIService] {
   override protected def run: Future[_] =
     for {
       // this invokes the failing service, which triggers the retry mechanism
-      _ <- runChatCompletionAux(ModelId.gpt_4o).recover { case e: OpenAIScalaClientException =>
-        println(s"Too many retries, giving up on '${e.getMessage}'")
+      _ <- runChatCompletionAux(Models.openai.gpt_4o).recover {
+        case e: OpenAIScalaClientException =>
+          println(s"Too many retries, giving up on '${e.getMessage}'")
       }
 
       // should complete without retry
-      _ <- runChatCompletionAux(ModelId.gpt_5_6_luna)
+      _ <- runChatCompletionAux(Models.openai.gpt_5_6_luna)
     } yield ()
 
   private def runChatCompletionAux(model: String) = {

@@ -1,12 +1,13 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
   ChatCompletionBatchResultItem,
-  NonOpenAIModelId,
   SystemMessage,
   UserMessage
 }
@@ -46,7 +47,7 @@ object AnthropicCreateChatCompletionBatchWithCachingAndOpenAIAdapter
     AnthropicServiceFactory.asOpenAI()
 
   private val settings =
-    CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_4_5)
+    CreateChatCompletionSettings(Models.anthropic.claude_haiku_4_5)
       // put an identical cache_control block on the system message of every batched request
       .setUseAnthropicSystemMessagesCache(true)
 

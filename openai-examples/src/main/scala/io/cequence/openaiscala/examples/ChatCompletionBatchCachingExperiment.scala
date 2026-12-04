@@ -1,13 +1,13 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettingsOps._
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchRequest,
   ChatCompletionBatchResultItem,
-  ModelId,
-  NonOpenAIModelId,
   SystemMessage,
   UserMessage
 }
@@ -93,10 +93,10 @@ object ChatCompletionBatchCachingExperiment {
 
     val settings = {
       val base = provider match {
-        case "anthropic" => CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_4_5)
+        case "anthropic" => CreateChatCompletionSettings(Models.anthropic.claude_haiku_4_5)
         case "gemini" | "vertexai" =>
-          CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
-        case _ => CreateChatCompletionSettings(ModelId.gpt_4o_mini)
+          CreateChatCompletionSettings(Models.google.gemini_3_5_flash_lite)
+        case _ => CreateChatCompletionSettings(Models.openai.gpt_4o_mini)
       }
 
       // Anthropic caching is opt-in: put a cache_control block on the (shared) system message

@@ -19,7 +19,7 @@ object MistralCreateChatCompletionStreamed
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.mistral_large_latest
+  private val modelId = Models.mistral.mistral_large_latest
 
   override protected def run: Future[_] =
     service

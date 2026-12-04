@@ -51,7 +51,7 @@ object CreateChatCompletionWithMultipleLabeledImages extends Example with Buffer
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(model = ModelId.gpt_4_1)
+        settings = CreateChatCompletionSettings(model = Models.openai.gpt_4_1)
       )
       .map(printMessageContent)
 }

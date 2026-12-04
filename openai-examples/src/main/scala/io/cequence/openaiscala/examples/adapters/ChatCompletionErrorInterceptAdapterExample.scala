@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -42,7 +42,7 @@ object ChatCompletionErrorInterceptAdapterExample extends ExampleBase[OpenAIServ
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(ModelId.gpt_5_mini)
+        settings = CreateChatCompletionSettings(Models.openai.gpt_6_1_terra)
       )
       .map { response =>
         printMessageContent(response)

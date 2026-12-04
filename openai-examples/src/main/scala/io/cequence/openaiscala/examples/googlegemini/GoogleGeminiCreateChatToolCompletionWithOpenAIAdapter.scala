@@ -49,7 +49,7 @@ object GoogleGeminiCreateChatToolCompletionWithOpenAIAdapter
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.gemini_2_5_flash,
+          Models.google.gemini_3_5_flash_lite,
           parallel_tool_calls = Some(false)
         )
       )

@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.sonar
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.perplexity.domain.Message.{SystemMessage, UserMessage}
 import io.cequence.openaiscala.perplexity.domain.settings.SonarCreateChatCompletionSettings
@@ -20,7 +20,7 @@ object SonarCreateChatCompletionStreamed extends ExampleBase[SonarService] {
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.sonar
+  private val modelId = Models.perplexity.sonar
 
   override protected def run: Future[_] =
     service

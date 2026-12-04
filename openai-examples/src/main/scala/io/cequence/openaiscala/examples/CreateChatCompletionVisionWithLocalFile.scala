@@ -26,7 +26,7 @@ object CreateChatCompletionVisionWithLocalFile extends Example with BufferedImag
       .createChatCompletion(
         messages,
         settings = CreateChatCompletionSettings(
-          model = ModelId.gpt_4o,
+          model = Models.openai.gpt_4o,
           temperature = Some(0),
           max_tokens = Some(300)
         )

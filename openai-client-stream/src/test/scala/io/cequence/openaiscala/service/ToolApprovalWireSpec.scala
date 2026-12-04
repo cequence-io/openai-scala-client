@@ -1,5 +1,9 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.openaiscala.domain.Models
+
+import io.cequence.wsclient.stream.AsyncCall
+
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.ChatCompletionTool.MCPServerTool
@@ -23,7 +27,6 @@ import io.cequence.openaiscala.domain.{
   AssistantToolMessage,
   BaseMessage,
   FunctionCallSpec,
-  ModelId,
   SystemMessage,
   ToolMessage,
   UserMessage
@@ -291,13 +294,15 @@ class ToolApprovalWireSpec
       val before = requests.size
 
       val chunks = runStream(
-        fullStreamed.createChatToolCompletionStreamedWithApprovals(
+        fullStreamed.createChatToolCompletionStreamedWithApprovalsCall(
           messages,
           Seq(deepwiki),
           settings = settings
         ) { request =>
-          asked.add(request)
-          Future.successful(request.approve)
+          AsyncCall.defer {
+            asked.add(request)
+            AsyncCall.successful(request.approve)
+          }
         },
         20.seconds
       )
@@ -558,7 +563,7 @@ class ToolApprovalWireSpec
     "refuse approval decisions instead of starting a fresh run" in {
       val paused = typedCall()
       val decisions =
-        CreateChatCompletionSettings(ModelId.gpt_5_4)
+        CreateChatCompletionSettings(Models.openai.gpt_5_4)
           .setToolApprovalDecisions(paused.approveAll)
       val before = requests.size
 
@@ -584,7 +589,7 @@ class ToolApprovalWireSpec
 
     "never send the adapter-only settings keys to the chat completions API" in {
       // `false` - `true` asks a reasoning model for summaries, through the Responses API
-      val settings = CreateChatCompletionSettings(ModelId.gpt_5_4)
+      val settings = CreateChatCompletionSettings(Models.openai.gpt_5_4)
         .copy(extra_params = Map("responses_reasoning_summary" -> false, "custom_flag" -> 1))
       // a chat-only service ignores `true`
       val summarized = settings.copy(extra_params =

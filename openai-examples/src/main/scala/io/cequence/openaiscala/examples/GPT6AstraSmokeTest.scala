@@ -47,7 +47,7 @@ import scala.util.{Failure, Success, Try}
  */
 object GPT6AstraSmokeTest {
 
-  private val model = ModelId.gpt_6_astra
+  private val model = Models.openai.gpt_6_astra
 
   private case class Capital(
     country: String,

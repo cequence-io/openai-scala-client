@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageS
 import io.cequence.openaiscala.anthropic.domain.skills.{Container, SkillParams, SkillSource}
 import io.cequence.openaiscala.anthropic.domain.tools.Tool
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.wsclient.service.ws.Timeouts
 
@@ -27,7 +27,7 @@ object AnthropicCreateMessageWithXlsxSkill extends ExampleBase[AnthropicService]
     )
   )
 
-  private val model = NonOpenAIModelId.claude_sonnet_4_5_20250929
+  private val model = Models.anthropic.claude_sonnet_5_5
 
   // filename sales_data.txt (csv file) already uploaded
   private val fileId = "file_01..."

@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -24,7 +24,7 @@ object AnthropicCreateChatCompletionWithOpenAIAdapterTokenCountExceeded2
       .createChatCompletion(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.claude_sonnet_5,
+          Models.anthropic.claude_sonnet_5,
           // the second type of "token exceeded" error - input + max_tokens > limit (200000)
           max_tokens = Some(70000)
         )

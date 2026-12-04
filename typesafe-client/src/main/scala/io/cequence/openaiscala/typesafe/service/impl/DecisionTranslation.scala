@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.decisions.{
   ChoiceProbability,
   CreateDecisionSettings,
@@ -275,7 +277,23 @@ private[service] object OpenAIToSystemOne {
   )(
     implicit ec: ExecutionContext
   ): Future[Decision] =
-    Future.unit.flatMap { _ =>
+    createDecisionCall(service, imageRefusal)(input, questions, settings).toFuture
+
+  /**
+   * `createDecision` answered by `service.systemOneCall` (since 2.1.0) - per run.
+   *
+   * @param imageRefusal
+   *   why images are refused, when the host reads none
+   */
+  def createDecisionCall(
+    service: TypeSafeService,
+    imageRefusal: Option[String]
+  )(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings
+  ): AsyncCall[Decision] =
+    AsyncCall.defer {
       // fails fast (IllegalArgumentException) before any I/O
       imageRefusal.filter(_ => imageUrls(input).nonEmpty).foreach { why =>
         throw new IllegalArgumentException(why)
@@ -288,7 +306,7 @@ private[service] object OpenAIToSystemOne {
         )
 
       service
-        .systemOne(
+        .systemOneCall(
           state(input),
           ListMap(asked.map(a => a.key -> a.question): _*),
           settings.model.getOrElse(service.defaultModel)

@@ -1,5 +1,6 @@
 package io.cequence.openaiscala.vertexai.service
 
+import io.cequence.openaiscala.service.RawJsonSchemas
 import com.google.cloud.vertexai.api.GenerateContentResponse.UsageMetadata
 import com.google.cloud.vertexai.api.{
   Blob,
@@ -134,7 +135,7 @@ package object impl extends io.cequence.openaiscala.service.HasOpenAIConfig {
           case TextContent(text) =>
             Part.newBuilder().setText(text).build()
 
-          case ImageURLContent(url) =>
+          case ImageURLContent(url, _) =>
             if (url.startsWith("data:")) {
               val mediaTypeEncodingAndData = url.drop(5)
               val mediaType = mediaTypeEncodingAndData.takeWhile(_ != ';')
@@ -519,34 +520,36 @@ package object impl extends io.cequence.openaiscala.service.HasOpenAIConfig {
     val responseFormat =
       settings.response_format_type.getOrElse(ChatCompletionResponseFormatType.text)
 
+    val jsonOutput =
+      responseFormat == ChatCompletionResponseFormatType.json_schema && settings.jsonSchema.isDefined
+
     val jsonSchema =
-      if (
-        responseFormat == ChatCompletionResponseFormatType.json_schema && settings.jsonSchema.isDefined
-      ) {
+      if (jsonOutput) {
         val jsonSchemaDef = settings.jsonSchema.get
 
-        jsonSchemaDef.structure match {
-          case Left(schema) =>
-            if (jsonSchemaDef.strict)
-              logger.warn(
-                "OpenAI's 'strict' mode is not supported by VertexAI. The schema will be used without strict validation. Note: VertexAI does not support 'additionalProperties'."
-              )
+        if (jsonSchemaDef.strict)
+          logger.warn(
+            "OpenAI's 'strict' mode is not supported by VertexAI. The schema will be used without strict validation. Note: VertexAI does not support 'additionalProperties'."
+          )
 
-            Some(toVertexJSONSchema(schema))
-
-          case Right(_) =>
-            logger.warn(
-              "Map-like legacy JSON schema format is not supported for VertexAI - only structured JsonSchema objects are supported"
-            )
-            None
-        }
+        // the map form too (since 2.1.0 - it was dropped), read into Vertex AI's schema; its
+        // schema has no free-form objects (an object needs properties), so a schema with one
+        // goes without it - JSON still, unconstrained (as for Gemini)
+        val structure = RawJsonSchemas.ofStructure(jsonSchemaDef.structure)
+        val freeForm = RawJsonSchemas.freeFormObjects(structure).mkString(", ")
+        if (freeForm.nonEmpty) {
+          logger.warn(
+            s"Vertex AI's response schema cannot express a free-form object (an object without properties that is not closed - a map, or any object; at $freeForm) - '${jsonSchemaDef.name}' is sent without a schema, as JSON."
+          )
+          None
+        } else
+          Some(toVertexJSONSchema(structure))
       } else
         None
 
-    jsonSchema.foreach { schema =>
-      configBuilder.setResponseSchema(schema)
+    jsonSchema.foreach(schema => configBuilder.setResponseSchema(schema))
+    if (jsonOutput)
       configBuilder.setResponseMimeType("application/json")
-    }
 
     configBuilder.build()
   }
@@ -557,6 +560,13 @@ package object impl extends io.cequence.openaiscala.service.HasOpenAIConfig {
     val builder = Schema.newBuilder()
 
     jsonSchema match {
+      case raw: JsonSchema.Raw =>
+        builder.mergeFrom(
+          toVertexJSONSchema(
+            RawJsonSchemas.typedWarned(raw, logger.warn(_), "Vertex AI's structured output")
+          )
+        )
+
       case JsonSchema.String(description, enumVals) =>
         builder.setType(Type.STRING)
         description.foreach(builder.setDescription)

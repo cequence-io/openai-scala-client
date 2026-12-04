@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.bedrock
 
 import io.cequence.openaiscala.aws.AwsCredentialsProvider
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.{BedrockAuth, OpenAIServiceFactory}
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -36,7 +36,7 @@ object BedrockSigV4ChatCompletionStreamed extends ExampleBase[OpenAIStreamedServ
       .createChatCompletionStreamed(
         messages = Seq(UserMessage("Count from 1 to 5, separated by spaces.")),
         settings = CreateChatCompletionSettings(
-          ModelId.bedrock_openai_gpt_5_6_luna
+          Models.bedrock.gpt_5_6_luna
         )
       )
       .runForeach { chunk =>

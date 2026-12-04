@@ -1,0 +1,11 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.170434239 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.170434239 +0100
+@@ -154,7 +154,7 @@
+ begin
+ K1: await cleanupStarted;
+ K2: await sent /= "pending";          \* sent.future.transformWith
+-K3: if paused \/ (Resuming /\ (sent \in {"failed", "notSent"} \/ pauseUnresolved)) then
++K3: if Resuming /\ (sent \in {"failed", "notSent"} \/ pauseUnresolved) then  \* (mutant) a pause is not kept
+       skip;                           \* kept
+     else
+       deletes := deletes + 1;

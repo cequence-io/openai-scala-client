@@ -365,7 +365,7 @@ object GPT6SolLunaOpus55SmokeTest {
       _ <- common(openAI, model)
     } yield ()
 
-    val opus = NonOpenAIModelId.claude_opus_5_5
+    val opus = Models.anthropic.claude_opus_5_5
 
     val opus55 = for {
       _ <- section(s"$opus: temperature/top_p dropped, reasoning_effort=xhigh -> adaptive") {
@@ -421,7 +421,7 @@ object GPT6SolLunaOpus55SmokeTest {
 
       // Bedrock rejects output_config.format for Opus 5.5, so its id is not in
       // models-supporting-json-schema and the helper falls back to prompt-based JSON mode
-      _ <- section(s"eu.${NonOpenAIModelId.bedrock_claude_opus_5_5}: JSON (prompt mode)") {
+      _ <- section(s"eu.${Models.bedrock.claude_opus_5_5}: JSON (prompt mode)") {
         if (sys.env.get("AWS_BEDROCK_ACCESS_KEY").forall(_.isEmpty))
           Future.successful("skipped - AWS_BEDROCK_ACCESS_KEY not set")
         else {
@@ -430,7 +430,7 @@ object GPT6SolLunaOpus55SmokeTest {
             .createChatCompletionWithJSON[Capital](
               Seq(UserMessage("Capital of Norway?")),
               CreateChatCompletionSettings(
-                model = "eu." + NonOpenAIModelId.bedrock_claude_opus_5_5,
+                model = "eu." + Models.bedrock.claude_opus_5_5,
                 max_tokens = Some(2000),
                 response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
                 jsonSchema = Some(capitalSchema)
@@ -443,8 +443,8 @@ object GPT6SolLunaOpus55SmokeTest {
     } yield ()
 
     val all = for {
-      _ <- gpt6(ModelId.gpt_6_luna)
-      _ <- gpt6(ModelId.gpt_6_sol)
+      _ <- gpt6(Models.openai.gpt_6_luna)
+      _ <- gpt6(Models.openai.gpt_6_sol)
       _ <- opus55
     } yield ()
 

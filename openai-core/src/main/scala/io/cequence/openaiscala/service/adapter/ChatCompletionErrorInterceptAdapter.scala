@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.{
   BaseMessage,
   ChatCompletionErrorInterceptData,
@@ -32,62 +34,91 @@ private class ChatCompletionErrorInterceptAdapter[S <: OpenAIChatCompletionServi
     fun: S => Future[T]
   ): Future[T] = fun(underlying)
 
-  // but for the chat completion we intercept errors
+  override def wrapCall[T](
+    fun: S => AsyncCall[T]
+  ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
+
+  // but for the chat completions we intercept errors - one implementation, the calls (since
+  // 2.1.0): a throwing or failing interceptor never replaces the call's own error
   override def createChatCompletion(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionResponse] = {
-    val timeRequestSent = new java.util.Date()
+  ): Future[ChatCompletionResponse] =
+    createChatCompletionCall(messages, settings).toFuture
 
-    underlying
-      .createChatCompletion(
-        messages,
-        adjustSettingsForCall(settings)
-      )
-      .recoverWith { case e: Throwable =>
-        val timeErrorReceived = new java.util.Date()
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      {
+        val timeRequestSent = new java.util.Date()
 
-        intercept(
-          ChatCompletionErrorInterceptData(
+        underlying
+          .createChatCompletionCall(
             messages,
-            settings,
-            e,
-            timeRequestSent,
-            timeErrorReceived
+            adjustSettingsForCall(settings)
           )
-        ).recover { case _ => () }.flatMap(_ => Future.failed(e))
+          .recoverWith { case e: Throwable =>
+            val timeErrorReceived = new java.util.Date()
+
+            interceptCall(
+              ChatCompletionErrorInterceptData(
+                messages,
+                settings,
+                e,
+                timeRequestSent,
+                timeErrorReceived
+              )
+            ).recover { case _ => () }.flatMap(_ => AsyncCall.failed(e))
+          }
       }
-  }
+    }
 
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
     responseToolChoice: Option[String],
     settings: CreateChatCompletionSettings
-  ): Future[ChatToolCompletionResponse] = {
-    val timeRequestSent = new java.util.Date()
+  ): Future[ChatToolCompletionResponse] =
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
 
-    underlying
-      .createChatToolCompletion(
-        messages,
-        tools,
-        responseToolChoice,
-        adjustSettingsForCall(settings)
-      )
-      .recoverWith { case e: Throwable =>
-        val timeErrorReceived = new java.util.Date()
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      {
+        val timeRequestSent = new java.util.Date()
 
-        intercept(
-          ChatCompletionErrorInterceptData(
+        underlying
+          .createChatToolCompletionCall(
             messages,
-            settings,
-            e,
-            timeRequestSent,
-            timeErrorReceived
+            tools,
+            responseToolChoice,
+            adjustSettingsForCall(settings)
           )
-        ).recover { case _ => () }.flatMap(_ => Future.failed(e))
+          .recoverWith { case e: Throwable =>
+            val timeErrorReceived = new java.util.Date()
+
+            interceptCall(
+              ChatCompletionErrorInterceptData(
+                messages,
+                settings,
+                e,
+                timeRequestSent,
+                timeErrorReceived
+              )
+            ).recover { case _ => () }.flatMap(_ => AsyncCall.failed(e))
+          }
       }
-  }
+    }
+
+  // the interceptor, run per run of a call (a Future leaf - it is the caller's code)
+  private def interceptCall(data: ChatCompletionErrorInterceptData): AsyncCall[Unit] =
+    AsyncCall.future(intercept(data))
 
   override def close(): Unit =
     underlying.close()

@@ -1,16 +1,13 @@
 package io.cequence.openaiscala.examples.anthropic
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra.OpenAIChatCompletionImplicits
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
@@ -67,7 +64,7 @@ object AnthropicCreateChatCompletionWithJsonSchemaAndOpenAIAdapter
       .createChatCompletionWithJSON[JsObject](
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_4_7,
+          model = Models.anthropic.claude_opus_4_7,
           max_tokens = Some(16000),
           response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
           jsonSchema = Some(weatherSchemaDef)

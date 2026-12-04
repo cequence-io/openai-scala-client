@@ -30,7 +30,7 @@ object AnthropicBedrockReasoningWithAndWithoutPdf
 
   override val service: OpenAIChatCompletionService = ChatCompletionProvider.anthropicBedrock
 
-  private val modelId = "eu." + NonOpenAIModelId.bedrock_claude_sonnet_4_6
+  private val modelId = "eu." + Models.bedrock.claude_sonnet_4_6
 
   private val settings = CreateChatCompletionSettings(
     modelId,

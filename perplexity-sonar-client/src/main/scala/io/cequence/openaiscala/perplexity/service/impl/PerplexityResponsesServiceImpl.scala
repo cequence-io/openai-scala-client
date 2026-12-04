@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.perplexity.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.AsyncStream
 
 import io.cequence.openaiscala.domain.agents.{
@@ -65,6 +67,10 @@ private[service] class PerplexityResponsesServiceImpl(
     with ResponsesToolApprovalsUnsupported
     with ClassifiedStreamingWSClient {
 
+  // the calls go to the engine's own calls - native on zio-http (since 2.1.0). Safe: this
+  // service overrides no `execXRich` the calls would bypass
+  override protected def nativeCalls: Boolean = true
+
   private val logger = LoggerFactory.getLogger(getClass)
 
   override protected type PEP = EndPoint
@@ -94,19 +100,33 @@ private[service] class PerplexityResponsesServiceImpl(
     inputs: Inputs,
     settings: CreateModelResponseSettings
   ): Future[Response] =
-    execPOSTBody(
-      EndPoint.responses,
-      body = requestBody(inputs, settings, stream = false)
-    ).map(_.asSafeJson[Response]).recoverWith(transportErrors)
+    createModelResponseCall(inputs, settings).toFuture
+
+  override def createModelResponseCall(
+    inputs: Inputs,
+    settings: CreateModelResponseSettings
+  ): AsyncCall[Response] =
+    AsyncCall.defer {
+      execPOSTBodyCall(
+        EndPoint.responses,
+        body = requestBody(inputs, settings, stream = false)
+      ).map(_.asSafeJson[Response]).mapError(transportError)
+    }
 
   override def getModelResponse(
     responseId: String,
     include: Seq[String]
   ): Future[Response] =
-    PathSegment.inFuture {
-      execGET(EndPoint.responses, endPointParam = Some(PathSegment(responseId)))
+    getModelResponseCall(responseId, include).toFuture
+
+  override def getModelResponseCall(
+    responseId: String,
+    include: Seq[String]
+  ): AsyncCall[Response] =
+    AsyncCall.defer {
+      execGETCall(EndPoint.responses, endPointParam = Some(PathSegment(responseId)))
         .map(_.asSafeJson[Response])
-        .recoverWith(transportErrors)
+        .mapError(transportError)
     }
 
   override def createModelResponseStreamed(
@@ -163,11 +183,11 @@ private[service] class PerplexityResponsesServiceImpl(
       Json.obj("input" -> inputsWrites.writes(inputs))
   }
 
-  private def transportErrors[T]: PartialFunction[Throwable, Future[T]] = {
+  private def transportError: PartialFunction[Throwable, Throwable] = {
     case e @ (_: CequenceWSTimeoutException | _: TimeoutException) =>
-      Future.failed(new OpenAIScalaClientTimeoutException(e.getMessage, e))
+      new OpenAIScalaClientTimeoutException(e.getMessage, e)
     case e @ (_: CequenceWSUnknownHostException | _: UnknownHostException) =>
-      Future.failed(new OpenAIScalaClientUnknownHostException(e.getMessage, e))
+      new OpenAIScalaClientUnknownHostException(e.getMessage, e)
   }
 
   // ---- not offered by Perplexity's Responses alias ----
@@ -178,16 +198,40 @@ private[service] class PerplexityResponsesServiceImpl(
     )
 
   override def deleteModelResponse(responseId: String): Future[DeleteResponse] =
-    Future.failed(unsupported("deleteModelResponse"))
+    deleteModelResponseCall(responseId).toFuture
+
+  override def deleteModelResponseCall(
+    responseId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(unsupported("deleteModelResponse"))
+    }
 
   override def cancelModelResponse(responseId: String): Future[Response] =
-    Future.failed(unsupported("cancelModelResponse (use SonarService.cancelAgentResponse)"))
+    cancelModelResponseCall(responseId).toFuture
+
+  override def cancelModelResponseCall(
+    responseId: String
+  ): AsyncCall[Response] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        unsupported("cancelModelResponse (use SonarService.cancelAgentResponse)")
+      )
+    }
 
   override def getModelResponseInputTokenCounts(
     inputs: Inputs,
     settings: GetInputTokensCountSettings
   ): Future[InputTokensCount] =
-    Future.failed(unsupported("getModelResponseInputTokenCounts"))
+    getModelResponseInputTokenCountsCall(inputs, settings).toFuture
+
+  override def getModelResponseInputTokenCountsCall(
+    inputs: Inputs,
+    settings: GetInputTokensCountSettings
+  ): AsyncCall[InputTokensCount] =
+    AsyncCall.defer {
+      AsyncCall.failed(unsupported("getModelResponseInputTokenCounts"))
+    }
 
   override def listModelResponseInputItems(
     responseId: String,
@@ -197,7 +241,19 @@ private[service] class PerplexityResponsesServiceImpl(
     limit: Option[Int],
     order: Option[SortOrder]
   ): Future[InputItemsResponse] =
-    Future.failed(unsupported("listModelResponseInputItems"))
+    listModelResponseInputItemsCall(responseId, after, before, include, limit, order).toFuture
+
+  override def listModelResponseInputItemsCall(
+    responseId: String,
+    after: Option[String],
+    before: Option[String],
+    include: Seq[String],
+    limit: Option[Int],
+    order: Option[SortOrder]
+  ): AsyncCall[InputItemsResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(unsupported("listModelResponseInputItems"))
+    }
 
   override def createCompletionStreamed(
     prompt: String,

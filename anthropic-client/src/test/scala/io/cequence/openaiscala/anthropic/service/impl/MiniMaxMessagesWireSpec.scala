@@ -4,7 +4,7 @@ import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.anthropic.domain.Message.UserMessage
 import io.cequence.openaiscala.anthropic.domain.settings._
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -68,7 +68,7 @@ class MiniMaxMessagesWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
         val service = AnthropicServiceFactory.customInstance(localUrl(region))
         val messages = Seq(UserMessage("Hello!"))
         val settings = AnthropicCreateMessageSettings(
-          NonOpenAIModelId.minimax_m3_1_flash,
+          Models.minimax.minimax_m3_1_flash,
           max_tokens = 4096
         )
 
@@ -95,7 +95,7 @@ class MiniMaxMessagesWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
             (lastBody \ "output_config" \ "effort").as[String] shouldBe effort.toString
           }
 
-          Seq(NonOpenAIModelId.minimax_m3, "saved-custom-model").foreach { model =>
+          Seq(Models.minimax.minimax_m3, "saved-custom-model").foreach { model =>
             await(service.createMessage(messages, settings.copy(model = model)))
             (lastBody \ "model").as[String] shouldBe model
             (lastBody \ "thinking").isDefined shouldBe false
@@ -106,7 +106,7 @@ class MiniMaxMessagesWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
               service.createMessage(
                 messages,
                 settings.copy(
-                  model = NonOpenAIModelId.minimax_m3,
+                  model = Models.minimax.minimax_m3,
                   thinking = Some(ThinkingSettings(`type` = mode))
                 )
               )

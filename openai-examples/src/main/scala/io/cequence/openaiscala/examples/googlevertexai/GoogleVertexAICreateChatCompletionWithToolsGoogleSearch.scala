@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.googlevertexai
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 import io.cequence.openaiscala.vertexai.domain.Tool
@@ -23,7 +23,7 @@ object GoogleVertexAICreateChatCompletionWithToolsGoogleSearch
 
   override val service: OpenAIChatCompletionService = VertexAIServiceFactory.asOpenAI()
 
-  private val model = NonOpenAIModelId.gemini_2_5_flash
+  private val model = Models.google.graveyard.gemini_2_5_flash
 
   private val tools = Seq(Tool.GoogleSearch)
 

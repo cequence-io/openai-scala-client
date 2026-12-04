@@ -83,24 +83,24 @@ object MuseSmokeTest {
     val (provider, defaultModels) = target match {
       case "meta" =>
         ChatProviderSettings.meta -> Seq(
-          NonOpenAIModelId.muse_wonder_1_0,
-          NonOpenAIModelId.muse_spark_1_3_contributor
+          Models.meta.muse_wonder_1_0,
+          Models.meta.muse_spark_1_3_contributor
         )
       case "openrouter" =>
         ChatProviderSettings.openRouter -> Seq(
-          NonOpenAIModelId.openrouter_muse_wonder,
-          NonOpenAIModelId.openrouter_muse_spark_1_3_contributor
+          Models.openRouter.muse_wonder,
+          Models.openRouter.muse_spark_1_3_contributor
         )
       case "together" =>
         ChatProviderSettings.togetherAI -> Seq(
-          NonOpenAIModelId.meta_models_muse_spark_open_816b_a42b
+          Models.together.meta_models_muse_spark_open_816b_a42b
         )
       case "fireworks" =>
         ChatProviderSettings.fireworks -> Seq(
-          "accounts/fireworks/models/" + NonOpenAIModelId.muse_spark_open
+          Models.fireworks.muse_spark_open
         )
       case "vercel" =>
-        ChatProviderSettings.vercel -> Seq(NonOpenAIModelId.openrouter_muse_spark_open)
+        ChatProviderSettings.vercel -> Seq(Models.openRouter.muse_spark_open)
       case other =>
         sys.error(s"target=$other - use meta, openrouter, together, fireworks or vercel")
     }

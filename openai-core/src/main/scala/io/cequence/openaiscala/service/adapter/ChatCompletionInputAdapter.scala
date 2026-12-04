@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.{
   BaseMessage,
   ChatCompletionBatchInfo,
@@ -35,6 +37,10 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
     fun: S => Future[T]
   ): Future[T] = fun(underlying)
 
+  override def wrapCall[T](
+    fun: S => AsyncCall[T]
+  ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
+
   // but for the chat completion we adapt the messages and settings
   override def createChatCompletion(
     messages: Seq[BaseMessage],
@@ -44,6 +50,17 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
       adaptMessages(messages),
       adaptSettings(settings)
     )
+
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatCompletionCall(
+        adaptMessages(messages),
+        adaptSettings(settings)
+      )
+    }
 
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
@@ -57,6 +74,21 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
       responseToolChoice,
       adaptSettings(settings)
     )
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatToolCompletionCall(
+        adaptMessages(messages),
+        tools,
+        responseToolChoice,
+        adaptSettings(settings)
+      )
+    }
 
   override def close(): Unit =
     underlying.close()
@@ -90,6 +122,10 @@ private class ChatCompletionInputBatchAdapter[
     fun: S => Future[T]
   ): Future[T] = fun(underlying)
 
+  override def wrapCall[T](
+    fun: S => AsyncCall[T]
+  ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
+
   // but for the chat completion (and batch submission) we adapt the messages and settings
   override def createChatCompletion(
     messages: Seq[BaseMessage],
@@ -99,6 +135,17 @@ private class ChatCompletionInputBatchAdapter[
       adaptMessages(messages),
       adaptSettings(settings)
     )
+
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatCompletionCall(
+        adaptMessages(messages),
+        adaptSettings(settings)
+      )
+    }
 
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
@@ -113,6 +160,21 @@ private class ChatCompletionInputBatchAdapter[
       adaptSettings(settings)
     )
 
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatToolCompletionCall(
+        adaptMessages(messages),
+        tools,
+        responseToolChoice,
+        adaptSettings(settings)
+      )
+    }
+
   override def createChatCompletionBatch(
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
@@ -122,11 +184,30 @@ private class ChatCompletionInputBatchAdapter[
       adaptSettings(settings)
     )
 
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.createChatCompletionBatchCall(
+        requests.map(request => request.copy(messages = adaptMessages(request.messages))),
+        adaptSettings(settings)
+      )
+    }
+
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
     underlying.getChatCompletionBatch(batchId, model)
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.getChatCompletionBatchCall(batchId, model)
+    }
 
   override def retrieveChatCompletionBatchResults(
     batchId: String,
@@ -134,17 +215,41 @@ private class ChatCompletionInputBatchAdapter[
   ): Future[Seq[ChatCompletionBatchResultItem]] =
     underlying.retrieveChatCompletionBatchResults(batchId, model)
 
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer {
+      underlying.retrieveChatCompletionBatchResultsCall(batchId, model)
+    }
+
   override def cancelChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
     underlying.cancelChatCompletionBatch(batchId, model)
 
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.cancelChatCompletionBatchCall(batchId, model)
+    }
+
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] =
     underlying.deleteChatCompletionBatch(batchId, model)
+
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      underlying.deleteChatCompletionBatchCall(batchId, model)
+    }
 
   override def close(): Unit =
     underlying.close()

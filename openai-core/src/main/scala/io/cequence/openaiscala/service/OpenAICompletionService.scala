@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.response.TextCompletionResponse
 import io.cequence.openaiscala.domain.settings.CreateCompletionSettings
 import io.cequence.wsclient.service.CloseableService
@@ -35,5 +37,15 @@ trait OpenAICompletionService extends OpenAIServiceConsts with CloseableService 
     prompt: String,
     settings: CreateCompletionSettings = DefaultSettings.CreateCompletion
   ): Future[TextCompletionResponse]
+
+  /**
+   * `createCompletion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createCompletionCall(
+    prompt: String,
+    settings: CreateCompletionSettings = DefaultSettings.CreateCompletion
+  ): AsyncCall[TextCompletionResponse] =
+    AsyncCall.future(createCompletion(prompt, settings))
 
 }

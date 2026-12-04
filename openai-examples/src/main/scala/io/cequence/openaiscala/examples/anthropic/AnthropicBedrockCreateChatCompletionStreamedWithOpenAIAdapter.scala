@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 
@@ -23,7 +23,7 @@ object AnthropicBedrockCreateChatCompletionStreamedWithOpenAIAdapter
       .createChatCompletionStreamed(
         messages = messages,
         settings = CreateChatCompletionSettings(
-          model = "us." + NonOpenAIModelId.bedrock_claude_haiku_4_5_20251001_v1_0
+          model = "us." + Models.bedrock.claude_haiku_4_5_20251001_v1_0
         )
       )
       .runForeach { response =>

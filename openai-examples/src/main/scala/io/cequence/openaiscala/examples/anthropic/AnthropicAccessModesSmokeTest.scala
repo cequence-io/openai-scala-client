@@ -87,13 +87,13 @@ object AnthropicAccessModesSmokeTest {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
     val region = env("AWS_BEDROCK_REGION").getOrElse("eu-central-1")
-    val bedrockModel = "global." + NonOpenAIModelId.bedrock_claude_haiku_5_5
+    val bedrockModel = "global." + Models.bedrock.claude_haiku_5_5
 
     val modes = Seq(
       Mode(
         "api",
         () => env("ANTHROPIC_API_KEY").map(_ => AnthropicServiceFactory.asOpenAI()),
-        NonOpenAIModelId.claude_haiku_5_5
+        Models.anthropic.claude_haiku_5_5
       ),
       Mode(
         "oauth",
@@ -103,7 +103,7 @@ object AnthropicAccessModesSmokeTest {
             "CLAUDE_CODE_OAUTH_TOKEN_ALTERNATIVE",
             "CLAUDE_CODE_OAUTH_TOKEN"
           ).flatMap(env).headOption.map(_ => AnthropicServiceFactory.asOpenAIWithAuthToken()),
-        NonOpenAIModelId.claude_haiku_4_5
+        Models.anthropic.claude_haiku_4_5
       ),
       Mode(
         "foundry",
@@ -120,7 +120,7 @@ object AnthropicAccessModesSmokeTest {
               )
             )
           ),
-        env("ANTHROPIC_FOUNDRY_MODEL").getOrElse(NonOpenAIModelId.claude_sonnet_4_5)
+        env("ANTHROPIC_FOUNDRY_MODEL").getOrElse(Models.anthropic.graveyard.claude_sonnet_4_5)
       ),
       Mode(
         "bedrock (SigV4)",
@@ -230,11 +230,11 @@ object AnthropicAccessModesSmokeTest {
                   service
                     .createChatCompletion(
                       Seq(UserMessage("Say hi")),
-                      CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_5_5)
+                      CreateChatCompletionSettings(Models.anthropic.claude_haiku_5_5)
                     )
                     .transform { result =>
                       println(
-                        s"  [INFO] ${NonOpenAIModelId.claude_haiku_5_5} with the OAuth token: " +
+                        s"  [INFO] ${Models.anthropic.claude_haiku_5_5} with the OAuth token: " +
                           result.fold(
                             e => s"${e.getClass.getSimpleName}: ${e.getMessage}",
                             r => s"answered: ${r.contentHead}"

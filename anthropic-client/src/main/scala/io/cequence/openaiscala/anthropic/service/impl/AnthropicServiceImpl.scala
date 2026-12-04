@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.service.{PathSegment, StreamingConsts}
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import io.cequence.openaiscala.anthropic.domain.{
@@ -94,19 +96,28 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def createMessage(
     messages: Seq[Message],
     settings: AnthropicCreateMessageSettings
-  ): Future[CreateMessageResponse] = {
-    val bodyParams =
-      createBodyParamsForMessageCreation(messages, settings, stream = Some(false))
+  ): Future[CreateMessageResponse] =
+    createMessageCall(messages, settings).toFuture
 
-    execPOST(
-      EndPoint.messages,
-      bodyParams = bodyParams,
-      // message-feature betas + skill headers if a container (with skills) is passed
-      extraHeaders = betaHeaders(messageBetas ++ containerBetas(settings))
-    ).map(
-      _.asSafeJson[CreateMessageResponse]
-    )
-  }
+  override def createMessageCall(
+    messages: Seq[Message],
+    settings: AnthropicCreateMessageSettings
+  ): AsyncCall[CreateMessageResponse] =
+    AsyncCall.defer {
+      {
+        val bodyParams =
+          createBodyParamsForMessageCreation(messages, settings, stream = Some(false))
+
+        execPOSTCall(
+          EndPoint.messages,
+          bodyParams = bodyParams,
+          // message-feature betas + skill headers if a container (with skills) is passed
+          extraHeaders = betaHeaders(messageBetas ++ containerBetas(settings))
+        ).map(
+          _.asSafeJson[CreateMessageResponse]
+        )
+      }
+    }
 
   // a container (with skills) needs the skills beta
   private def containerBetas(settings: AnthropicCreateMessageSettings): Seq[String] =
@@ -151,32 +162,45 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createMessageBatch(
     requests: Seq[MessageBatchRequest]
-  ): Future[MessageBatch] = {
-    require(requests.nonEmpty, "At least one batch request expected.")
+  ): Future[MessageBatch] =
+    createMessageBatchCall(requests).toFuture
 
-    val requestJsons = requests.map { request =>
-      val params = JsObject(
-        createBodyParamsForMessageCreation(
-          request.messages,
-          request.settings,
-          stream = None
-        ).collect { case (param, Some(value)) => param.toString -> value }
-      )
+  override def createMessageBatchCall(
+    requests: Seq[MessageBatchRequest]
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      {
+        require(requests.nonEmpty, "At least one batch request expected.")
 
-      Json.obj("custom_id" -> request.customId, "params" -> params)
+        val requestJsons = requests.map { request =>
+          val params = JsObject(
+            createBodyParamsForMessageCreation(
+              request.messages,
+              request.settings,
+              stream = None
+            ).collect { case (param, Some(value)) => param.toString -> value }
+          )
+
+          Json.obj("custom_id" -> request.customId, "params" -> params)
+        }
+
+        execPOSTBodyCall(
+          EndPoint.messageBatches,
+          body = Json.obj("requests" -> JsArray(requestJsons)),
+          // beta features used inside the batched requests are enabled at the batch level
+          extraHeaders = messageBetaHeaders
+        ).map(_.asSafeJson[MessageBatch])
+      }
     }
 
-    execPOSTBody(
-      EndPoint.messageBatches,
-      body = Json.obj("requests" -> JsArray(requestJsons)),
-      // beta features used inside the batched requests are enabled at the batch level
-      extraHeaders = messageBetaHeaders
-    ).map(_.asSafeJson[MessageBatch])
-  }
-
   override def getMessageBatch(batchId: String): Future[MessageBatch] =
-    PathSegment.inFuture {
-      execGET(
+    getMessageBatchCall(batchId).toFuture
+
+  override def getMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.messageBatches,
         Some(PathSegment(batchId))
       ).map(_.asSafeJson[MessageBatch])
@@ -187,14 +211,23 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     beforeId: Option[String],
     afterId: Option[String]
   ): Future[ListMessageBatchesResponse] =
-    execGET(
-      EndPoint.messageBatches,
-      params = Seq(
-        Param.limit -> limit.map(_.toString),
-        Param.before_id -> beforeId,
-        Param.after_id -> afterId
-      )
-    ).map(_.asSafeJson[ListMessageBatchesResponse])
+    listMessageBatchesCall(limit, beforeId, afterId).toFuture
+
+  override def listMessageBatchesCall(
+    limit: Option[Int],
+    beforeId: Option[String],
+    afterId: Option[String]
+  ): AsyncCall[ListMessageBatchesResponse] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.messageBatches,
+        params = Seq(
+          Param.limit -> limit.map(_.toString),
+          Param.before_id -> beforeId,
+          Param.after_id -> afterId
+        )
+      ).map(_.asSafeJson[ListMessageBatchesResponse])
+    }
 
   override def streamMessageBatchResults(
     batchId: String
@@ -213,8 +246,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def retrieveMessageBatchResults(
     batchId: String
   ): Future[Seq[MessageBatchIndividualResponse]] =
-    PathSegment.inFuture {
-      execGET(
+    retrieveMessageBatchResultsCall(batchId).toFuture
+
+  override def retrieveMessageBatchResultsCall(
+    batchId: String
+  ): AsyncCall[Seq[MessageBatchIndividualResponse]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.messageBatches,
         Some(s"${PathSegment(batchId)}/results")
       ).map(
@@ -228,8 +266,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def cancelMessageBatch(batchId: String): Future[MessageBatch] =
-    PathSegment.inFuture {
-      execPOST(
+    cancelMessageBatchCall(batchId).toFuture
+
+  override def cancelMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.messageBatches,
         Some(s"${PathSegment(batchId)}/cancel"),
         bodyParams = Nil
@@ -237,8 +280,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def deleteMessageBatch(batchId: String): Future[MessageBatchDeleteResponse] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteMessageBatchCall(batchId).toFuture
+
+  override def deleteMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatchDeleteResponse] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.messageBatches,
         Some(PathSegment(batchId))
       ).map(_.asSafeJson[MessageBatchDeleteResponse])
@@ -247,58 +295,88 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def createSkill(
     displayTitle: Option[String],
     files: Seq[(File, String)]
-  ): Future[Skill] = {
-    require(files.nonEmpty, "At least one file is required to create a skill")
+  ): Future[Skill] =
+    createSkillCall(displayTitle, files).toFuture
 
-    val fileParams = files.map { case (file, filename) =>
-      (Param.files, file, Some(filename))
+  override def createSkillCall(
+    displayTitle: Option[String],
+    files: Seq[(File, String)]
+  ): AsyncCall[Skill] =
+    AsyncCall.defer {
+      {
+        require(files.nonEmpty, "At least one file is required to create a skill")
+
+        val fileParams = files.map { case (file, filename) =>
+          (Param.files, file, Some(filename))
+        }
+        val bodyParams = Seq(
+          Param.display_title -> displayTitle
+        )
+
+        execPOSTMultipartCall(
+          EndPoint.skills,
+          fileParams = fileParams,
+          bodyParams = bodyParams
+        ).map(
+          _.asSafeJson[Skill]
+        )
+      }
     }
-    val bodyParams = Seq(
-      Param.display_title -> displayTitle
-    )
-
-    execPOSTMultipart(
-      EndPoint.skills,
-      fileParams = fileParams,
-      bodyParams = bodyParams
-    ).map(
-      _.asSafeJson[Skill]
-    )
-  }
 
   override def listSkills(
     page: Option[String],
     limit: Option[Int],
     source: Option[SkillSource]
-  ): Future[ListSkillsResponse] = {
-    val queryParams = Seq(
-      Param.page -> page,
-      Param.limit -> limit.map(_.toString),
-      Param.source -> source.map(_.toString)
-    )
+  ): Future[ListSkillsResponse] =
+    listSkillsCall(page, limit, source).toFuture
 
-    execGET(
-      EndPoint.skills,
-      params = queryParams,
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[ListSkillsResponse]
-    )
-  }
+  override def listSkillsCall(
+    page: Option[String],
+    limit: Option[Int],
+    source: Option[SkillSource]
+  ): AsyncCall[ListSkillsResponse] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.page -> page,
+          Param.limit -> limit.map(_.toString),
+          Param.source -> source.map(_.toString)
+        )
 
-  override def getSkill(skillId: String): Future[Skill] = PathSegment.inFuture {
-    execGET(
-      EndPoint.skills,
-      Some(PathSegment(skillId)),
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[Skill]
-    )
-  }
+        execGETCall(
+          EndPoint.skills,
+          params = queryParams,
+          extraHeaders = skillHeaders
+        ).map(
+          _.asSafeJson[ListSkillsResponse]
+        )
+      }
+    }
+
+  override def getSkill(skillId: String): Future[Skill] =
+    getSkillCall(skillId).toFuture
+
+  override def getSkillCall(
+    skillId: String
+  ): AsyncCall[Skill] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.skills,
+        Some(PathSegment(skillId)),
+        extraHeaders = skillHeaders
+      ).map(
+        _.asSafeJson[Skill]
+      )
+    }
 
   override def deleteSkill(skillId: String): Future[DeleteSkillResponse] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteSkillCall(skillId).toFuture
+
+  override def deleteSkillCall(
+    skillId: String
+  ): AsyncCall[DeleteSkillResponse] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.skills,
         Some(PathSegment(skillId)),
         extraHeaders = skillHeaders
@@ -310,141 +388,208 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def createSkillVersion(
     skillId: String,
     files: Seq[(File, String)]
-  ): Future[SkillVersion] = PathSegment.inFuture {
-    require(files.nonEmpty, "At least one file is required to create a skill version")
+  ): Future[SkillVersion] =
+    createSkillVersionCall(skillId, files).toFuture
 
-    val fileParams = files.map { case (file, filename) =>
-      (Param.files, file, Some(filename))
+  override def createSkillVersionCall(
+    skillId: String,
+    files: Seq[(File, String)]
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.defer {
+      require(files.nonEmpty, "At least one file is required to create a skill version")
+
+      val fileParams = files.map { case (file, filename) =>
+        (Param.files, file, Some(filename))
+      }
+
+      execPOSTMultipartCall(
+        EndPoint.skills,
+        endPointParam = Some(s"${PathSegment(skillId)}/versions"),
+        fileParams = fileParams,
+        extraHeaders = skillHeaders
+      ).map(
+        _.asSafeJson[SkillVersion]
+      )
     }
-
-    execPOSTMultipart(
-      EndPoint.skills,
-      endPointParam = Some(s"${PathSegment(skillId)}/versions"),
-      fileParams = fileParams,
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[SkillVersion]
-    )
-  }
 
   override def listSkillVersions(
     skillId: String,
     page: Option[String],
     limit: Option[Int]
-  ): Future[ListSkillVersionsResponse] = PathSegment.inFuture {
-    val queryParams = Seq(
-      Param.page -> page,
-      Param.limit -> limit.map(_.toString)
-    )
+  ): Future[ListSkillVersionsResponse] =
+    listSkillVersionsCall(skillId, page, limit).toFuture
 
-    execGET(
-      EndPoint.skills,
-      Some(s"${PathSegment(skillId)}/versions"),
-      params = queryParams,
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[ListSkillVersionsResponse]
-    )
-  }
+  override def listSkillVersionsCall(
+    skillId: String,
+    page: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[ListSkillVersionsResponse] =
+    AsyncCall.defer {
+      val queryParams = Seq(
+        Param.page -> page,
+        Param.limit -> limit.map(_.toString)
+      )
+
+      execGETCall(
+        EndPoint.skills,
+        Some(s"${PathSegment(skillId)}/versions"),
+        params = queryParams,
+        extraHeaders = skillHeaders
+      ).map(
+        _.asSafeJson[ListSkillVersionsResponse]
+      )
+    }
 
   override def getSkillVersion(
     skillId: String,
     version: String
-  ): Future[SkillVersion] = PathSegment.inFuture {
-    execGET(
-      EndPoint.skills,
-      Some(s"${PathSegment(skillId)}/versions/${PathSegment(version)}"),
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[SkillVersion]
-    )
-  }
+  ): Future[SkillVersion] =
+    getSkillVersionCall(skillId, version).toFuture
+
+  override def getSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.skills,
+        Some(s"${PathSegment(skillId)}/versions/${PathSegment(version)}"),
+        extraHeaders = skillHeaders
+      ).map(
+        _.asSafeJson[SkillVersion]
+      )
+    }
 
   override def deleteSkillVersion(
     skillId: String,
     version: String
-  ): Future[DeleteSkillVersionResponse] = PathSegment.inFuture {
-    execDELETE(
-      EndPoint.skills,
-      Some(s"${PathSegment(skillId)}/versions/${PathSegment(version)}"),
-      extraHeaders = skillHeaders
-    ).map(
-      _.asSafeJson[DeleteSkillVersionResponse]
-    )
-  }
+  ): Future[DeleteSkillVersionResponse] =
+    deleteSkillVersionCall(skillId, version).toFuture
+
+  override def deleteSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[DeleteSkillVersionResponse] =
+    AsyncCall.defer {
+      execDELETECall(
+        EndPoint.skills,
+        Some(s"${PathSegment(skillId)}/versions/${PathSegment(version)}"),
+        extraHeaders = skillHeaders
+      ).map(
+        _.asSafeJson[DeleteSkillVersionResponse]
+      )
+    }
 
   override def createFile(
     file: File,
     filename: Option[String] = None
-  ): Future[FileMetadata] = {
-    val fileParams = Seq(
-      (Param.file, file, Some(filename.getOrElse(file.getName)))
-    )
+  ): Future[FileMetadata] =
+    createFileCall(file, filename).toFuture
 
-    execPOSTMultipart(
-      EndPoint.files,
-      fileParams = fileParams,
-      extraHeaders = fileBetaHeaders
-    ).map(
-      _.asSafeJson[FileMetadata]
-    )
-  }
+  override def createFileCall(
+    file: File,
+    filename: Option[String]
+  ): AsyncCall[FileMetadata] =
+    AsyncCall.defer {
+      {
+        val fileParams = Seq(
+          (Param.file, file, Some(filename.getOrElse(file.getName)))
+        )
+
+        execPOSTMultipartCall(
+          EndPoint.files,
+          fileParams = fileParams,
+          extraHeaders = fileBetaHeaders
+        ).map(
+          _.asSafeJson[FileMetadata]
+        )
+      }
+    }
 
   override def listFiles(
     beforeId: Option[String] = None,
     afterId: Option[String] = None,
     limit: Option[Int] = None
-  ): Future[FileListResponse] = {
-    val queryParams = Seq(
-      Param.before_id -> beforeId,
-      Param.after_id -> afterId,
-      Param.limit -> limit.map(_.toString)
-    )
+  ): Future[FileListResponse] =
+    listFilesCall(beforeId, afterId, limit).toFuture
 
-    execGET(
-      EndPoint.files,
-      params = queryParams,
-      extraHeaders = fileBetaHeaders
-    ).map(
-      _.asSafeJson[FileListResponse]
-    )
-  }
+  override def listFilesCall(
+    beforeId: Option[String],
+    afterId: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[FileListResponse] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.before_id -> beforeId,
+          Param.after_id -> afterId,
+          Param.limit -> limit.map(_.toString)
+        )
+
+        execGETCall(
+          EndPoint.files,
+          params = queryParams,
+          extraHeaders = fileBetaHeaders
+        ).map(
+          _.asSafeJson[FileListResponse]
+        )
+      }
+    }
 
   override def getFileMetadata(
     fileId: String
-  ): Future[Option[FileMetadata]] = PathSegment.inFuture {
-    execGETRich(
-      EndPoint.files,
-      Some(PathSegment(fileId)),
-      extraHeaders = fileBetaHeaders
-    ).map { response =>
-      handleNotFoundAndError(response).map(
-        _.asSafeJson[FileMetadata]
-      )
+  ): Future[Option[FileMetadata]] =
+    getFileMetadataCall(fileId).toFuture
+
+  override def getFileMetadataCall(
+    fileId: String
+  ): AsyncCall[Option[FileMetadata]] =
+    AsyncCall.defer {
+      execGETRichCall(
+        EndPoint.files,
+        Some(PathSegment(fileId)),
+        extraHeaders = fileBetaHeaders
+      ).map { response =>
+        handleNotFoundAndError(response).map(
+          _.asSafeJson[FileMetadata]
+        )
+      }
     }
-  }
 
   override def downloadFile(
     fileId: String
-  ): Future[Option[AsyncStream[Bytes]]] = PathSegment.inFuture {
-    execGETStream(
-      EndPoint.files,
-      Some(s"${PathSegment(fileId)}/content"),
-      extraHeaders = fileBetaHeaders
-    )
-  }
+  ): Future[Option[AsyncStream[Bytes]]] =
+    downloadFileCall(fileId).toFuture
+
+  override def downloadFileCall(
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.defer {
+      streamDownloadCall(
+        EndPoint.files,
+        "GET",
+        Some(s"${PathSegment(fileId)}/content"),
+        extraHeaders = fileBetaHeaders
+      )
+    }
 
   override def deleteFile(
     fileId: String
-  ): Future[FileDeleteResponse] = PathSegment.inFuture {
-    execDELETE(
-      EndPoint.files,
-      Some(PathSegment(fileId)),
-      extraHeaders = fileBetaHeaders
-    ).map(
-      _.asSafeJson[FileDeleteResponse]
-    )
-  }
+  ): Future[FileDeleteResponse] =
+    deleteFileCall(fileId).toFuture
+
+  override def deleteFileCall(
+    fileId: String
+  ): AsyncCall[FileDeleteResponse] =
+    AsyncCall.defer {
+      execDELETECall(
+        EndPoint.files,
+        Some(PathSegment(fileId)),
+        extraHeaders = fileBetaHeaders
+      ).map(
+        _.asSafeJson[FileDeleteResponse]
+      )
+    }
 
   // ============================================================================
   // Managed Agents — agents
@@ -452,26 +597,35 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createAgent(
     settings: AnthropicCreateAgentSettings
-  ): Future[Agent] = {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.name -> Some(JsString(settings.name)),
-      Param.model -> Some(Json.toJson(settings.model)),
-      Param.description -> settings.description.map(JsString),
-      Param.system -> settings.system.map(JsString),
-      Param.tools -> optSeq(settings.tools),
-      Param.mcp_servers -> optSeq(settings.mcpServers),
-      Param.skills -> optSeq(settings.skills),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None),
-      Param.multiagent -> settings.multiagent.map(Json.toJson(_))
-    )
+  ): Future[Agent] =
+    createAgentCall(settings).toFuture
 
-    execPOST(
-      EndPoint.agents,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Agent])
-  }
+  override def createAgentCall(
+    settings: AnthropicCreateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      {
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.name -> Some(JsString(settings.name)),
+          Param.model -> Some(Json.toJson(settings.model)),
+          Param.description -> settings.description.map(JsString),
+          Param.system -> settings.system.map(JsString),
+          Param.tools -> optSeq(settings.tools),
+          Param.mcp_servers -> optSeq(settings.mcpServers),
+          Param.skills -> optSeq(settings.skills),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None),
+          Param.multiagent -> settings.multiagent.map(Json.toJson(_))
+        )
+
+        execPOSTCall(
+          EndPoint.agents,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[Agent])
+      }
+    }
 
   override def listAgents(
     limit: Option[Int],
@@ -479,85 +633,125 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     createdAtGte: Option[String],
     createdAtLte: Option[String],
     includeArchived: Option[Boolean]
-  ): Future[PagedResponse[Agent]] = {
-    val queryParams = Seq(
-      Param.limit -> limit.map(_.toString),
-      Param.page -> page,
-      Param.created_at_gte -> createdAtGte,
-      Param.created_at_lte -> createdAtLte,
-      Param.include_archived -> includeArchived.map(_.toString)
-    )
+  ): Future[PagedResponse[Agent]] =
+    listAgentsCall(limit, page, createdAtGte, createdAtLte, includeArchived).toFuture
 
-    execGET(
-      EndPoint.agents,
-      params = queryParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Agent]])
-  }
+  override def listAgentsCall(
+    limit: Option[Int],
+    page: Option[String],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    includeArchived: Option[Boolean]
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page,
+          Param.created_at_gte -> createdAtGte,
+          Param.created_at_lte -> createdAtLte,
+          Param.include_archived -> includeArchived.map(_.toString)
+        )
+
+        execGETCall(
+          EndPoint.agents,
+          params = queryParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[PagedResponse[Agent]])
+      }
+    }
 
   override def getAgent(
     agentId: String,
     version: Option[Int]
-  ): Future[Agent] = PathSegment.inFuture {
-    execGET(
-      EndPoint.agents,
-      Some(PathSegment(agentId)),
-      params = Seq(Param.version -> version.map(_.toString)),
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Agent])
-  }
+  ): Future[Agent] =
+    getAgentCall(agentId, version).toFuture
+
+  override def getAgentCall(
+    agentId: String,
+    version: Option[Int]
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.agents,
+        Some(PathSegment(agentId)),
+        params = Seq(Param.version -> version.map(_.toString)),
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Agent])
+    }
 
   override def updateAgent(
     agentId: String,
     settings: AnthropicUpdateAgentSettings
-  ): Future[Agent] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.version -> Some(JsNumber(settings.version)),
-      Param.name -> settings.name.map(JsString),
-      Param.description -> settings.description.map(JsString),
-      Param.system -> settings.system.map(JsString),
-      Param.model -> settings.model.map(Json.toJson(_)),
-      Param.tools -> settings.tools.map(Json.toJson(_)),
-      Param.mcp_servers -> settings.mcpServers.map(Json.toJson(_)),
-      Param.skills -> settings.skills.map(Json.toJson(_)),
-      Param.metadata -> settings.metadata.map(metadataPatchJson),
-      Param.multiagent -> settings.multiagent.map(Json.toJson(_))
-    )
+  ): Future[Agent] =
+    updateAgentCall(agentId, settings).toFuture
 
-    execPOST(
-      EndPoint.agents,
-      Some(PathSegment(agentId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Agent])
-  }
+  override def updateAgentCall(
+    agentId: String,
+    settings: AnthropicUpdateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.version -> Some(JsNumber(settings.version)),
+        Param.name -> settings.name.map(JsString),
+        Param.description -> settings.description.map(JsString),
+        Param.system -> settings.system.map(JsString),
+        Param.model -> settings.model.map(Json.toJson(_)),
+        Param.tools -> settings.tools.map(Json.toJson(_)),
+        Param.mcp_servers -> settings.mcpServers.map(Json.toJson(_)),
+        Param.skills -> settings.skills.map(Json.toJson(_)),
+        Param.metadata -> settings.metadata.map(metadataPatchJson),
+        Param.multiagent -> settings.multiagent.map(Json.toJson(_))
+      )
 
-  override def archiveAgent(agentId: String): Future[Agent] = PathSegment.inFuture {
-    execPOST(
-      EndPoint.agents,
-      Some(s"${PathSegment(agentId)}/archive"),
-      bodyParams = Nil,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Agent])
-  }
+      execPOSTCall(
+        EndPoint.agents,
+        Some(PathSegment(agentId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Agent])
+    }
+
+  override def archiveAgent(agentId: String): Future[Agent] =
+    archiveAgentCall(agentId).toFuture
+
+  override def archiveAgentCall(
+    agentId: String
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.agents,
+        Some(s"${PathSegment(agentId)}/archive"),
+        bodyParams = Nil,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Agent])
+    }
 
   override def listAgentVersions(
     agentId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Agent]] = PathSegment.inFuture {
-    val queryParams = Seq(
-      Param.limit -> limit.map(_.toString),
-      Param.page -> page
-    )
+  ): Future[PagedResponse[Agent]] =
+    listAgentVersionsCall(agentId, limit, page).toFuture
 
-    execGET(
-      EndPoint.agents,
-      Some(s"${PathSegment(agentId)}/versions"),
-      params = queryParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Agent]])
-  }
+  override def listAgentVersionsCall(
+    agentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.defer {
+      val queryParams = Seq(
+        Param.limit -> limit.map(_.toString),
+        Param.page -> page
+      )
+
+      execGETCall(
+        EndPoint.agents,
+        Some(s"${PathSegment(agentId)}/versions"),
+        params = queryParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[PagedResponse[Agent]])
+    }
 
   // Serialize a sequence as a JSON array body param only when non-empty.
   private def optSeq[T](
@@ -577,44 +771,68 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createEnvironment(
     settings: AnthropicCreateEnvironmentSettings
-  ): Future[Environment] = {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.name -> Some(JsString(settings.name)),
-      Param.config -> settings.config.map(Json.toJson(_)),
-      Param.description -> settings.description.map(JsString),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None),
-      Param.scope -> settings.scope.map(Json.toJson(_))
-    )
+  ): Future[Environment] =
+    createEnvironmentCall(settings).toFuture
 
-    execPOST(
-      EndPoint.environments,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Environment])
-  }
+  override def createEnvironmentCall(
+    settings: AnthropicCreateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      {
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.name -> Some(JsString(settings.name)),
+          Param.config -> settings.config.map(Json.toJson(_)),
+          Param.description -> settings.description.map(JsString),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None),
+          Param.scope -> settings.scope.map(Json.toJson(_))
+        )
+
+        execPOSTCall(
+          EndPoint.environments,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[Environment])
+      }
+    }
 
   override def listEnvironments(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Environment]] = {
-    val queryParams = Seq(
-      Param.include_archived -> includeArchived.map(_.toString),
-      Param.limit -> limit.map(_.toString),
-      Param.page -> page
-    )
+  ): Future[PagedResponse[Environment]] =
+    listEnvironmentsCall(includeArchived, limit, page).toFuture
 
-    execGET(
-      EndPoint.environments,
-      params = queryParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Environment]])
-  }
+  override def listEnvironmentsCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Environment]] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.include_archived -> includeArchived.map(_.toString),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        )
+
+        execGETCall(
+          EndPoint.environments,
+          params = queryParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[PagedResponse[Environment]])
+      }
+    }
 
   override def getEnvironment(environmentId: String): Future[Environment] =
-    PathSegment.inFuture {
-      execGET(
+    getEnvironmentCall(environmentId).toFuture
+
+  override def getEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.environments,
         Some(PathSegment(environmentId)),
         extraHeaders = managedAgentsHeaders
@@ -624,28 +842,40 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def updateEnvironment(
     environmentId: String,
     settings: AnthropicUpdateEnvironmentSettings
-  ): Future[Environment] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.config -> settings.config.map(Json.toJson(_)),
-      Param.name -> settings.name.map(JsString),
-      Param.description -> settings.description.map(JsString),
-      Param.metadata -> settings.metadata.map(metadataPatchJson),
-      Param.scope -> settings.scope.map(Json.toJson(_))
-    )
+  ): Future[Environment] =
+    updateEnvironmentCall(environmentId, settings).toFuture
 
-    execPOST(
-      EndPoint.environments,
-      Some(PathSegment(environmentId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Environment])
-  }
+  override def updateEnvironmentCall(
+    environmentId: String,
+    settings: AnthropicUpdateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.config -> settings.config.map(Json.toJson(_)),
+        Param.name -> settings.name.map(JsString),
+        Param.description -> settings.description.map(JsString),
+        Param.metadata -> settings.metadata.map(metadataPatchJson),
+        Param.scope -> settings.scope.map(Json.toJson(_))
+      )
+
+      execPOSTCall(
+        EndPoint.environments,
+        Some(PathSegment(environmentId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Environment])
+    }
 
   override def deleteEnvironment(
     environmentId: String
   ): Future[EnvironmentDeleteResponse] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteEnvironmentCall(environmentId).toFuture
+
+  override def deleteEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[EnvironmentDeleteResponse] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.environments,
         Some(PathSegment(environmentId)),
         extraHeaders = managedAgentsHeaders
@@ -653,8 +883,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def archiveEnvironment(environmentId: String): Future[Environment] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveEnvironmentCall(environmentId).toFuture
+
+  override def archiveEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/archive"),
         bodyParams = Nil,
@@ -669,8 +904,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[SelfHostedWork]] =
-    PathSegment.inFuture {
-      execGET(
+    listWorkCall(environmentId, limit, page).toFuture
+
+  override def listWorkCall(
+    environmentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SelfHostedWork]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work"),
         params = Seq(Param.limit -> limit.map(_.toString), Param.page -> page),
@@ -682,8 +924,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork] =
-    PathSegment.inFuture {
-      execGET(
+    getWorkCall(environmentId, workId).toFuture
+
+  override def getWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/${PathSegment(workId)}"),
         extraHeaders = managedAgentsHeaders
@@ -695,26 +943,41 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     blockMs: Option[Int],
     reclaimOlderThanMs: Option[Int],
     workerId: Option[String]
-  ): Future[SelfHostedWork] = PathSegment.inFuture {
-    val headers =
-      managedAgentsHeaders ++ workerId.map(id => ("Anthropic-Worker-ID", id)).toSeq
-    execGET(
-      EndPoint.environments,
-      Some(s"${PathSegment(environmentId)}/work/poll"),
-      params = Seq(
-        Param.block_ms -> blockMs.map(_.toString),
-        Param.reclaim_older_than_ms -> reclaimOlderThanMs.map(_.toString)
-      ),
-      extraHeaders = headers
-    ).map(_.asSafeJson[SelfHostedWork])
-  }
+  ): Future[SelfHostedWork] =
+    pollWorkCall(environmentId, blockMs, reclaimOlderThanMs, workerId).toFuture
+
+  override def pollWorkCall(
+    environmentId: String,
+    blockMs: Option[Int],
+    reclaimOlderThanMs: Option[Int],
+    workerId: Option[String]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      val headers =
+        managedAgentsHeaders ++ workerId.map(id => ("Anthropic-Worker-ID", id)).toSeq
+      execGETCall(
+        EndPoint.environments,
+        Some(s"${PathSegment(environmentId)}/work/poll"),
+        params = Seq(
+          Param.block_ms -> blockMs.map(_.toString),
+          Param.reclaim_older_than_ms -> reclaimOlderThanMs.map(_.toString)
+        ),
+        extraHeaders = headers
+      ).map(_.asSafeJson[SelfHostedWork])
+    }
 
   override def acknowledgeWork(
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork] =
-    PathSegment.inFuture {
-      execPOST(
+    acknowledgeWorkCall(environmentId, workId).toFuture
+
+  override def acknowledgeWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/${PathSegment(workId)}/ack"),
         bodyParams = Nil,
@@ -728,8 +991,21 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     desiredTtlSeconds: Option[Int],
     expectedLastHeartbeat: Option[String]
   ): Future[WorkHeartbeatResponse] =
-    PathSegment.inFuture {
-      execPOST(
+    recordWorkHeartbeatCall(
+      environmentId,
+      workId,
+      desiredTtlSeconds,
+      expectedLastHeartbeat
+    ).toFuture
+
+  override def recordWorkHeartbeatCall(
+    environmentId: String,
+    workId: String,
+    desiredTtlSeconds: Option[Int],
+    expectedLastHeartbeat: Option[String]
+  ): AsyncCall[WorkHeartbeatResponse] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/${PathSegment(workId)}/heartbeat"),
         params = Seq(
@@ -746,8 +1022,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     workId: String,
     force: Option[Boolean]
   ): Future[SelfHostedWork] =
-    PathSegment.inFuture {
-      execPOST(
+    stopWorkCall(environmentId, workId, force).toFuture
+
+  override def stopWorkCall(
+    environmentId: String,
+    workId: String,
+    force: Option[Boolean]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/${PathSegment(workId)}/stop"),
         bodyParams = Seq(Param.force -> force.map(JsBoolean(_))),
@@ -760,8 +1043,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     workId: String,
     metadata: Map[String, Option[String]]
   ): Future[SelfHostedWork] =
-    PathSegment.inFuture {
-      execPOST(
+    updateWorkCall(environmentId, workId, metadata).toFuture
+
+  override def updateWorkCall(
+    environmentId: String,
+    workId: String,
+    metadata: Map[String, Option[String]]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/${PathSegment(workId)}"),
         bodyParams = Seq(Param.metadata -> Some(metadataPatchJson(metadata))),
@@ -770,8 +1060,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def getWorkQueueStats(environmentId: String): Future[WorkQueueStats] =
-    PathSegment.inFuture {
-      execGET(
+    getWorkQueueStatsCall(environmentId).toFuture
+
+  override def getWorkQueueStatsCall(
+    environmentId: String
+  ): AsyncCall[WorkQueueStats] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.environments,
         Some(s"${PathSegment(environmentId)}/work/stats"),
         extraHeaders = managedAgentsHeaders
@@ -784,30 +1079,40 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createSession(
     settings: AnthropicCreateSessionSettings
-  ): Future[Session] = {
-    // agent: bare string id, or {type:agent, id, version} when a version is pinned.
-    val agentJson: JsValue = settings.agentVersion match {
-      case Some(v) => Json.obj("type" -> "agent", "id" -> settings.agentId, "version" -> v)
-      case None    => JsString(settings.agentId)
+  ): Future[Session] =
+    createSessionCall(settings).toFuture
+
+  override def createSessionCall(
+    settings: AnthropicCreateSessionSettings
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      {
+        // agent: bare string id, or {type:agent, id, version} when a version is pinned.
+        val agentJson: JsValue = settings.agentVersion match {
+          case Some(v) => Json.obj("type" -> "agent", "id" -> settings.agentId, "version" -> v)
+          case None    => JsString(settings.agentId)
+        }
+
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.agent -> Some(agentJson),
+          Param.environment_id -> Some(JsString(settings.environmentId)),
+          Param.title -> settings.title.map(JsString),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None),
+          Param.resources -> optSeq(settings.resources),
+          Param.vault_ids -> (if (settings.vaultIds.nonEmpty)
+                                Some(Json.toJson(settings.vaultIds))
+                              else None)
+        )
+
+        execPOSTCall(
+          EndPoint.sessions,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[Session])
+      }
     }
-
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.agent -> Some(agentJson),
-      Param.environment_id -> Some(JsString(settings.environmentId)),
-      Param.title -> settings.title.map(JsString),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None),
-      Param.resources -> optSeq(settings.resources),
-      Param.vault_ids -> (if (settings.vaultIds.nonEmpty) Some(Json.toJson(settings.vaultIds))
-                          else None)
-    )
-
-    execPOST(
-      EndPoint.sessions,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Session])
-  }
 
   override def listSessions(
     agentId: Option[String],
@@ -821,30 +1126,65 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Session]] = {
-    val queryParams = Seq(
-      Param.agent_id -> agentId,
-      Param.agent_version -> agentVersion.map(_.toString),
-      Param.deployment_id -> deploymentId,
-      Param.memory_store_id -> memoryStoreId,
-      Param.created_at_gte -> createdAtGte,
-      Param.created_at_lte -> createdAtLte,
-      Param.order -> order,
-      Param.include_archived -> includeArchived.map(_.toString),
-      Param.limit -> limit.map(_.toString),
-      Param.page -> page
-    ) ++ statuses.map(s => Param.statuses -> Some(s.toString))
+  ): Future[PagedResponse[Session]] =
+    listSessionsCall(
+      agentId,
+      agentVersion,
+      deploymentId,
+      memoryStoreId,
+      statuses,
+      createdAtGte,
+      createdAtLte,
+      order,
+      includeArchived,
+      limit,
+      page
+    ).toFuture
 
-    execGET(
-      EndPoint.sessions,
-      params = queryParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Session]])
-  }
+  override def listSessionsCall(
+    agentId: Option[String],
+    agentVersion: Option[Int],
+    deploymentId: Option[String],
+    memoryStoreId: Option[String],
+    statuses: Seq[SessionStatus],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    order: Option[String],
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Session]] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.agent_id -> agentId,
+          Param.agent_version -> agentVersion.map(_.toString),
+          Param.deployment_id -> deploymentId,
+          Param.memory_store_id -> memoryStoreId,
+          Param.created_at_gte -> createdAtGte,
+          Param.created_at_lte -> createdAtLte,
+          Param.order -> order,
+          Param.include_archived -> includeArchived.map(_.toString),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        ) ++ statuses.map(s => Param.statuses -> Some(s.toString))
+
+        execGETCall(
+          EndPoint.sessions,
+          params = queryParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[PagedResponse[Session]])
+      }
+    }
 
   override def getSession(sessionId: String): Future[Session] =
-    PathSegment.inFuture {
-      execGET(
+    getSessionCall(sessionId).toFuture
+
+  override def getSessionCall(
+    sessionId: String
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(PathSegment(sessionId)),
         extraHeaders = managedAgentsHeaders
@@ -854,25 +1194,37 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def updateSession(
     sessionId: String,
     settings: AnthropicUpdateSessionSettings
-  ): Future[Session] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.title -> settings.title.map(JsString),
-      Param.metadata -> settings.metadata.map(metadataPatchJson),
-      Param.agent -> settings.agent.map(Json.toJson(_)),
-      Param.vault_ids -> settings.vaultIds.map(Json.toJson(_))
-    )
+  ): Future[Session] =
+    updateSessionCall(sessionId, settings).toFuture
 
-    execPOST(
-      EndPoint.sessions,
-      Some(PathSegment(sessionId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Session])
-  }
+  override def updateSessionCall(
+    sessionId: String,
+    settings: AnthropicUpdateSessionSettings
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.title -> settings.title.map(JsString),
+        Param.metadata -> settings.metadata.map(metadataPatchJson),
+        Param.agent -> settings.agent.map(Json.toJson(_)),
+        Param.vault_ids -> settings.vaultIds.map(Json.toJson(_))
+      )
+
+      execPOSTCall(
+        EndPoint.sessions,
+        Some(PathSegment(sessionId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Session])
+    }
 
   override def deleteSession(sessionId: String): Future[SessionDeleteResponse] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteSessionCall(sessionId).toFuture
+
+  override def deleteSessionCall(
+    sessionId: String
+  ): AsyncCall[SessionDeleteResponse] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.sessions,
         Some(PathSegment(sessionId)),
         extraHeaders = managedAgentsHeaders
@@ -880,8 +1232,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def archiveSession(sessionId: String): Future[Session] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveSessionCall(sessionId).toFuture
+
+  override def archiveSessionCall(
+    sessionId: String
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/archive"),
         bodyParams = Nil,
@@ -894,23 +1251,37 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def sendSessionEvents(
     sessionId: String,
     events: Seq[SessionEvent]
-  ): Future[Unit] = PathSegment.inFuture {
-    val body = Json.obj("events" -> JsArray(events.map(Json.toJson(_))))
-    execPOSTBody(
-      EndPoint.sessions,
-      Some(s"${PathSegment(sessionId)}/events"),
-      body = body,
-      extraHeaders = managedAgentsHeaders
-    ).map(_ => ())
-  }
+  ): Future[Unit] =
+    sendSessionEventsCall(sessionId, events).toFuture
+
+  override def sendSessionEventsCall(
+    sessionId: String,
+    events: Seq[SessionEvent]
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      val body = Json.obj("events" -> JsArray(events.map(Json.toJson(_))))
+      execPOSTBodyCall(
+        EndPoint.sessions,
+        Some(s"${PathSegment(sessionId)}/events"),
+        body = body,
+        extraHeaders = managedAgentsHeaders
+      ).map(_ => ())
+    }
 
   override def listSessionEvents(
     sessionId: String,
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[SessionEventEnvelope]] =
-    PathSegment.inFuture {
-      execGET(
+    listSessionEventsCall(sessionId, limit, page).toFuture
+
+  override def listSessionEventsCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionEventEnvelope]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/events"),
         params = Seq(Param.limit -> limit.map(_.toString), Param.page -> page),
@@ -927,8 +1298,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def subscribeSessionEvents(
     sessionId: String
   ): Future[AsyncStream[SessionEventEnvelope]] =
-    PathSegment.inFuture(
-      sessionEventFrames(sessionId).preflight.map(sessionEventEnvelopes)
+    subscribeSessionEventsCall(sessionId).toFuture
+
+  override def subscribeSessionEventsCall(
+    sessionId: String
+  ): AsyncCall[AsyncStream[SessionEventEnvelope]] =
+    // per run (a refused id fails the call); native on zio-http - interrupting the call before
+    // the first frame arrived aborts the subscription
+    AsyncCall.defer(
+      sessionEventFrames(sessionId).preflightCall.map(sessionEventEnvelopes)
     )
 
   // Raw SSE parsing instead of execJsonStream: the managed-agents stream sends frames without a
@@ -964,8 +1342,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     sessionId: String,
     resource: SessionResource
   ): Future[SessionResource] =
-    PathSegment.inFuture {
-      execPOSTBody(
+    addSessionResourceCall(sessionId, resource).toFuture
+
+  override def addSessionResourceCall(
+    sessionId: String,
+    resource: SessionResource
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      execPOSTBodyCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/resources"),
         body = Json.toJson(resource),
@@ -978,8 +1362,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[SessionResource]] =
-    PathSegment.inFuture {
-      execGET(
+    listSessionResourcesCall(sessionId, limit, page).toFuture
+
+  override def listSessionResourcesCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionResource]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/resources"),
         params = Seq(Param.limit -> limit.map(_.toString), Param.page -> page),
@@ -991,8 +1382,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     sessionId: String,
     resourceId: String
   ): Future[SessionResource] =
-    PathSegment.inFuture {
-      execGET(
+    getSessionResourceCall(sessionId, resourceId).toFuture
+
+  override def getSessionResourceCall(
+    sessionId: String,
+    resourceId: String
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/resources/${PathSegment(resourceId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1004,8 +1401,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     resourceId: String,
     authorizationToken: String
   ): Future[SessionResource] =
-    PathSegment.inFuture {
-      execPOSTBody(
+    updateSessionResourceCall(sessionId, resourceId, authorizationToken).toFuture
+
+  override def updateSessionResourceCall(
+    sessionId: String,
+    resourceId: String,
+    authorizationToken: String
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      execPOSTBodyCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/resources/${PathSegment(resourceId)}"),
         body = Json.obj("authorization_token" -> authorizationToken),
@@ -1017,8 +1421,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     sessionId: String,
     resourceId: String
   ): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteSessionResourceCall(sessionId, resourceId).toFuture
+
+  override def deleteSessionResourceCall(
+    sessionId: String,
+    resourceId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/resources/${PathSegment(resourceId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1032,8 +1442,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[SessionThread]] =
-    PathSegment.inFuture {
-      execGET(
+    listSessionThreadsCall(sessionId, limit, page).toFuture
+
+  override def listSessionThreadsCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionThread]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/threads"),
         params = Seq(Param.limit -> limit.map(_.toString), Param.page -> page),
@@ -1045,8 +1462,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     sessionId: String,
     threadId: String
   ): Future[SessionThread] =
-    PathSegment.inFuture {
-      execGET(
+    getSessionThreadCall(sessionId, threadId).toFuture
+
+  override def getSessionThreadCall(
+    sessionId: String,
+    threadId: String
+  ): AsyncCall[SessionThread] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/threads/${PathSegment(threadId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1057,8 +1480,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     sessionId: String,
     threadId: String
   ): Future[SessionThread] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveSessionThreadCall(sessionId, threadId).toFuture
+
+  override def archiveSessionThreadCall(
+    sessionId: String,
+    threadId: String
+  ): AsyncCall[SessionThread] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.sessions,
         Some(s"${PathSegment(sessionId)}/threads/${PathSegment(threadId)}/archive"),
         bodyParams = Nil,
@@ -1082,27 +1511,37 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createDeployment(
     settings: AnthropicCreateDeploymentSettings
-  ): Future[Deployment] = {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.agent -> Some(agentRefJson(settings.agentId, settings.agentVersion)),
-      Param.environment_id -> Some(JsString(settings.environmentId)),
-      Param.name -> Some(JsString(settings.name)),
-      Param.initial_events -> Some(Json.toJson(settings.initialEvents)),
-      Param.description -> settings.description.map(JsString),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None),
-      Param.resources -> optSeq(settings.resources),
-      Param.schedule -> settings.schedule.map(Json.toJson(_)),
-      Param.vault_ids -> (if (settings.vaultIds.nonEmpty) Some(Json.toJson(settings.vaultIds))
-                          else None)
-    )
+  ): Future[Deployment] =
+    createDeploymentCall(settings).toFuture
 
-    execPOST(
-      EndPoint.deployments,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Deployment])
-  }
+  override def createDeploymentCall(
+    settings: AnthropicCreateDeploymentSettings
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      {
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.agent -> Some(agentRefJson(settings.agentId, settings.agentVersion)),
+          Param.environment_id -> Some(JsString(settings.environmentId)),
+          Param.name -> Some(JsString(settings.name)),
+          Param.initial_events -> Some(Json.toJson(settings.initialEvents)),
+          Param.description -> settings.description.map(JsString),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None),
+          Param.resources -> optSeq(settings.resources),
+          Param.schedule -> settings.schedule.map(Json.toJson(_)),
+          Param.vault_ids -> (if (settings.vaultIds.nonEmpty)
+                                Some(Json.toJson(settings.vaultIds))
+                              else None)
+        )
+
+        execPOSTCall(
+          EndPoint.deployments,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[Deployment])
+      }
+    }
 
   override def listDeployments(
     agentId: Option[String],
@@ -1112,27 +1551,54 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Deployment]] = {
-    val queryParams = Seq(
-      Param.agent_id -> agentId,
-      Param.status -> status,
-      Param.created_at_gte -> createdAtGte,
-      Param.created_at_lte -> createdAtLte,
-      Param.include_archived -> includeArchived.map(_.toString),
-      Param.limit -> limit.map(_.toString),
-      Param.page -> page
-    )
+  ): Future[PagedResponse[Deployment]] =
+    listDeploymentsCall(
+      agentId,
+      status,
+      createdAtGte,
+      createdAtLte,
+      includeArchived,
+      limit,
+      page
+    ).toFuture
 
-    execGET(
-      EndPoint.deployments,
-      params = queryParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Deployment]])
-  }
+  override def listDeploymentsCall(
+    agentId: Option[String],
+    status: Option[String],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Deployment]] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          Param.agent_id -> agentId,
+          Param.status -> status,
+          Param.created_at_gte -> createdAtGte,
+          Param.created_at_lte -> createdAtLte,
+          Param.include_archived -> includeArchived.map(_.toString),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        )
+
+        execGETCall(
+          EndPoint.deployments,
+          params = queryParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[PagedResponse[Deployment]])
+      }
+    }
 
   override def getDeployment(deploymentId: String): Future[Deployment] =
-    PathSegment.inFuture {
-      execGET(
+    getDeploymentCall(deploymentId).toFuture
+
+  override def getDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.deployments,
         Some(PathSegment(deploymentId)),
         extraHeaders = managedAgentsHeaders
@@ -1142,31 +1608,43 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def updateDeployment(
     deploymentId: String,
     settings: AnthropicUpdateDeploymentSettings
-  ): Future[Deployment] = PathSegment.inFuture {
-    val agentJson = settings.agentId.map(agentRefJson(_, settings.agentVersion))
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.agent -> agentJson,
-      Param.environment_id -> settings.environmentId.map(JsString),
-      Param.name -> settings.name.map(JsString),
-      Param.description -> settings.description.map(JsString),
-      Param.initial_events -> settings.initialEvents.map(Json.toJson(_)),
-      Param.metadata -> settings.metadata.map(metadataPatchJson),
-      Param.resources -> settings.resources.map(Json.toJson(_)),
-      Param.schedule -> settings.schedule.map(Json.toJson(_)),
-      Param.vault_ids -> settings.vaultIds.map(Json.toJson(_))
-    )
+  ): Future[Deployment] =
+    updateDeploymentCall(deploymentId, settings).toFuture
 
-    execPOST(
-      EndPoint.deployments,
-      Some(PathSegment(deploymentId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Deployment])
-  }
+  override def updateDeploymentCall(
+    deploymentId: String,
+    settings: AnthropicUpdateDeploymentSettings
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      val agentJson = settings.agentId.map(agentRefJson(_, settings.agentVersion))
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.agent -> agentJson,
+        Param.environment_id -> settings.environmentId.map(JsString),
+        Param.name -> settings.name.map(JsString),
+        Param.description -> settings.description.map(JsString),
+        Param.initial_events -> settings.initialEvents.map(Json.toJson(_)),
+        Param.metadata -> settings.metadata.map(metadataPatchJson),
+        Param.resources -> settings.resources.map(Json.toJson(_)),
+        Param.schedule -> settings.schedule.map(Json.toJson(_)),
+        Param.vault_ids -> settings.vaultIds.map(Json.toJson(_))
+      )
+
+      execPOSTCall(
+        EndPoint.deployments,
+        Some(PathSegment(deploymentId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Deployment])
+    }
 
   override def archiveDeployment(deploymentId: String): Future[Deployment] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveDeploymentCall(deploymentId).toFuture
+
+  override def archiveDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.deployments,
         Some(s"${PathSegment(deploymentId)}/archive"),
         bodyParams = Nil,
@@ -1175,8 +1653,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def pauseDeployment(deploymentId: String): Future[Deployment] =
-    PathSegment.inFuture {
-      execPOST(
+    pauseDeploymentCall(deploymentId).toFuture
+
+  override def pauseDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.deployments,
         Some(s"${PathSegment(deploymentId)}/pause"),
         bodyParams = Nil,
@@ -1185,8 +1668,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def unpauseDeployment(deploymentId: String): Future[Deployment] =
-    PathSegment.inFuture {
-      execPOST(
+    unpauseDeploymentCall(deploymentId).toFuture
+
+  override def unpauseDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.deployments,
         Some(s"${PathSegment(deploymentId)}/unpause"),
         bodyParams = Nil,
@@ -1195,8 +1683,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def runDeployment(deploymentId: String): Future[DeploymentRun] =
-    PathSegment.inFuture {
-      execPOST(
+    runDeploymentCall(deploymentId).toFuture
+
+  override def runDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[DeploymentRun] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.deployments,
         Some(s"${PathSegment(deploymentId)}/run"),
         bodyParams = Nil,
@@ -1209,51 +1702,83 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[DeploymentRun]] =
-    execGET(
-      EndPoint.deployment_runs,
-      params = Seq(
-        Param.deployment_id -> Some(deploymentId),
-        Param.limit -> limit.map(_.toString),
-        Param.page -> page
-      ),
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[DeploymentRun]])
+    listDeploymentRunsCall(deploymentId, limit, page).toFuture
+
+  override def listDeploymentRunsCall(
+    deploymentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[DeploymentRun]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.deployment_runs,
+        params = Seq(
+          Param.deployment_id -> Some(deploymentId),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        ),
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[PagedResponse[DeploymentRun]])
+    }
 
   // ============================================================================
   // Managed Agents — vaults
   // ============================================================================
 
-  override def createVault(settings: AnthropicCreateVaultSettings): Future[Vault] = {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.display_name -> Some(JsString(settings.displayName)),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None)
-    )
-    execPOST(
-      EndPoint.vaults,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Vault])
-  }
+  override def createVault(settings: AnthropicCreateVaultSettings): Future[Vault] =
+    createVaultCall(settings).toFuture
+
+  override def createVaultCall(
+    settings: AnthropicCreateVaultSettings
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      {
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.display_name -> Some(JsString(settings.displayName)),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None)
+        )
+        execPOSTCall(
+          EndPoint.vaults,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[Vault])
+      }
+    }
 
   override def listVaults(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[Vault]] =
-    execGET(
-      EndPoint.vaults,
-      params = Seq(
-        Param.include_archived -> includeArchived.map(_.toString),
-        Param.limit -> limit.map(_.toString),
-        Param.page -> page
-      ),
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[Vault]])
+    listVaultsCall(includeArchived, limit, page).toFuture
+
+  override def listVaultsCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Vault]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.vaults,
+        params = Seq(
+          Param.include_archived -> includeArchived.map(_.toString),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        ),
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[PagedResponse[Vault]])
+    }
 
   override def getVault(vaultId: String): Future[Vault] =
-    PathSegment.inFuture {
-      execGET(
+    getVaultCall(vaultId).toFuture
+
+  override def getVaultCall(
+    vaultId: String
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.vaults,
         Some(PathSegment(vaultId)),
         extraHeaders = managedAgentsHeaders
@@ -1263,22 +1788,34 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def updateVault(
     vaultId: String,
     settings: AnthropicUpdateVaultSettings
-  ): Future[Vault] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.display_name -> settings.displayName.map(JsString),
-      Param.metadata -> settings.metadata.map(metadataPatchJson)
-    )
-    execPOST(
-      EndPoint.vaults,
-      Some(PathSegment(vaultId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Vault])
-  }
+  ): Future[Vault] =
+    updateVaultCall(vaultId, settings).toFuture
+
+  override def updateVaultCall(
+    vaultId: String,
+    settings: AnthropicUpdateVaultSettings
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.display_name -> settings.displayName.map(JsString),
+        Param.metadata -> settings.metadata.map(metadataPatchJson)
+      )
+      execPOSTCall(
+        EndPoint.vaults,
+        Some(PathSegment(vaultId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Vault])
+    }
 
   override def deleteVault(vaultId: String): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteVaultCall(vaultId).toFuture
+
+  override def deleteVaultCall(
+    vaultId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.vaults,
         Some(PathSegment(vaultId)),
         extraHeaders = managedAgentsHeaders
@@ -1286,8 +1823,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def archiveVault(vaultId: String): Future[Vault] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveVaultCall(vaultId).toFuture
+
+  override def archiveVaultCall(
+    vaultId: String
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.vaults,
         Some(s"${PathSegment(vaultId)}/archive"),
         bodyParams = Nil,
@@ -1300,20 +1842,27 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def createCredential(
     vaultId: String,
     settings: AnthropicCreateCredentialSettings
-  ): Future[Credential] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.auth -> Some(Json.toJson(settings.auth)),
-      Param.display_name -> settings.displayName.map(JsString),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None)
-    )
-    execPOST(
-      EndPoint.vaults,
-      Some(s"${PathSegment(vaultId)}/credentials"),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Credential])
-  }
+  ): Future[Credential] =
+    createCredentialCall(vaultId, settings).toFuture
+
+  override def createCredentialCall(
+    vaultId: String,
+    settings: AnthropicCreateCredentialSettings
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.auth -> Some(Json.toJson(settings.auth)),
+        Param.display_name -> settings.displayName.map(JsString),
+        Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
+                           else None)
+      )
+      execPOSTCall(
+        EndPoint.vaults,
+        Some(s"${PathSegment(vaultId)}/credentials"),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Credential])
+    }
 
   override def listCredentials(
     vaultId: String,
@@ -1321,8 +1870,16 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[Credential]] =
-    PathSegment.inFuture {
-      execGET(
+    listCredentialsCall(vaultId, includeArchived, limit, page).toFuture
+
+  override def listCredentialsCall(
+    vaultId: String,
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Credential]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.vaults,
         Some(s"${PathSegment(vaultId)}/credentials"),
         params = Seq(
@@ -1338,8 +1895,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     vaultId: String,
     credentialId: String
   ): Future[Credential] =
-    PathSegment.inFuture {
-      execGET(
+    getCredentialCall(vaultId, credentialId).toFuture
+
+  override def getCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.vaults,
         Some(s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1350,26 +1913,40 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     vaultId: String,
     credentialId: String,
     settings: AnthropicUpdateCredentialSettings
-  ): Future[Credential] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.auth -> settings.auth.map(Json.toJson(_)),
-      Param.display_name -> settings.displayName.map(JsString),
-      Param.metadata -> settings.metadata.map(metadataPatchJson)
-    )
-    execPOST(
-      EndPoint.vaults,
-      Some(s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}"),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Credential])
-  }
+  ): Future[Credential] =
+    updateCredentialCall(vaultId, credentialId, settings).toFuture
+
+  override def updateCredentialCall(
+    vaultId: String,
+    credentialId: String,
+    settings: AnthropicUpdateCredentialSettings
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.auth -> settings.auth.map(Json.toJson(_)),
+        Param.display_name -> settings.displayName.map(JsString),
+        Param.metadata -> settings.metadata.map(metadataPatchJson)
+      )
+      execPOSTCall(
+        EndPoint.vaults,
+        Some(s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}"),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Credential])
+    }
 
   override def deleteCredential(
     vaultId: String,
     credentialId: String
   ): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteCredentialCall(vaultId, credentialId).toFuture
+
+  override def deleteCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.vaults,
         Some(s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1380,8 +1957,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     vaultId: String,
     credentialId: String
   ): Future[Credential] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveCredentialCall(vaultId, credentialId).toFuture
+
+  override def archiveCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.vaults,
         Some(s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}/archive"),
         bodyParams = Nil,
@@ -1393,8 +1976,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     vaultId: String,
     credentialId: String
   ): Future[JsObject] =
-    PathSegment.inFuture {
-      execPOST(
+    mcpOAuthValidateCredentialCall(vaultId, credentialId).toFuture
+
+  override def mcpOAuthValidateCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[JsObject] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.vaults,
         Some(
           s"${PathSegment(vaultId)}/credentials/${PathSegment(credentialId)}/mcp_oauth_validate"
@@ -1410,38 +1999,61 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
 
   override def createMemoryStore(
     settings: AnthropicCreateMemoryStoreSettings
-  ): Future[MemoryStore] = {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.name -> Some(JsString(settings.name)),
-      Param.description -> settings.description.map(JsString),
-      Param.metadata -> (if (settings.metadata.nonEmpty) Some(Json.toJson(settings.metadata))
-                         else None)
-    )
-    execPOST(
-      EndPoint.memory_stores,
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[MemoryStore])
-  }
+  ): Future[MemoryStore] =
+    createMemoryStoreCall(settings).toFuture
+
+  override def createMemoryStoreCall(
+    settings: AnthropicCreateMemoryStoreSettings
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      {
+        val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+          Param.name -> Some(JsString(settings.name)),
+          Param.description -> settings.description.map(JsString),
+          Param.metadata -> (if (settings.metadata.nonEmpty)
+                               Some(Json.toJson(settings.metadata))
+                             else None)
+        )
+        execPOSTCall(
+          EndPoint.memory_stores,
+          bodyParams = bodyParams,
+          extraHeaders = managedAgentsHeaders
+        ).map(_.asSafeJson[MemoryStore])
+      }
+    }
 
   override def listMemoryStores(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[MemoryStore]] =
-    execGET(
-      EndPoint.memory_stores,
-      params = Seq(
-        Param.include_archived -> includeArchived.map(_.toString),
-        Param.limit -> limit.map(_.toString),
-        Param.page -> page
-      ),
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[PagedResponse[MemoryStore]])
+    listMemoryStoresCall(includeArchived, limit, page).toFuture
+
+  override def listMemoryStoresCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryStore]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.memory_stores,
+        params = Seq(
+          Param.include_archived -> includeArchived.map(_.toString),
+          Param.limit -> limit.map(_.toString),
+          Param.page -> page
+        ),
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[PagedResponse[MemoryStore]])
+    }
 
   override def getMemoryStore(memoryStoreId: String): Future[MemoryStore] =
-    PathSegment.inFuture {
-      execGET(
+    getMemoryStoreCall(memoryStoreId).toFuture
+
+  override def getMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.memory_stores,
         Some(PathSegment(memoryStoreId)),
         extraHeaders = managedAgentsHeaders
@@ -1451,23 +2063,35 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
   override def updateMemoryStore(
     memoryStoreId: String,
     settings: AnthropicUpdateMemoryStoreSettings
-  ): Future[MemoryStore] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.name -> settings.name.map(JsString),
-      Param.description -> settings.description.map(JsString),
-      Param.metadata -> settings.metadata.map(metadataPatchJson)
-    )
-    execPOST(
-      EndPoint.memory_stores,
-      Some(PathSegment(memoryStoreId)),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[MemoryStore])
-  }
+  ): Future[MemoryStore] =
+    updateMemoryStoreCall(memoryStoreId, settings).toFuture
+
+  override def updateMemoryStoreCall(
+    memoryStoreId: String,
+    settings: AnthropicUpdateMemoryStoreSettings
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.name -> settings.name.map(JsString),
+        Param.description -> settings.description.map(JsString),
+        Param.metadata -> settings.metadata.map(metadataPatchJson)
+      )
+      execPOSTCall(
+        EndPoint.memory_stores,
+        Some(PathSegment(memoryStoreId)),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[MemoryStore])
+    }
 
   override def deleteMemoryStore(memoryStoreId: String): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteMemoryStoreCall(memoryStoreId).toFuture
+
+  override def deleteMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.memory_stores,
         Some(PathSegment(memoryStoreId)),
         extraHeaders = managedAgentsHeaders
@@ -1475,8 +2099,13 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     }
 
   override def archiveMemoryStore(memoryStoreId: String): Future[MemoryStore] =
-    PathSegment.inFuture {
-      execPOST(
+    archiveMemoryStoreCall(memoryStoreId).toFuture
+
+  override def archiveMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/archive"),
         bodyParams = Nil,
@@ -1491,8 +2120,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     path: String,
     content: String
   ): Future[Memory] =
-    PathSegment.inFuture {
-      execPOST(
+    createMemoryCall(memoryStoreId, path, content).toFuture
+
+  override def createMemoryCall(
+    memoryStoreId: String,
+    path: String,
+    content: String
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memories"),
         bodyParams = Seq(
@@ -1513,8 +2149,29 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[MemoryEntry]] =
-    PathSegment.inFuture {
-      execGET(
+    listMemoriesCall(
+      memoryStoreId,
+      pathPrefix,
+      depth,
+      view,
+      orderBy,
+      order,
+      limit,
+      page
+    ).toFuture
+
+  override def listMemoriesCall(
+    memoryStoreId: String,
+    pathPrefix: Option[String],
+    depth: Option[Int],
+    view: Option[MemoryView],
+    orderBy: Option[String],
+    order: Option[String],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryEntry]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memories"),
         params = Seq(
@@ -1535,8 +2192,15 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     memoryId: String,
     view: Option[MemoryView]
   ): Future[Memory] =
-    PathSegment.inFuture {
-      execGET(
+    getMemoryCall(memoryStoreId, memoryId, view).toFuture
+
+  override def getMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    view: Option[MemoryView]
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memories/${PathSegment(memoryId)}"),
         params = Seq(Param.view -> view.map(_.toString)),
@@ -1550,29 +2214,46 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     content: Option[String],
     path: Option[String],
     expectedContentSha256: Option[String]
-  ): Future[Memory] = PathSegment.inFuture {
-    val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
-      Param.content -> content.map(JsString),
-      Param.path -> path.map(JsString),
-      Param.precondition -> expectedContentSha256.map(sha =>
-        Json.obj("type" -> "content_sha256", "content_sha256" -> sha)
+  ): Future[Memory] =
+    updateMemoryCall(memoryStoreId, memoryId, content, path, expectedContentSha256).toFuture
+
+  override def updateMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    content: Option[String],
+    path: Option[String],
+    expectedContentSha256: Option[String]
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      val bodyParams: Seq[(Param, Option[JsValue])] = Seq(
+        Param.content -> content.map(JsString),
+        Param.path -> path.map(JsString),
+        Param.precondition -> expectedContentSha256.map(sha =>
+          Json.obj("type" -> "content_sha256", "content_sha256" -> sha)
+        )
       )
-    )
-    execPOST(
-      EndPoint.memory_stores,
-      Some(s"${PathSegment(memoryStoreId)}/memories/${PathSegment(memoryId)}"),
-      bodyParams = bodyParams,
-      extraHeaders = managedAgentsHeaders
-    ).map(_.asSafeJson[Memory])
-  }
+      execPOSTCall(
+        EndPoint.memory_stores,
+        Some(s"${PathSegment(memoryStoreId)}/memories/${PathSegment(memoryId)}"),
+        bodyParams = bodyParams,
+        extraHeaders = managedAgentsHeaders
+      ).map(_.asSafeJson[Memory])
+    }
 
   override def deleteMemory(
     memoryStoreId: String,
     memoryId: String,
     expectedContentSha256: Option[String]
   ): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteMemoryCall(memoryStoreId, memoryId, expectedContentSha256).toFuture
+
+  override def deleteMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    expectedContentSha256: Option[String]
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memories/${PathSegment(memoryId)}"),
         params = Seq(Param.expected_content_sha256 -> expectedContentSha256),
@@ -1589,8 +2270,17 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     limit: Option[Int],
     page: Option[String]
   ): Future[PagedResponse[MemoryVersion]] =
-    PathSegment.inFuture {
-      execGET(
+    listMemoryVersionsCall(memoryStoreId, memoryId, operation, limit, page).toFuture
+
+  override def listMemoryVersionsCall(
+    memoryStoreId: String,
+    memoryId: Option[String],
+    operation: Option[MemoryVersionOperation],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryVersion]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memory_versions"),
         params = Seq(
@@ -1607,8 +2297,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     memoryStoreId: String,
     memoryVersionId: String
   ): Future[MemoryVersion] =
-    PathSegment.inFuture {
-      execGET(
+    getMemoryVersionCall(memoryStoreId, memoryVersionId).toFuture
+
+  override def getMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.memory_stores,
         Some(s"${PathSegment(memoryStoreId)}/memory_versions/${PathSegment(memoryVersionId)}"),
         extraHeaders = managedAgentsHeaders
@@ -1619,8 +2315,14 @@ private[service] trait AnthropicServiceImpl extends Anthropic {
     memoryStoreId: String,
     memoryVersionId: String
   ): Future[MemoryVersion] =
-    PathSegment.inFuture {
-      execPOST(
+    redactMemoryVersionCall(memoryStoreId, memoryVersionId).toFuture
+
+  override def redactMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.memory_stores,
         Some(
           s"${PathSegment(memoryStoreId)}/memory_versions/${PathSegment(memoryVersionId)}/redact"

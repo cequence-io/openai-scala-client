@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, JsonSchemaDef}
 import io.cequence.openaiscala.domain.{JsonSchema, UserMessage}
@@ -143,7 +145,7 @@ object LiquidD1SmokeTest {
       args
         .find(_.startsWith("model="))
         .map(_.drop("model=".length))
-        .getOrElse(DecisionModelId.liquid_d1_1)
+        .getOrElse(Models.liquid.d1_1)
     val liquid = TypeSafeServiceFactory.liquid(defaultModel = model)
     val d1 = TypeSafeServiceAdapters.retry(
       liquid,

@@ -38,7 +38,7 @@ object GoogleGeminiCreateChatCompletionPDFWithOpenAIAdapter
     )
   )
 
-  private val modelId = NonOpenAIModelId.gemini_2_5_pro
+  private val modelId = Models.google.gemini_3_8_flash
 
   override protected def run: Future[_] =
     service

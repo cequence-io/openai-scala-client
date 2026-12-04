@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatCompletionProvider, ExampleBase}
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -20,7 +20,7 @@ object AnthropicBedrockCreateChatCompletionWithOpenAIAdapter
 
   private val modelId =
     // using 'us.' prefix because of the cross-region inference (enabled only in the us)
-    "us." + NonOpenAIModelId.bedrock_claude_haiku_4_5_20251001_v1_0
+    "us." + Models.bedrock.claude_haiku_4_5_20251001_v1_0
 
   override protected def run: Future[_] =
     service

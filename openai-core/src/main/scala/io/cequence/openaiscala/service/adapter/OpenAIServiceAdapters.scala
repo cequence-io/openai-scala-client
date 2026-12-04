@@ -1,10 +1,12 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
 import io.cequence.openaiscala.domain.{
   AssistantMessage,
   BaseMessage,
   ChatCompletionErrorInterceptData,
-  ChatCompletionInterceptData
+  ChatCompletionInterceptData,
+  ChatCompletionObservation
 }
 import io.cequence.openaiscala.domain.guardrails.{GuardrailAction, GuardrailVerdict}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
@@ -90,6 +92,29 @@ object OpenAIServiceAdapters {
     new GuardrailsStreamedAdapter(input, output, onViolation, outputReprompts, onVerdict)(
       service
     )
+
+  /**
+   * [[OpenAIServiceAdapters.chatCompletionObserve]] for a service that also streams (e.g. one
+   * from `OpenAIServiceFactory.withStreaming()`, or any provider's streamed `asOpenAI`) (since
+   * 2.1.0): the sync calls are observed exactly like there, and so is every run of both
+   * streams
+   *   - the OpenAI-shaped `createChatCompletionStreamed` and the typed
+   *     `createChatToolCompletionStreamed` (with `createChatCompletionStreamedTyped` and
+   *     `createChatToolCompletionStreamedWithApprovals` built on it) - once it completed (the
+   *     reply assembled), failed or was cancelled by its consumer (the reply so far), with the
+   *     arrival of its first generated content (the time to first token). The stream's end
+   *     goes on once the observer finished (with `waitForObserver`); a cancelled run's
+   *     observer runs detached.
+   */
+  def chatCompletionObserveWithStreaming(
+    observer: ChatCompletionObservation => AsyncCall[Unit],
+    waitForObserver: Boolean = true
+  )(
+    service: OpenAIChatCompletionStreamedService
+  )(
+    implicit ec: ExecutionContext
+  ): OpenAIChatCompletionStreamedService =
+    new ChatCompletionObserveStreamedAdapter(observer, waitForObserver)(service)
 }
 
 trait OpenAIServiceAdapters[S <: CloseableService] extends ServiceAdapters[S] {
@@ -141,6 +166,72 @@ trait OpenAIServiceAdapters[S <: CloseableService] extends ServiceAdapters[S] {
       new ChatCompletionOutputAdapter(adaptMessage)(service)
     )
 
+  /**
+   * Observes chat calls (since 2.1.0) - for a chat log, metrics or tracing: `observer` gets
+   * one [[ChatCompletionObservation]] per run of `createChatCompletion` /
+   * `createChatToolCompletion` (so the JSON and failover helpers too) with the messages,
+   * settings, tools, an outcome - answered (tool calls included), failed, or cancelled
+   * (interrupted or timed out) - and the timings; the rest of `service` passes through. For a
+   * service that streams, see [[OpenAIServiceAdapters.chatCompletionObserveWithStreaming]]; to
+   * keep the batch endpoints, [[chatCompletionObserveWithBatch]].
+   *
+   * {{{
+   * import io.cequence.openaiscala.domain.settings.ObservationSettingsOps._
+   *
+   * val observed = OpenAIServiceAdapters.forFullService.chatCompletionObserve(observation =>
+   *   AsyncCall.future(chatLog.save(observation)) // or a ZIO effect: task.toAsyncCall(runtime)
+   * )(service)
+   *
+   * observed.createChatCompletion(messages, settings.setObservationContext(requestInfo))
+   * }}}
+   *
+   * The observer is a call, so a ZIO observer (`ZioInterop`'s `task.toAsyncCall(runtime)`)
+   * runs natively in the caller's fiber - its FiberRefs reach it; a Future one is
+   * `AsyncCall.future`. It never fails the observed call: a failing observer is logged. A
+   * per-call context - any value, set with `ObservationSettingsOps.setObservationContext` -
+   * comes with the observation and is never sent to the provider.
+   *
+   * @param observer
+   *   gets every observation
+   * @param waitForObserver
+   *   true (default): a call's outcome goes on once the observer finished (a slow observer
+   *   delays the call; on ZIO run `.forkDaemon` inside it to detach it there, keeping the
+   *   fiber's context); false: the observer is started detached (on the `Future` interpreter -
+   *   on ZIO off the caller's fiber) and not waited for. A cancelled (interrupted, timed-out)
+   *   run's observer is always started detached - a cancel never waits for it.
+   */
+  def chatCompletionObserve(
+    observer: ChatCompletionObservation => AsyncCall[Unit],
+    waitForObserver: Boolean = true
+  )(
+    service: S with OpenAIChatCompletionService
+  )(
+    implicit ec: ExecutionContext
+  ): S =
+    wrapAndDelegateChatCompletion(
+      new ChatCompletionObserveAdapter(observer, waitForObserver)(service)
+    )
+
+  /**
+   * [[chatCompletionObserve]] keeping a batch-capable service's batch endpoints (passed
+   * through, not observed) - e.g. for the Anthropic / Gemini `asOpenAI` adapters.
+   */
+  def chatCompletionObserveWithBatch(
+    observer: ChatCompletionObservation => AsyncCall[Unit],
+    waitForObserver: Boolean = true
+  )(
+    service: S with OpenAIChatCompletionService with OpenAIChatCompletionBatchService
+  )(
+    implicit ec: ExecutionContext
+  ): S with OpenAIChatCompletionBatchService =
+    wrapAndDelegateChatCompletionBatch(
+      new ChatCompletionObserveBatchAdapter(observer, waitForObserver)(service)
+    )
+
+  @deprecated(
+    "Use chatCompletionObserve - one observer for every outcome (answered, failed, cancelled), a call-based observer that never fails the call, tool calls kept, and a per-call context",
+    "2.1.0"
+  )
   def chatCompletionIntercept(
     intercept: ChatCompletionInterceptData => Future[Unit],
     adjustSettingsForCall: CreateChatCompletionSettings => CreateChatCompletionSettings =
@@ -154,6 +245,10 @@ trait OpenAIServiceAdapters[S <: CloseableService] extends ServiceAdapters[S] {
       new ChatCompletionInterceptAdapter(intercept, adjustSettingsForCall)(service)
     )
 
+  @deprecated(
+    "Use chatCompletionObserve - one observer for every outcome (answered, failed, cancelled), a call-based observer that never fails the call, tool calls kept, and a per-call context",
+    "2.1.0"
+  )
   def chatCompletionErrorIntercept(
     intercept: ChatCompletionErrorInterceptData => Future[Unit],
     adjustSettingsForCall: CreateChatCompletionSettings => CreateChatCompletionSettings =

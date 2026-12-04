@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import io.cequence.openaiscala.anthropic.domain.{
   FileDeleteResponse,
@@ -59,6 +61,16 @@ trait AnthropicService
     messages: Seq[Message],
     settings: AnthropicCreateMessageSettings = DefaultSettings.CreateMessage
   ): Future[CreateMessageResponse]
+
+  /**
+   * `createMessage` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createMessageCall(
+    messages: Seq[Message],
+    settings: AnthropicCreateMessageSettings = DefaultSettings.CreateMessage
+  ): AsyncCall[CreateMessageResponse] =
+    AsyncCall.future(createMessage(messages, settings))
 
   /**
    * Creates a message (streamed version).
@@ -136,6 +148,16 @@ trait AnthropicService
   ): Future[Skill]
 
   /**
+   * `createSkill` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createSkillCall(
+    displayTitle: Option[String] = None,
+    files: Seq[(File, String)]
+  ): AsyncCall[Skill] =
+    AsyncCall.future(createSkill(displayTitle, files))
+
+  /**
    * Lists all skills.
    *
    * Retrieves a paginated list of all skills in your workspace.
@@ -160,6 +182,17 @@ trait AnthropicService
   ): Future[ListSkillsResponse]
 
   /**
+   * `listSkills` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listSkillsCall(
+    page: Option[String] = None,
+    limit: Option[Int] = None,
+    source: Option[SkillSource] = None
+  ): AsyncCall[ListSkillsResponse] =
+    AsyncCall.future(listSkills(page, limit, source))
+
+  /**
    * Retrieves a specific skill by ID.
    *
    * @param skillId
@@ -170,6 +203,13 @@ trait AnthropicService
    *   <a href="https://docs.claude.com/en/api/skills/get-skill">Anthropic Skills Doc</a>
    */
   def getSkill(skillId: String): Future[Skill]
+
+  /**
+   * `getSkill` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getSkillCall(skillId: String): AsyncCall[Skill] =
+    AsyncCall.future(getSkill(skillId))
 
   /**
    * Deletes a custom skill.
@@ -185,6 +225,13 @@ trait AnthropicService
    *   <a href="https://docs.claude.com/en/api/skills/delete-skill">Anthropic Skills Doc</a>
    */
   def deleteSkill(skillId: String): Future[DeleteSkillResponse]
+
+  /**
+   * `deleteSkill` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteSkillCall(skillId: String): AsyncCall[DeleteSkillResponse] =
+    AsyncCall.future(deleteSkill(skillId))
 
   /**
    * Creates a new version of an existing skill.
@@ -208,6 +255,16 @@ trait AnthropicService
     skillId: String,
     files: Seq[(File, String)]
   ): Future[SkillVersion]
+
+  /**
+   * `createSkillVersion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createSkillVersionCall(
+    skillId: String,
+    files: Seq[(File, String)]
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.future(createSkillVersion(skillId, files))
 
   /**
    * Lists all versions of a skill.
@@ -236,6 +293,17 @@ trait AnthropicService
   ): Future[ListSkillVersionsResponse]
 
   /**
+   * `listSkillVersions` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listSkillVersionsCall(
+    skillId: String,
+    page: Option[String] = None,
+    limit: Option[Int] = None
+  ): AsyncCall[ListSkillVersionsResponse] =
+    AsyncCall.future(listSkillVersions(skillId, page, limit))
+
+  /**
    * Retrieves a specific version of a skill.
    *
    * @param skillId
@@ -253,6 +321,16 @@ trait AnthropicService
     skillId: String,
     version: String
   ): Future[SkillVersion]
+
+  /**
+   * `getSkillVersion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.future(getSkillVersion(skillId, version))
 
   /**
    * Deletes a specific version of a skill.
@@ -277,6 +355,16 @@ trait AnthropicService
   ): Future[DeleteSkillVersionResponse]
 
   /**
+   * `deleteSkillVersion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[DeleteSkillVersionResponse] =
+    AsyncCall.future(deleteSkillVersion(skillId, version))
+
+  /**
    * Uploads a file.
    *
    * Upload a file that can be referenced in messages.
@@ -294,6 +382,16 @@ trait AnthropicService
     file: File,
     filename: Option[String] = None
   ): Future[FileMetadata]
+
+  /**
+   * `createFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createFileCall(
+    file: File,
+    filename: Option[String] = None
+  ): AsyncCall[FileMetadata] =
+    AsyncCall.future(createFile(file, filename))
 
   /**
    * Lists files within a workspace.
@@ -320,6 +418,17 @@ trait AnthropicService
   ): Future[FileListResponse]
 
   /**
+   * `listFiles` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listFilesCall(
+    beforeId: Option[String] = None,
+    afterId: Option[String] = None,
+    limit: Option[Int] = None
+  ): AsyncCall[FileListResponse] =
+    AsyncCall.future(listFiles(beforeId, afterId, limit))
+
+  /**
    * Retrieves metadata for a specific file.
    *
    * Returns metadata information about a file identified by its ID. Returns None if the file
@@ -333,6 +442,13 @@ trait AnthropicService
    *   <a href="https://docs.claude.com/en/api/files-metadata">Anthropic Files Doc</a>
    */
   def getFileMetadata(fileId: String): Future[Option[FileMetadata]]
+
+  /**
+   * `getFileMetadata` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getFileMetadataCall(fileId: String): AsyncCall[Option[FileMetadata]] =
+    AsyncCall.future(getFileMetadata(fileId))
 
   /**
    * Downloads the contents of a Claude generated file.
@@ -349,6 +465,13 @@ trait AnthropicService
   def downloadFile(fileId: String): Future[Option[AsyncStream[Bytes]]]
 
   /**
+   * `downloadFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def downloadFileCall(fileId: String): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.future(downloadFile(fileId))
+
+  /**
    * Deletes a file.
    *
    * Makes a file inaccessible through the API.
@@ -361,4 +484,11 @@ trait AnthropicService
    *   <a href="https://docs.anthropic.com/en/api/files">Anthropic Files Doc</a>
    */
   def deleteFile(fileId: String): Future[FileDeleteResponse]
+
+  /**
+   * `deleteFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteFileCall(fileId: String): AsyncCall[FileDeleteResponse] =
+    AsyncCall.future(deleteFile(fileId))
 }

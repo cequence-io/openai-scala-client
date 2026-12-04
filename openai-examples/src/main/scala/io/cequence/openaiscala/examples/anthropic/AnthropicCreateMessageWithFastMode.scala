@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   Speed
 }
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ object AnthropicCreateMessageWithFastMode extends ExampleBase[AnthropicService] 
   )
 
   private val baseSettings = AnthropicCreateMessageSettings(
-    model = NonOpenAIModelId.claude_opus_4_6,
+    model = Models.anthropic.claude_opus_4_6,
     max_tokens = 4096
   )
 

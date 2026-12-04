@@ -5,7 +5,8 @@ import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
-import io.cequence.openaiscala.typesafe.domain.{SystemOneResponse, DecisionModelId}
+import io.cequence.openaiscala.typesafe.domain.SystemOneResponse
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
 import play.api.libs.json.{Format, Json}
 
@@ -78,7 +79,7 @@ object TypeSafeCreateChatCompletionWithJSON extends ExampleBase[OpenAIChatComple
     service
       .createChatCompletionWithJSONFullResponse[Triage](
         messages,
-        CreateChatCompletionSettings(model = DecisionModelId.jev_latest)
+        CreateChatCompletionSettings(model = Models.typesafe.jev_latest)
           .withJsonSchema(triageSchema)
       )
       .map { case (triage, response) =>

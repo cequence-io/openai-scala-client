@@ -40,9 +40,9 @@ object GeminiUrlContextSmokeTest {
       .map(_.drop("models=".length).split(',').toSeq)
       .getOrElse(
         Seq(
-          NonOpenAIModelId.gemini_2_5_flash,
+          Models.google.gemini_2_5_flash_lite,
           "gemini-3.8-flash",
-          NonOpenAIModelId.gemini_4_argon
+          Models.google.gemini_4_carbon
         )
       )
 

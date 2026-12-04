@@ -108,7 +108,7 @@ object GPT61SolSmokeTest {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
     val openAI = OpenAIServiceFactory.withStreaming()
-    val model = ModelId.gpt_6_1_sol
+    val model = Models.openai.gpt_6_1_sol
     val failures = new AtomicInteger(0)
 
     def section(
@@ -314,10 +314,10 @@ object GPT61SolSmokeTest {
       }
 
       _ <- section(
-        s"${ModelId.gpt_6_astra}: service_tier=ultrafast (routed to the Responses API)"
+        s"${Models.openai.gpt_6_astra}: service_tier=ultrafast (routed to the Responses API)"
       ) {
         val ultrafast =
-          CreateChatCompletionSettings(ModelId.gpt_6_astra)
+          CreateChatCompletionSettings(Models.openai.gpt_6_astra)
             .withServiceTier(ServiceTier.ultrafast)
         for {
           sync <- openAI.createChatCompletion(Seq(UserMessage("Say hi")), ultrafast)
@@ -332,7 +332,7 @@ object GPT61SolSmokeTest {
       }
 
       _ <- section(
-        s"global.${ModelId.bedrock_openai_gpt_6_1_sol}: Bedrock (bedrock-runtime)"
+        s"global.${Models.bedrock.gpt_6_1_sol}: Bedrock (bedrock-runtime)"
       ) {
         BedrockAuth.bearerTokenFromEnv() match {
           case None =>
@@ -344,7 +344,7 @@ object GPT61SolSmokeTest {
               region = sys.env.getOrElse("AWS_BEDROCK_REGION", "eu-central-1"),
               endpoint = BedrockEndpoint.Runtime
             )
-            val bedrockModel = "global." + ModelId.bedrock_openai_gpt_6_1_sol
+            val bedrockModel = "global." + Models.bedrock.gpt_6_1_sol
             (for {
               chat <- bedrock.createChatCompletion(
                 Seq(UserMessage("Capital of Norway? One word.")),

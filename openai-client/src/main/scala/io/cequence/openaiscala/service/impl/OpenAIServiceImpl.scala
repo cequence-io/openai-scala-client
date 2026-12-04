@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.openaiscala.JsonFormats._
@@ -24,7 +26,7 @@ import play.api.libs.json.{JsObject, JsValue, Json, Reads}
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import scala.concurrent.Future
+import scala.concurrent.{blocking, Future}
 import scala.util.Try
 
 /**
@@ -51,8 +53,13 @@ private[service] trait OpenAIServiceImpl
   override def retrieveModel(
     modelId: String
   ): Future[Option[ModelInfo]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveModelCall(modelId).toFuture
+
+  override def retrieveModelCall(
+    modelId: String
+  ): AsyncCall[Option[ModelInfo]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.models,
         Some(PathSegment(modelId))
       ).map { response =>
@@ -65,38 +72,49 @@ private[service] trait OpenAIServiceImpl
     functions: Seq[ChatCompletionTool],
     responseFunctionName: Option[String],
     settings: CreateChatCompletionSettings
-  ): Future[ChatFunCompletionResponse] = ToolApprovalSettingsOps.refusingDecisions(
-    settings,
-    "createChatFunCompletion (chat completions API)"
-  ) {
-    val coreParams =
-      createBodyParamsForChatCompletion(messages, settings, stream = false)
+  ): Future[ChatFunCompletionResponse] =
+    createChatFunCompletionCall(messages, functions, responseFunctionName, settings).toFuture
 
-    // the legacy `functions` parameter takes the function objects themselves - not the tools'
-    // `{"type": "function", "function": ...}` wrapper, which the API rejects with a 400
-    // ("Missing required parameter: 'functions[0].name'", live 2026-09-30)
-    val functionsJson = functions.map {
-      case function: AssistantTool.FunctionTool => Json.toJson(function)
-      case other =>
-        throw new OpenAIScalaClientException(
-          s"createChatFunCompletion takes function tools only, not ${other.getClass.getSimpleName}."
+  override def createChatFunCompletionCall(
+    messages: Seq[BaseMessage],
+    functions: Seq[ChatCompletionTool],
+    responseFunctionName: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatFunCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(
+        settings,
+        "createChatFunCompletion (chat completions API)"
+      ) {
+        val coreParams =
+          createBodyParamsForChatCompletion(messages, settings, stream = false)
+
+        // the legacy `functions` parameter takes the function objects themselves - not the tools'
+        // `{"type": "function", "function": ...}` wrapper, which the API rejects with a 400
+        // ("Missing required parameter: 'functions[0].name'", live 2026-09-30)
+        val functionsJson = functions.map {
+          case function: AssistantTool.FunctionTool => Json.toJson(function)
+          case other =>
+            throw new OpenAIScalaClientException(
+              s"createChatFunCompletion takes function tools only, not ${other.getClass.getSimpleName}."
+            )
+        }
+
+        val extraParams = jsonBodyParams(
+          Param.functions -> Some(functionsJson),
+          Param.function_call -> responseFunctionName.map(name =>
+            Map("name" -> name)
+          ) // otherwise "auto" is used by default (if functions are present)
         )
+
+        execPOSTCall(
+          EndPoint.chat_completions,
+          bodyParams = coreParams ++ extraParams
+        ).map(
+          _.asSafeJson[ChatFunCompletionResponse]
+        )
+      }
     }
-
-    val extraParams = jsonBodyParams(
-      Param.functions -> Some(functionsJson),
-      Param.function_call -> responseFunctionName.map(name =>
-        Map("name" -> name)
-      ) // otherwise "auto" is used by default (if functions are present)
-    )
-
-    execPOST(
-      EndPoint.chat_completions,
-      bodyParams = coreParams ++ extraParams
-    ).map(
-      _.asSafeJson[ChatFunCompletionResponse]
-    )
-  }
 
   @deprecated(
     "The Assistants API (assistants, threads, messages, runs) was shut down by OpenAI on 2026-08-26 - use the Responses API: createModelResponse / createModelResponseStreamed",
@@ -325,22 +343,32 @@ private[service] trait OpenAIServiceImpl
     messages: Seq[BaseMessage],
     searchOptions: WebSearchOptions,
     settings: CreateChatCompletionSettings
-  ): Future[ChatWebSearchCompletionResponse] = ToolApprovalSettingsOps.refusingDecisions(
-    settings,
-    "createChatWebSearchCompletion (chat completions API)"
-  ) {
-    val coreParams =
-      createBodyParamsForChatCompletion(messages, settings, stream = false)
+  ): Future[ChatWebSearchCompletionResponse] =
+    createChatWebSearchCompletionCall(messages, searchOptions, settings).toFuture
 
-    val searchParams = Json.toJson(searchOptions)
+  override def createChatWebSearchCompletionCall(
+    messages: Seq[BaseMessage],
+    searchOptions: WebSearchOptions,
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatWebSearchCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(
+        settings,
+        "createChatWebSearchCompletion (chat completions API)"
+      ) {
+        val coreParams =
+          createBodyParamsForChatCompletion(messages, settings, stream = false)
 
-    execPOST(
-      EndPoint.chat_completions,
-      bodyParams = coreParams ++ Seq(Param.web_search_options -> Some(searchParams))
-    ).map(
-      _.asSafeJson[ChatWebSearchCompletionResponse]
-    )
-  }
+        val searchParams = Json.toJson(searchOptions)
+
+        execPOSTCall(
+          EndPoint.chat_completions,
+          bodyParams = coreParams ++ Seq(Param.web_search_options -> Some(searchParams))
+        ).map(
+          _.asSafeJson[ChatWebSearchCompletionResponse]
+        )
+      }
+    }
 
   @deprecated(
     "The /v1/edits endpoint and its models are gone - use createChatCompletion",
@@ -369,21 +397,29 @@ private[service] trait OpenAIServiceImpl
     prompt: String,
     settings: CreateImageSettings
   ): Future[ImageInfo] =
-    execPOST(
-      EndPoint.images_generations,
-      bodyParams = jsonBodyParams(
-        Param.model -> settings.model,
-        Param.prompt -> Some(prompt),
-        Param.n -> settings.n,
-        Param.size -> settings.size.map(_.toString),
-        Param.response_format -> settings.response_format.map(_.toString),
-        Param.quality -> settings.quality.map(_.toString),
-        Param.style -> settings.style.map(_.toString),
-        Param.user -> settings.user
+    createImageCall(prompt, settings).toFuture
+
+  override def createImageCall(
+    prompt: String,
+    settings: CreateImageSettings
+  ): AsyncCall[ImageInfo] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.images_generations,
+        bodyParams = jsonBodyParams(
+          Param.model -> settings.model,
+          Param.prompt -> Some(prompt),
+          Param.n -> settings.n,
+          Param.size -> settings.size.map(_.toString),
+          Param.response_format -> settings.response_format.map(_.toString),
+          Param.quality -> settings.quality.map(_.toString),
+          Param.style -> settings.style.map(_.toString),
+          Param.user -> settings.user
+        )
+      ).map(
+        _.asSafeJson[ImageInfo]
       )
-    ).map(
-      _.asSafeJson[ImageInfo]
-    )
+    }
 
   override def createImageEdit(
     prompt: String,
@@ -391,20 +427,30 @@ private[service] trait OpenAIServiceImpl
     mask: Option[File] = None,
     settings: CreateImageEditSettings
   ): Future[ImageInfo] =
-    execPOSTMultipart(
-      EndPoint.images_edits,
-      fileParams = Seq((Param.image, image, None)) ++ mask.map((Param.mask, _, None)),
-      bodyParams = Seq(
-        Param.model -> settings.model,
-        Param.prompt -> Some(prompt),
-        Param.n -> settings.n,
-        Param.size -> settings.size.map(_.toString),
-        Param.response_format -> settings.response_format.map(_.toString),
-        Param.user -> settings.user
+    createImageEditCall(prompt, image, mask, settings).toFuture
+
+  override def createImageEditCall(
+    prompt: String,
+    image: File,
+    mask: Option[File],
+    settings: CreateImageEditSettings
+  ): AsyncCall[ImageInfo] =
+    AsyncCall.defer {
+      execPOSTMultipartCall(
+        EndPoint.images_edits,
+        fileParams = Seq((Param.image, image, None)) ++ mask.map((Param.mask, _, None)),
+        bodyParams = Seq(
+          Param.model -> settings.model,
+          Param.prompt -> Some(prompt),
+          Param.n -> settings.n,
+          Param.size -> settings.size.map(_.toString),
+          Param.response_format -> settings.response_format.map(_.toString),
+          Param.user -> settings.user
+        )
+      ).map(
+        _.asSafeJson[ImageInfo]
       )
-    ).map(
-      _.asSafeJson[ImageInfo]
-    )
+    }
 
   @deprecated(
     "The /v1/images/variations endpoint is gone (dall-e-2, its only model, was shut down) - use createImageEdit with a gpt-image model",
@@ -432,38 +478,55 @@ private[service] trait OpenAIServiceImpl
     input: String,
     settings: CreateSpeechSettings = DefaultSettings.CreateSpeech
   ): Future[AsyncStream[Bytes]] =
-    execStreamDownloadExisting(
-      EndPoint.audio_speech,
-      "POST",
-      bodyParams = jsonBodyParams(
-        Param.input -> Some(input),
-        Param.model -> Some(settings.model),
-        Param.voice -> Some(settings.voice.toString),
-        Param.instructions -> settings.instructions,
-        Param.speed -> settings.speed,
-        Param.response_format -> settings.response_format.map(_.toString),
-        Param.stream_format -> settings.stream_format.map(_.toString)
+    createAudioSpeechCall(input, settings).toFuture
+
+  override def createAudioSpeechCall(
+    input: String,
+    settings: CreateSpeechSettings
+  ): AsyncCall[AsyncStream[Bytes]] =
+    AsyncCall.defer {
+      streamDownloadExistingCall(
+        EndPoint.audio_speech,
+        "POST",
+        bodyParams = jsonBodyParams(
+          Param.input -> Some(input),
+          Param.model -> Some(settings.model),
+          Param.voice -> Some(settings.voice.toString),
+          Param.instructions -> settings.instructions,
+          Param.speed -> settings.speed,
+          Param.response_format -> settings.response_format.map(_.toString),
+          Param.stream_format -> settings.stream_format.map(_.toString)
+        )
       )
-    )
+    }
 
   override def createAudioTranscription(
     file: File,
     prompt: Option[String],
     settings: CreateTranscriptionSettings
   ): Future[TranscriptResponse] =
-    execPOSTMultipartRich(
-      EndPoint.audio_transcriptions,
-      fileParams = Seq((Param.file, file, None)),
-      bodyParams = Seq(
-        Param.prompt -> prompt,
-        Param.model -> Some(settings.model),
-        Param.response_format -> settings.response_format.map(_.toString),
-        Param.temperature -> settings.temperature,
-        Param.language -> settings.language
+    createAudioTranscriptionCall(file, prompt, settings).toFuture
+
+  override def createAudioTranscriptionCall(
+    file: File,
+    prompt: Option[String],
+    settings: CreateTranscriptionSettings
+  ): AsyncCall[TranscriptResponse] =
+    AsyncCall.defer {
+      execPOSTMultipartRichCall(
+        EndPoint.audio_transcriptions,
+        fileParams = Seq((Param.file, file, None)),
+        bodyParams = Seq(
+          Param.prompt -> prompt,
+          Param.model -> Some(settings.model),
+          Param.response_format -> settings.response_format.map(_.toString),
+          Param.temperature -> settings.temperature,
+          Param.language -> settings.language
+        )
+      ).map(
+        processAudioTranscriptResponse(settings.response_format)
       )
-    ).map(
-      processAudioTranscriptResponse(settings.response_format)
-    )
+    }
 
   @deprecated(
     "whisper-1, the only model serving /v1/audio/translations, is scheduled for shutdown by OpenAI on 2027-02-26 - transcribe with gpt-transcribe and translate with a chat model",
@@ -474,16 +537,25 @@ private[service] trait OpenAIServiceImpl
     prompt: Option[String],
     settings: CreateTranslationSettings
   ): Future[TranscriptResponse] =
-    execPOSTMultipartRich(
-      EndPoint.audio_translations,
-      fileParams = Seq((Param.file, file, None)),
-      bodyParams = Seq(
-        Param.prompt -> prompt,
-        Param.model -> Some(settings.model),
-        Param.response_format -> settings.response_format.map(_.toString),
-        Param.temperature -> settings.temperature
-      )
-    ).map(processAudioTranscriptResponse(settings.response_format))
+    createAudioTranslationCall(file, prompt, settings).toFuture
+
+  override def createAudioTranslationCall(
+    file: File,
+    prompt: Option[String],
+    settings: CreateTranslationSettings
+  ): AsyncCall[TranscriptResponse] =
+    AsyncCall.defer {
+      execPOSTMultipartRichCall(
+        EndPoint.audio_translations,
+        fileParams = Seq((Param.file, file, None)),
+        bodyParams = Seq(
+          Param.prompt -> prompt,
+          Param.model -> Some(settings.model),
+          Param.response_format -> settings.response_format.map(_.toString),
+          Param.temperature -> settings.temperature
+        )
+      ).map(processAudioTranscriptResponse(settings.response_format))
+    }
 
   private def processAudioTranscriptResponse(
     responseFormat: Option[TranscriptResponseFormatType]
@@ -514,8 +586,13 @@ private[service] trait OpenAIServiceImpl
   }
 
   override def listFiles: Future[Seq[FileInfo]] =
-    execGET(EndPoint.files).map { response =>
-      readAttribute(response.json, "data").asSafeArray[FileInfo]
+    listFilesCall.toFuture
+
+  override def listFilesCall: AsyncCall[Seq[FileInfo]] =
+    AsyncCall.defer {
+      execGETCall(EndPoint.files).map { response =>
+        readAttribute(response.json, "data").asSafeArray[FileInfo]
+      }
     }
 
   override def uploadFile(
@@ -523,45 +600,88 @@ private[service] trait OpenAIServiceImpl
     displayFileName: Option[String],
     purpose: FileUploadPurpose
   ): Future[FileInfo] =
-    execPOSTMultipart(
-      EndPoint.files,
-      fileParams = Seq((Param.file, file, displayFileName)),
-      bodyParams = Seq(Param.purpose -> Some(purpose))
-    ).map(
-      _.asSafeJson[FileInfo]
-    )
+    uploadFileCall(file, displayFileName, purpose).toFuture
+
+  override def uploadFileCall(
+    file: File,
+    displayFileName: Option[String],
+    purpose: FileUploadPurpose
+  ): AsyncCall[FileInfo] =
+    AsyncCall.defer {
+      execPOSTMultipartCall(
+        EndPoint.files,
+        fileParams = Seq((Param.file, file, displayFileName)),
+        bodyParams = Seq(Param.purpose -> Some(purpose))
+      ).map(
+        _.asSafeJson[FileInfo]
+      )
+    }
 
   override def uploadBatchFile(
     file: File,
     displayFileName: Option[String]
   ): Future[FileInfo] =
-    uploadFile(file, displayFileName, FileUploadPurpose.batch)
+    uploadBatchFileCall(file, displayFileName).toFuture
+
+  override def uploadBatchFileCall(
+    file: File,
+    displayFileName: Option[String]
+  ): AsyncCall[FileInfo] =
+    AsyncCall.defer {
+      uploadFileCall(file, displayFileName, FileUploadPurpose.batch)
+    }
 
   override def buildAndUploadBatchFile(
     model: String,
     requests: Seq[BatchRowBase],
     displayFileName: Option[String]
-  ): Future[FileInfo] = {
-    val fileContent = buildBatchRows(model, requests)
-    val json = Json.toJson(fileContent).toString()
-    val tempPath = Files.createTempFile("openai-batch-", ".jsonl")
-    Files.write(tempPath, json.getBytes(StandardCharsets.UTF_8))
-    val file = tempPath.toFile
-    uploadBatchFile(file, displayFileName)
-  }
+  ): Future[FileInfo] =
+    buildAndUploadBatchFileCall(model, requests, displayFileName).toFuture
+
+  override def buildAndUploadBatchFileCall(
+    model: String,
+    requests: Seq[BatchRowBase],
+    displayFileName: Option[String]
+  ): AsyncCall[FileInfo] =
+    AsyncCall.defer {
+      val fileContent = buildBatchRows(model, requests)
+      val json = Json.toJson(fileContent).toString()
+      val tempPath = blocking {
+        val path = Files.createTempFile("openai-batch-", ".jsonl")
+        Files.write(path, json.getBytes(StandardCharsets.UTF_8))
+      }
+
+      // the temp file goes once the run ends, whatever its outcome (a cancelled run too)
+      uploadBatchFileCall(tempPath.toFile, displayFileName).onTerminate(_ =>
+        Try(Files.deleteIfExists(tempPath))
+      )
+    }
 
   override def buildBatchFileContent(
     model: String,
     requests: Seq[BatchRowBase]
   ): Future[Seq[BatchRow]] =
-    Future.successful(buildBatchRows(model, requests))
+    buildBatchFileContentCall(model, requests).toFuture
+
+  override def buildBatchFileContentCall(
+    model: String,
+    requests: Seq[BatchRowBase]
+  ): AsyncCall[Seq[BatchRow]] =
+    AsyncCall.defer {
+      AsyncCall.successful(buildBatchRows(model, requests))
+    }
 
   // TODO: Azure returns http code 204
   override def deleteFile(
     fileId: String
   ): Future[DeleteResponse] =
-    PathSegment.inFuture {
-      execDELETERich(
+    deleteFileCall(fileId).toFuture
+
+  override def deleteFileCall(
+    fileId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.defer {
+      execDELETERichCall(
         EndPoint.files,
         endPointParam = Some(PathSegment(fileId))
       ).map(handleDeleteEndpointResponse)
@@ -570,8 +690,13 @@ private[service] trait OpenAIServiceImpl
   override def retrieveFile(
     fileId: String
   ): Future[Option[FileInfo]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveFileCall(fileId).toFuture
+
+  override def retrieveFileCall(
+    fileId: String
+  ): AsyncCall[Option[FileInfo]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.files,
         endPointParam = Some(PathSegment(fileId))
       ).map { response =>
@@ -583,8 +708,13 @@ private[service] trait OpenAIServiceImpl
   override def retrieveFileContent(
     fileId: String
   ): Future[Option[String]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveFileContentCall(fileId).toFuture
+
+  override def retrieveFileContentCall(
+    fileId: String
+  ): AsyncCall[Option[String]] =
+    AsyncCall.defer {
+      execGETRichCall(
         endPoint = EndPoint.files,
         endPointParam = Some(s"${PathSegment(fileId)}/content")
       ).map(response => handleNotFoundAndError(response).map(_.string))
@@ -593,8 +723,13 @@ private[service] trait OpenAIServiceImpl
   override def retrieveFileContentAsSource(
     fileId: String
   ): Future[Option[AsyncStream[Bytes]]] =
-    PathSegment.inFuture {
-      execStreamDownload(
+    retrieveFileContentAsSourceCall(fileId).toFuture
+
+  override def retrieveFileContentAsSourceCall(
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.defer {
+      streamDownloadCall(
         EndPoint.files,
         "GET",
         endPointParam = Some(s"${PathSegment(fileId)}/content")
@@ -606,24 +741,40 @@ private[service] trait OpenAIServiceImpl
     name: Option[String],
     metadata: Map[String, Any]
   ): Future[VectorStore] =
-    execPOST(
-      EndPoint.vector_stores,
-      bodyParams = jsonBodyParams(
-        Param.file_ids -> (if (fileIds.nonEmpty) Some(fileIds) else None),
-        Param.name -> name,
-        Param.metadata -> (if (metadata.nonEmpty) Some(metadata) else None)
+    createVectorStoreCall(fileIds, name, metadata).toFuture
+
+  override def createVectorStoreCall(
+    fileIds: Seq[String],
+    name: Option[String],
+    metadata: Map[String, Any]
+  ): AsyncCall[VectorStore] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.vector_stores,
+        bodyParams = jsonBodyParams(
+          Param.file_ids -> (if (fileIds.nonEmpty) Some(fileIds) else None),
+          Param.name -> name,
+          Param.metadata -> (if (metadata.nonEmpty) Some(metadata) else None)
+        )
+      ).map(
+        _.asSafeJson[VectorStore]
       )
-    ).map(
-      _.asSafeJson[VectorStore]
-    )
+    }
 
   override def modifyVectorStore(
     vectorStoreId: String,
     name: Option[String] = None,
     metadata: Map[String, Any]
   ): Future[VectorStore] =
-    PathSegment.inFuture {
-      execPOST(
+    modifyVectorStoreCall(vectorStoreId, name, metadata).toFuture
+
+  override def modifyVectorStoreCall(
+    vectorStoreId: String,
+    name: Option[String],
+    metadata: Map[String, Any]
+  ): AsyncCall[VectorStore] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.vector_stores,
         endPointParam = Some(PathSegment(vectorStoreId)),
         bodyParams = jsonBodyParams(
@@ -639,18 +790,31 @@ private[service] trait OpenAIServiceImpl
     pagination: Pagination,
     order: Option[SortOrder]
   ): Future[Seq[VectorStore]] =
-    execGET(
-      EndPoint.vector_stores,
-      params = paginationParams(pagination) :+ Param.order -> order
-    ).map { response =>
-      readAttribute(response.json, "data").asSafeArray[VectorStore]
+    listVectorStoresCall(pagination, order).toFuture
+
+  override def listVectorStoresCall(
+    pagination: Pagination,
+    order: Option[SortOrder]
+  ): AsyncCall[Seq[VectorStore]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.vector_stores,
+        params = paginationParams(pagination) :+ Param.order -> order
+      ).map { response =>
+        readAttribute(response.json, "data").asSafeArray[VectorStore]
+      }
     }
 
   override def retrieveVectorStore(
     vectorStoreId: String
   ): Future[Option[VectorStore]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveVectorStoreCall(vectorStoreId).toFuture
+
+  override def retrieveVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[Option[VectorStore]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.vector_stores,
         endPointParam = Some(PathSegment(vectorStoreId))
       ).map { response =>
@@ -661,8 +825,13 @@ private[service] trait OpenAIServiceImpl
   override def deleteVectorStore(
     vectorStoreId: String
   ): Future[DeleteResponse] =
-    PathSegment.inFuture {
-      execDELETERich(
+    deleteVectorStoreCall(vectorStoreId).toFuture
+
+  override def deleteVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.defer {
+      execDELETERichCall(
         EndPoint.vector_stores,
         endPointParam = Some(PathSegment(vectorStoreId))
       ).map(handleDeleteEndpointResponse)
@@ -673,8 +842,15 @@ private[service] trait OpenAIServiceImpl
     fileId: String,
     chunkingStrategy: ChunkingStrategy = ChunkingStrategy.AutoChunkingStrategy
   ): Future[VectorStoreFile] =
-    PathSegment.inFuture {
-      execPOST(
+    createVectorStoreFileCall(vectorStoreId, fileId, chunkingStrategy).toFuture
+
+  override def createVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String,
+    chunkingStrategy: ChunkingStrategy
+  ): AsyncCall[VectorStoreFile] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.vector_stores,
         endPointParam = Some(s"${PathSegment(vectorStoreId)}/files"),
         bodyParams = jsonBodyParams(
@@ -692,8 +868,16 @@ private[service] trait OpenAIServiceImpl
     order: Option[SortOrder] = None,
     filter: Option[VectorStoreFileStatus] = None
   ): Future[Seq[VectorStoreFile]] =
-    PathSegment.inFuture {
-      execGET(
+    listVectorStoreFilesCall(vectorStoreId, pagination, order, filter).toFuture
+
+  override def listVectorStoreFilesCall(
+    vectorStoreId: String,
+    pagination: Pagination,
+    order: Option[SortOrder],
+    filter: Option[VectorStoreFileStatus]
+  ): AsyncCall[Seq[VectorStoreFile]] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.vector_stores,
         endPointParam = Some(s"${PathSegment(vectorStoreId)}/files"),
         params = paginationParams(pagination) :+
@@ -707,22 +891,35 @@ private[service] trait OpenAIServiceImpl
   def retrieveVectorStoreFile(
     vectorStoreId: String,
     fileId: FileId
-  ): Future[VectorStoreFile] = PathSegment.inFuture {
-    execGET(
-      EndPoint.vector_stores,
-      endPointParam =
-        Some(s"${PathSegment(vectorStoreId)}/files/${PathSegment(fileId.file_id)}")
-    ).map(
-      _.asSafeJson[VectorStoreFile]
-    )
-  }
+  ): Future[VectorStoreFile] =
+    retrieveVectorStoreFileCall(vectorStoreId, fileId).toFuture
+
+  override def retrieveVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: FileId
+  ): AsyncCall[VectorStoreFile] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.vector_stores,
+        endPointParam =
+          Some(s"${PathSegment(vectorStoreId)}/files/${PathSegment(fileId.file_id)}")
+      ).map(
+        _.asSafeJson[VectorStoreFile]
+      )
+    }
 
   override def deleteVectorStoreFile(
     vectorStoreId: String,
     fileId: String
   ): Future[DeleteResponse] =
-    PathSegment.inFuture {
-      execDELETERich(
+    deleteVectorStoreFileCall(vectorStoreId, fileId).toFuture
+
+  override def deleteVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.defer {
+      execDELETERichCall(
         EndPoint.vector_stores,
         endPointParam = Some(s"${PathSegment(vectorStoreId)}/files/${PathSegment(fileId)}")
       ).map(handleDeleteEndpointResponse)
@@ -733,57 +930,80 @@ private[service] trait OpenAIServiceImpl
     validation_file: Option[String] = None,
     settings: CreateFineTuneSettings
   ): Future[FineTuneJob] =
-    execPOST(
-      EndPoint.fine_tunes,
-      bodyParams = jsonBodyParams(
-        Param.training_file -> Some(training_file),
-        Param.validation_file -> validation_file,
-        Param.model -> Some(settings.model),
-        Param.suffix -> settings.suffix,
-        Param.hyperparameters -> {
-          if (
-            Seq(settings.batch_size, settings.learning_rate_multiplier, settings.n_epochs)
-              .exists(_.isDefined)
-          ) {
-            // all three params have "auto" as default value which we pass explicitly if not defined
-            Some(
-              Map(
-                Param.batch_size.toString -> settings.batch_size.getOrElse("auto"),
-                Param.learning_rate_multiplier.toString -> settings.learning_rate_multiplier
-                  .getOrElse("auto"),
-                Param.n_epochs.toString -> settings.n_epochs.getOrElse("auto")
+    createFineTuneCall(training_file, validation_file, settings).toFuture
+
+  override def createFineTuneCall(
+    training_file: String,
+    validation_file: Option[String],
+    settings: CreateFineTuneSettings
+  ): AsyncCall[FineTuneJob] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.fine_tunes,
+        bodyParams = jsonBodyParams(
+          Param.training_file -> Some(training_file),
+          Param.validation_file -> validation_file,
+          Param.model -> Some(settings.model),
+          Param.suffix -> settings.suffix,
+          Param.hyperparameters -> {
+            if (
+              Seq(settings.batch_size, settings.learning_rate_multiplier, settings.n_epochs)
+                .exists(_.isDefined)
+            ) {
+              // all three params have "auto" as default value which we pass explicitly if not defined
+              Some(
+                Map(
+                  Param.batch_size.toString -> settings.batch_size.getOrElse("auto"),
+                  Param.learning_rate_multiplier.toString -> settings.learning_rate_multiplier
+                    .getOrElse("auto"),
+                  Param.n_epochs.toString -> settings.n_epochs.getOrElse("auto")
+                )
               )
-            )
-          } else
-            None
-        },
-        Param.integrations -> (if (settings.integrations.nonEmpty) Some(settings.integrations)
-                               else None),
-        Param.seed -> settings.seed
+            } else
+              None
+          },
+          Param.integrations -> (if (settings.integrations.nonEmpty)
+                                   Some(settings.integrations)
+                                 else None),
+          Param.seed -> settings.seed
+        )
+      ).map(
+        _.asSafeJson[FineTuneJob]
       )
-    ).map(
-      _.asSafeJson[FineTuneJob]
-    )
+    }
 
   override def listFineTunes(
     after: Option[String] = None,
     limit: Option[Int] = None
   ): Future[Seq[FineTuneJob]] =
-    execGET(
-      EndPoint.fine_tunes,
-      params = Seq(
-        Param.after -> after,
-        Param.limit -> limit
-      )
-    ).map { response =>
-      readAttribute(response.json, "data").asSafeArray[FineTuneJob]
+    listFineTunesCall(after, limit).toFuture
+
+  override def listFineTunesCall(
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Seq[FineTuneJob]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.fine_tunes,
+        params = Seq(
+          Param.after -> after,
+          Param.limit -> limit
+        )
+      ).map { response =>
+        readAttribute(response.json, "data").asSafeArray[FineTuneJob]
+      }
     }
 
   override def retrieveFineTune(
     fineTuneId: String
   ): Future[Option[FineTuneJob]] =
-    PathSegment.inFuture {
-      execGETRich(
+    retrieveFineTuneCall(fineTuneId).toFuture
+
+  override def retrieveFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.fine_tunes,
         endPointParam = Some(PathSegment(fineTuneId))
       ).map(response => handleNotFoundAndError(response).map(_.asSafeJson[FineTuneJob]))
@@ -792,8 +1012,13 @@ private[service] trait OpenAIServiceImpl
   override def cancelFineTune(
     fineTuneId: String
   ): Future[Option[FineTuneJob]] =
-    PathSegment.inFuture {
-      execPOSTRich(
+    cancelFineTuneCall(fineTuneId).toFuture
+
+  override def cancelFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] =
+    AsyncCall.defer {
+      execPOSTRichCall(
         EndPoint.fine_tunes,
         endPointParam = Some(s"${PathSegment(fineTuneId)}/cancel")
       ).map(response => handleNotFoundAndError(response).map(_.asSafeJson[FineTuneJob]))
@@ -804,8 +1029,15 @@ private[service] trait OpenAIServiceImpl
     after: Option[String] = None,
     limit: Option[Int] = None
   ): Future[Option[Seq[FineTuneEvent]]] =
-    PathSegment.inFuture {
-      execGETRich(
+    listFineTuneEventsCall(fineTuneId, after, limit).toFuture
+
+  override def listFineTuneEventsCall(
+    fineTuneId: String,
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Option[Seq[FineTuneEvent]]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.fine_tunes,
         endPointParam = Some(s"${PathSegment(fineTuneId)}/events"),
         params = Seq(
@@ -824,8 +1056,15 @@ private[service] trait OpenAIServiceImpl
     after: Option[String],
     limit: Option[Int]
   ): Future[Option[Seq[FineTuneCheckpoint]]] =
-    PathSegment.inFuture {
-      execGETRich(
+    listFineTuneCheckpointsCall(fineTuneId, after, limit).toFuture
+
+  override def listFineTuneCheckpointsCall(
+    fineTuneId: String,
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Option[Seq[FineTuneCheckpoint]]] =
+    AsyncCall.defer {
+      execGETRichCall(
         EndPoint.fine_tunes,
         endPointParam = Some(s"${PathSegment(fineTuneId)}/checkpoints"),
         params = Seq(
@@ -842,8 +1081,13 @@ private[service] trait OpenAIServiceImpl
   override def deleteFineTuneModel(
     modelId: String
   ): Future[DeleteResponse] =
-    PathSegment.inFuture {
-      execDELETERich(
+    deleteFineTuneModelCall(modelId).toFuture
+
+  override def deleteFineTuneModelCall(
+    modelId: String
+  ): AsyncCall[DeleteResponse] =
+    AsyncCall.defer {
+      execDELETERichCall(
         EndPoint.models,
         endPointParam = Some(PathSegment(modelId))
       ).map(handleDeleteEndpointResponse)
@@ -853,15 +1097,23 @@ private[service] trait OpenAIServiceImpl
     input: String,
     settings: CreateModerationSettings
   ): Future[ModerationResponse] =
-    execPOST(
-      EndPoint.moderations,
-      bodyParams = jsonBodyParams(
-        Param.input -> Some(input),
-        Param.model -> settings.model
+    createModerationCall(input, settings).toFuture
+
+  override def createModerationCall(
+    input: String,
+    settings: CreateModerationSettings
+  ): AsyncCall[ModerationResponse] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.moderations,
+        bodyParams = jsonBodyParams(
+          Param.input -> Some(input),
+          Param.model -> settings.model
+        )
+      ).map(
+        _.asSafeJson[ModerationResponse]
       )
-    ).map(
-      _.asSafeJson[ModerationResponse]
-    )
+    }
 
   @deprecated(
     "The Assistants API (assistants, threads, messages, runs) was shut down by OpenAI on 2026-08-26 - use the Responses API: createModelResponse / createModelResponseStreamed",
@@ -1254,21 +1506,36 @@ private[service] trait OpenAIServiceImpl
     completionWindow: CompletionWindow,
     metadata: Map[String, String]
   ): Future[Batch] =
-    execPOST(
-      EndPoint.batches,
-      endPointParam = None,
-      bodyParams = jsonBodyParams(
-        Param.input_file_id -> Some(inputFileId),
-        Param.endpoint -> Some(Json.toJson(endpoint.toString)),
-        Param.completion_window -> Some(Json.toJson(completionWindow)),
-        Param.metadata -> Some(metadata)
-      )
-    ).map(_.asSafeJson[Batch])
+    createBatchCall(inputFileId, endpoint, completionWindow, metadata).toFuture
+
+  override def createBatchCall(
+    inputFileId: String,
+    endpoint: BatchEndpoint,
+    completionWindow: CompletionWindow,
+    metadata: Map[String, String]
+  ): AsyncCall[Batch] =
+    AsyncCall.defer {
+      execPOSTCall(
+        EndPoint.batches,
+        endPointParam = None,
+        bodyParams = jsonBodyParams(
+          Param.input_file_id -> Some(inputFileId),
+          Param.endpoint -> Some(Json.toJson(endpoint.toString)),
+          Param.completion_window -> Some(Json.toJson(completionWindow)),
+          Param.metadata -> Some(metadata)
+        )
+      ).map(_.asSafeJson[Batch])
+    }
 
   override def retrieveBatch(batchId: String): Future[Option[Batch]] =
-    PathSegment.inFuture {
+    retrieveBatchCall(batchId).toFuture
+
+  override def retrieveBatchCall(
+    batchId: String
+  ): AsyncCall[Option[Batch]] =
+    AsyncCall.defer {
       asSafeJsonIfFound[Batch](
-        execGETRich(
+        execGETRichCall(
           EndPoint.batches,
           Some(PathSegment(batchId))
         )
@@ -1276,39 +1543,66 @@ private[service] trait OpenAIServiceImpl
     }
 
   override def retrieveBatchFile(batchId: String): Future[Option[FileInfo]] =
-    for {
-      maybeBatch <- retrieveBatch(batchId)
-      output_file_id <-
-        (for {
-          batch <- maybeBatch
-          output_file_id <- batch.output_file_id
-        } yield retrieveFile(output_file_id)).getOrElse(Future.successful(None))
-    } yield output_file_id
+    retrieveBatchFileCall(batchId).toFuture
 
-  def retrieveBatchFileContent(batchId: String): Future[Option[String]] = // TODO: Content?
-    for {
-      maybeFileInfo <- retrieveBatchFile(batchId)
-      maybeFile <- maybeFileInfo.map { fileInfo =>
-        retrieveFileContent(fileInfo.id)
-      }.getOrElse(Future.successful(None))
-    } yield maybeFile
+  override def retrieveBatchFileCall(
+    batchId: String
+  ): AsyncCall[Option[FileInfo]] =
+    AsyncCall.defer {
+      for {
+        maybeBatch <- retrieveBatchCall(batchId)
+        output_file_id <-
+          (for {
+            batch <- maybeBatch
+            output_file_id <- batch.output_file_id
+          } yield retrieveFileCall(output_file_id)).getOrElse(AsyncCall.successful(None))
+      } yield output_file_id
+    }
+
+  def retrieveBatchFileContent(batchId: String): Future[Option[String]] =
+    retrieveBatchFileContentCall(batchId).toFuture
+
+  override def retrieveBatchFileContentCall(
+    batchId: String
+  ): AsyncCall[Option[String]] =
+    AsyncCall.defer {
+      // TODO: Content?
+      for {
+        maybeFileInfo <- retrieveBatchFileCall(batchId)
+        maybeFile <- maybeFileInfo.map { fileInfo =>
+          retrieveFileContentCall(fileInfo.id)
+        }.getOrElse(AsyncCall.successful(None))
+      } yield maybeFile
+    }
 
   override def retrieveBatchResponses(batchId: String): Future[Option[CreateBatchResponses]] =
-    for {
-      maybeFileInfo <- retrieveBatchFile(batchId)
-      maybeFile <- maybeFileInfo.map { fileInfo =>
-        retrieveFileContent(fileInfo.id)
-      }.getOrElse(Future.successful(None))
-    } yield maybeFile.map { file =>
-      CreateBatchResponses(
-        file.split("\n").map(Json.parse(_).as[CreateBatchResponse]).toSeq
-      )
+    retrieveBatchResponsesCall(batchId).toFuture
+
+  override def retrieveBatchResponsesCall(
+    batchId: String
+  ): AsyncCall[Option[CreateBatchResponses]] =
+    AsyncCall.defer {
+      for {
+        maybeFileInfo <- retrieveBatchFileCall(batchId)
+        maybeFile <- maybeFileInfo.map { fileInfo =>
+          retrieveFileContentCall(fileInfo.id)
+        }.getOrElse(AsyncCall.successful(None))
+      } yield maybeFile.map { file =>
+        CreateBatchResponses(
+          file.split("\n").map(Json.parse(_).as[CreateBatchResponse]).toSeq
+        )
+      }
     }
 
   override def cancelBatch(batchId: String): Future[Option[Batch]] =
-    PathSegment.inFuture {
+    cancelBatchCall(batchId).toFuture
+
+  override def cancelBatchCall(
+    batchId: String
+  ): AsyncCall[Option[Batch]] =
+    AsyncCall.defer {
       asSafeJsonIfFound[Batch](
-        execPOSTRich(
+        execPOSTRichCall(
           EndPoint.batches,
           endPointParam = Some(s"${PathSegment(batchId)}/cancel")
         )
@@ -1318,14 +1612,21 @@ private[service] trait OpenAIServiceImpl
   override def listBatches(
     pagination: Pagination = Pagination.default,
     order: Option[SortOrder]
-  ): Future[Seq[Batch]] = {
-    execGET(
-      EndPoint.batches,
-      params = paginationParams(pagination) :+ Param.order -> order
-    ).map { response =>
-      readAttribute(response.json, "data").asSafeArray[Batch]
+  ): Future[Seq[Batch]] =
+    listBatchesCall(pagination, order).toFuture
+
+  override def listBatchesCall(
+    pagination: Pagination,
+    order: Option[SortOrder]
+  ): AsyncCall[Seq[Batch]] =
+    AsyncCall.defer {
+      execGETCall(
+        EndPoint.batches,
+        params = paginationParams(pagination) :+ Param.order -> order
+      ).map { response =>
+        readAttribute(response.json, "data").asSafeArray[Batch]
+      }
     }
-  }
 
   // -- Batch processing (provider-agnostic) --
 
@@ -1333,99 +1634,142 @@ private[service] trait OpenAIServiceImpl
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionBatchInfo] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "A chat-completion batch") {
-      require(requests.nonEmpty, "At least one batch request expected.")
+    createChatCompletionBatchCall(requests, settings).toFuture
 
-      // one full chat-completion request body per JSONL line - route through the shared
-      // `toJsBodyObject` so the blank-named `extra_params` param is spread into the body (exactly
-      // as the synchronous chat-completion path does) instead of being written as a literal " "
-      // key, which OpenAI's Batch API rejects with `unknown_parameter: Unknown parameter: ' '`.
-      val lines = requests.map { request =>
-        val body = toJsBodyObject(
-          createBodyParamsForChatCompletion(request.messages, settings, stream = false).map {
-            case (param, value) => param.toString -> value
-          }
-        )
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(settings, "A chat-completion batch") {
+        require(requests.nonEmpty, "At least one batch request expected.")
 
-        Json
-          .obj(
-            "custom_id" -> request.customId,
-            "method" -> "POST",
-            "url" -> BatchEndpoint.`/v1/chat/completions`.toString,
-            "body" -> body
+        // one full chat-completion request body per JSONL line - route through the shared
+        // `toJsBodyObject` so the blank-named `extra_params` param is spread into the body (exactly
+        // as the synchronous chat-completion path does) instead of being written as a literal " "
+        // key, which OpenAI's Batch API rejects with `unknown_parameter: Unknown parameter: ' '`.
+        val lines = requests.map { request =>
+          val body = toJsBodyObject(
+            createBodyParamsForChatCompletion(request.messages, settings, stream = false).map {
+              case (param, value) => param.toString -> value
+            }
           )
-          .toString()
+
+          Json
+            .obj(
+              "custom_id" -> request.customId,
+              "method" -> "POST",
+              "url" -> BatchEndpoint.`/v1/chat/completions`.toString,
+              "body" -> body
+            )
+            .toString()
+        }
+
+        val tempPath = blocking {
+          val path = Files.createTempFile("openai-chat-completion-batch-", ".jsonl")
+          Files.write(path, lines.mkString("\n").getBytes(StandardCharsets.UTF_8))
+        }
+
+        val result = for {
+          fileInfo <- uploadBatchFileCall(tempPath.toFile)
+
+          batch <- createBatchCall(fileInfo.id, BatchEndpoint.`/v1/chat/completions`)
+        } yield toBatchInfo(batch)
+
+        // the temp file goes once the run ends, whatever its outcome (a cancelled run too)
+        result.onTerminate(_ => Try(Files.deleteIfExists(tempPath)))
       }
-
-      val tempPath = Files.createTempFile("openai-chat-completion-batch-", ".jsonl")
-      Files.write(tempPath, lines.mkString("\n").getBytes(StandardCharsets.UTF_8))
-
-      val result = for {
-        fileInfo <- uploadBatchFile(tempPath.toFile)
-
-        batch <- createBatch(fileInfo.id, BatchEndpoint.`/v1/chat/completions`)
-      } yield toBatchInfo(batch)
-
-      result.andThen { case _ => Try(Files.deleteIfExists(tempPath)) }
     }
 
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    retrieveBatch(batchId).map(batch => toBatchInfo(getBatchOrFail(batchId, batch)))
+    getChatCompletionBatchCall(batchId, model).toFuture
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      retrieveBatchCall(batchId).map(batch => toBatchInfo(getBatchOrFail(batchId, batch)))
+    }
 
   override def retrieveChatCompletionBatchResults(
     batchId: String,
     model: String
   ): Future[Seq[ChatCompletionBatchResultItem]] =
-    for {
-      batch <- retrieveBatch(batchId).map(getBatchOrFail(batchId, _))
+    retrieveChatCompletionBatchResultsCall(batchId, model).toFuture
 
-      _ <-
-        if (batch.isRunning)
-          Future.failed(
-            new OpenAIScalaClientException(
-              s"Chat-completion batch '$batchId' is still running ('${batch.status}') - results are not available yet."
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer {
+      for {
+        batch <- retrieveBatchCall(batchId).map(getBatchOrFail(batchId, _))
+
+        _ <-
+          if (batch.isRunning)
+            AsyncCall.failed(
+              new OpenAIScalaClientException(
+                s"Chat-completion batch '$batchId' is still running ('${batch.status}') - results are not available yet."
+              )
             )
-          )
-        else
-          Future.successful(())
+          else
+            AsyncCall.successful(())
 
-      // successfully executed requests land in the output file, failed ones in the error file
-      outputLines <- readBatchResultFile(batch.output_file_id)
+        // successfully executed requests land in the output file, failed ones in the error file
+        outputLines <- readBatchResultFile(batch.output_file_id)
 
-      errorLines <- readBatchResultFile(batch.error_file_id)
-    } yield (outputLines ++ errorLines).map(toBatchResultItem)
+        errorLines <- readBatchResultFile(batch.error_file_id)
+      } yield (outputLines ++ errorLines).map(toBatchResultItem)
+    }
 
   override def cancelChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    cancelBatch(batchId).map(batch => toBatchInfo(getBatchOrFail(batchId, batch)))
+    cancelChatCompletionBatchCall(batchId, model).toFuture
+
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      cancelBatchCall(batchId).map(batch => toBatchInfo(getBatchOrFail(batchId, batch)))
+    }
 
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] =
-    for {
-      batch <- retrieveBatch(batchId).map(getBatchOrFail(batchId, _))
+    deleteChatCompletionBatchCall(batchId, model).toFuture
 
-      _ <-
-        if (batch.isRunning)
-          Future.failed(
-            new OpenAIScalaClientException(
-              s"Batch '$batchId' is still running ('${batch.status}') - cancel it before deleting its files."
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      for {
+        batch <- retrieveBatchCall(batchId).map(getBatchOrFail(batchId, _))
+
+        _ <-
+          if (batch.isRunning)
+            AsyncCall.failed(
+              new OpenAIScalaClientException(
+                s"Batch '$batchId' is still running ('${batch.status}') - cancel it before deleting its files."
+              )
             )
-          )
-        else
-          Future.successful(())
+          else
+            AsyncCall.successful(())
 
-      // the OpenAI Batch API has no delete endpoint for the batch object itself -
-      // we delete all the files it references instead (input, output, and error file)
-      fileIds = Seq(batch.input_file_id) ++ batch.output_file_id ++ batch.error_file_id
-      _ <- Future.traverse(fileIds)(deleteFile)
-    } yield ()
+        // the OpenAI Batch API has no delete endpoint for the batch object itself -
+        // we delete all the files it references instead (input, output, and error file)
+        fileIds = Seq(batch.input_file_id) ++ batch.output_file_id ++ batch.error_file_id
+        _ <- AsyncCall.traverse(fileIds.toList, parallelism = fileIds.size)(deleteFileCall)
+      } yield ()
+    }
 
   private def getBatchOrFail(
     batchId: String,
@@ -1448,14 +1792,14 @@ private[service] trait OpenAIServiceImpl
     ChatCompletionBatchInfo(batch.id, status, batch.status)
   }
 
-  private def readBatchResultFile(fileId: Option[String]): Future[Seq[JsValue]] =
+  private def readBatchResultFile(fileId: Option[String]): AsyncCall[Seq[JsValue]] =
     fileId
       .map(
-        retrieveFileContent(_).map(
+        retrieveFileContentCall(_).map(
           _.toSeq.flatMap(_.split("\n").toSeq.map(_.trim).filter(_.nonEmpty).map(Json.parse))
         )
       )
-      .getOrElse(Future.successful(Nil))
+      .getOrElse(AsyncCall.successful(Nil))
 
   private def toBatchResultItem(json: JsValue): ChatCompletionBatchResultItem = {
     val customId = (json \ "custom_id").as[String]
@@ -1496,7 +1840,8 @@ private[service] trait OpenAIServiceImpl
     ChatCompletionBatchResultItem(customId, result)
   }
 
-  private def asSafeJsonIfFound[T: Reads](response: Future[RichResponse]): Future[Option[T]] =
+  private def asSafeJsonIfFound[T: Reads](response: AsyncCall[RichResponse])
+    : AsyncCall[Option[T]] =
     response.map { response =>
       handleNotFoundAndError(response).map(_.asSafeJson[T])
     }

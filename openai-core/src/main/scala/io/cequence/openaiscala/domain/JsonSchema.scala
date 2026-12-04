@@ -1,11 +1,13 @@
 package io.cequence.openaiscala.domain
 
 import io.cequence.wsclient.domain.NamedEnumValue
+import play.api.libs.json.{JsArray, JsBoolean, JsObject, JsString, JsValue}
 
 /**
  * A JSON schema: a schema of one JSON type ([[JsonSchema.Typed]] - object, array, string,
- * number, integer, boolean, null) or a union of schemas ([[JsonSchema.AnyOf]], JSON Schema's
- * `anyOf`; an `Option` field derives as one - [[JsonSchema.Nullable]]).
+ * number, integer, boolean, null), a union of schemas ([[JsonSchema.AnyOf]], JSON Schema's
+ * `anyOf`; an `Option` field derives as one - [[JsonSchema.Nullable]]) or a schema as written
+ * ([[JsonSchema.Raw]]).
  */
 sealed trait JsonSchema
 
@@ -134,6 +136,18 @@ object JsonSchema {
   ) extends JsonSchema
 
   /**
+   * A JSON Schema as written (since 2.1.0): a caller's own schema, with the keywords the typed
+   * cases do not model - `$defs` / `$ref`, `oneOf` / `allOf`, `const`, `format`, `pattern`,
+   * string lengths, ... - for tool parameters and structured output alike. Sent as it is where
+   * a provider takes JSON Schema (OpenAI's chat completions and Responses API, Anthropic,
+   * Gemini's tool parameters); where a provider needs a schema type of its own (Gemini's
+   * structured output, Vertex AI) or the library plans from it (a decision model's questions),
+   * it is read into the typed form - the keywords that form has no place for are left out,
+   * named in a warning.
+   */
+  final case class Raw(json: JsObject) extends JsonSchema
+
+  /**
    * A schema or null: `AnyOf(Seq(<schema>, Null()))`, its description on the union - how an
    * `Option` field derives (`JsonSchemaReflectionHelper.jsonSchemaFor`; OpenAI's strict mode
    * wants every field required, so an optional field is a required one that may be null, which
@@ -187,6 +201,7 @@ object JsonSchema {
       case s: Object  => s.description
       case s: Array   => s.description
       case s: AnyOf   => s.description
+      case s: Raw     => (s.json \ "description").asOpt[JString]
     }
 
   /** The schema with this description ([[Null]] has none). */
@@ -203,6 +218,12 @@ object JsonSchema {
       case s: Object  => s.copy(description = description)
       case s: Array   => s.copy(description = description)
       case s: AnyOf   => s.copy(description = description)
+      case s: Raw =>
+        Raw(
+          description.fold(s.json - "description")(d =>
+            s.json + ("description" -> JsString(d))
+          )
+        )
     }
 
   /**
@@ -273,8 +294,50 @@ object JsonSchema {
         union.copy(schemas =
           union.schemas.map(setAdditionalPropertiesToFalse(_, overrideExisting))
         )
+      case raw: Raw =>
+        Raw(closeObjects(raw.json, overrideExisting))
       case other => other
     }
+
+  // every object schema of a raw schema closed - its properties, items, union branches and
+  // definitions included
+  private def closeObjects(
+    json: JsObject,
+    overrideExisting: scala.Boolean
+  ): JsObject = {
+    def walk(value: JsValue): JsValue =
+      value match {
+        case obj: JsObject => closeObjects(obj, overrideExisting)
+        case arr: JsArray  => JsArray(arr.value.map(walk))
+        case other         => other
+      }
+
+    def walkMap(value: JsValue): JsValue =
+      value match {
+        case obj: JsObject => JsObject(obj.fields.map { case (k, v) => k -> walk(v) })
+        case other         => other
+      }
+
+    // a nullable object is typed `["object", "null"]`
+    val isObject = (json \ "type").toOption.exists {
+      case JsString(tpe)  => tpe == "object"
+      case JsArray(types) => types.contains(JsString("object"))
+      case _              => false
+    } || json.keys.contains("properties")
+
+    val walked = JsObject(json.fields.map {
+      case (key @ ("properties" | "$defs" | "definitions" | "patternProperties"), v) =>
+        key -> walkMap(v)
+      case (key @ ("items" | "anyOf" | "oneOf" | "allOf" | "not" | "prefixItems"), v) =>
+        key -> walk(v)
+      case other => other
+    })
+
+    if (isObject && (overrideExisting || !walked.keys.contains("additionalProperties")))
+      walked + ("additionalProperties" -> JsBoolean(false))
+    else
+      walked
+  }
 }
 
 object JsonType {

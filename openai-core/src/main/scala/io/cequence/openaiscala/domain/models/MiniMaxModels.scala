@@ -1,0 +1,70 @@
+// Generated from ModelId / NonOpenAIModelId (2.1.0); maintained by hand since.
+package io.cequence.openaiscala.domain.models
+
+import io.cequence.openaiscala.domain.ModelKind._
+
+/**
+ * MiniMax's models on its own API: the LLMs
+ * ([[io.cequence.openaiscala.domain.Models.minimax]]).
+ */
+trait MiniMaxLlmModels {
+  // Minimax
+  // MiniMax direct API (api.minimax.io / api.minimaxi.com) - the models MiniMax's docs list
+  // (2026-10-24, 1M context each); Flash always thinks (`miniMaxFlash` conversions), M3 thinks
+  // into `content` unless `reasoning_split` (`miniMaxM3` conversions)
+  val minimax_m3_1_flash: String = define("minimax", Llm, "MiniMax-M3.1-Flash") // MiniMax
+
+  val minimax_m3: String = define("minimax", Llm, "MiniMax-M3") // MiniMax
+}
+
+/**
+ * MiniMax's models on its own API: retired - the LLMs
+ * ([[io.cequence.openaiscala.domain.Models.minimax.graveyard]]).
+ */
+trait MiniMaxLlmGraveyard {
+  @deprecated(
+    "MiniMax retired M2.7 on its direct API - a 404 \"The model is no longer available.\" " + "(2026-11-02, every M2.x id it still lists) - use minimax_m3 or minimax_m3_1_flash",
+    "1.7.0"
+  )
+  val minimax_m2_7: String =
+    define("minimax", Llm, "MiniMax-M2.7", deprecated = true) // MiniMax
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2: String = define("minimax", Llm, "MiniMax-M2", deprecated = true)
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2_1: String = define("minimax", Llm, "MiniMax-M2.1", deprecated = true)
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2_1_highspeed: String =
+    define("minimax", Llm, "MiniMax-M2.1-highspeed", deprecated = true)
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2_5: String = define("minimax", Llm, "MiniMax-M2.5", deprecated = true)
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2_5_highspeed: String =
+    define("minimax", Llm, "MiniMax-M2.5-highspeed", deprecated = true)
+
+  @deprecated(
+    "MiniMax retired the M2.x models on its direct API - a 404 \"The model ... is no longer available.\" (2026-11-02) - use minimax_m3 or minimax_m3_1_flash",
+    "2.1.0"
+  )
+  val minimax_m2_7_highspeed: String =
+    define("minimax", Llm, "MiniMax-M2.7-highspeed", deprecated = true)
+}

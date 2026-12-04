@@ -107,7 +107,7 @@ object MuseGlimmer30BSmokeTest extends RetryHelpers {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
     val together = ChatCompletionProvider.togetherAI
-    val model = NonOpenAIModelId.meta_models_muse_glimmer_30b
+    val model = Models.together.meta_models_muse_glimmer_30b
     val settings = CreateChatCompletionSettings(model = model, max_tokens = maxTokens)
     val failures = new AtomicInteger(0)
     implicit val retrySettings: RetrySettings =
@@ -250,7 +250,7 @@ object MuseGlimmer30BSmokeTest extends RetryHelpers {
       }
 
       // Fireworks serves it on on-demand deployments only - test one when it is named
-      _ <- section(s"fireworks ${NonOpenAIModelId.muse_glimmer_30b}: chat completion") {
+      _ <- section(s"fireworks ${Models.fireworks.muse_glimmer_30b}: chat completion") {
         (
           sys.env.get("FIREWORKS_API_KEY").filter(_.nonEmpty),
           sys.env.get("FIREWORKS_MUSE_GLIMMER_MODEL").filter(_.nonEmpty)

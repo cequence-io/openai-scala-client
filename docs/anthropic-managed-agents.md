@@ -22,7 +22,7 @@ threads (`createSession`, `sendSessionEvents`, `streamSessionEvents`, `addSessio
     agent <- service.createAgent(
       AnthropicCreateAgentSettings(
         name = "docs assistant",
-        model = AgentModelConfig(NonOpenAIModelId.claude_opus_5),
+        model = AgentModelConfig(Models.anthropic.claude_opus_5),
         system = Some("You are a concise assistant."),
         tools = Seq(AgentTool.Toolset())
       )

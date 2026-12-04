@@ -1,0 +1,11 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.164434207 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.164434207 +0100
+@@ -153,7 +153,7 @@
+ process cleaner = "cleaner"
+ begin
+ K1: await cleanupStarted;
+-K2: await sent /= "pending";          \* sent.future.transformWith
++K2: skip;                             \* (mutant) no wait for the POST's outcome
+ K3: if paused \/ (Resuming /\ (sent \in {"failed", "notSent"} \/ pauseUnresolved)) then
+       skip;                           \* kept
+     else

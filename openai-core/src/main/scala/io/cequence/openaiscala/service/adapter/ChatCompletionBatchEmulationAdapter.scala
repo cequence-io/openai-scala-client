@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
   BaseMessage,
@@ -22,6 +24,7 @@ import io.cequence.openaiscala.service.{
 }
 
 import java.util.UUID
+import scala.util.Try
 import scala.concurrent.{ExecutionContext, Future}
 
 /**
@@ -91,6 +94,14 @@ private class ChatCompletionBatchEmulationAdapter(
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] = underlying.createChatCompletion(messages, settings)
 
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatCompletionCall(messages, settings)
+    }
+
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
@@ -99,10 +110,33 @@ private class ChatCompletionBatchEmulationAdapter(
   ): Future[ChatToolCompletionResponse] =
     underlying.createChatToolCompletion(messages, tools, responseToolChoice, settings)
 
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      underlying.createChatToolCompletionCall(messages, tools, responseToolChoice, settings)
+    }
+
   override def createChatCompletionBatch(
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionBatchInfo] = {
+  ): Future[ChatCompletionBatchInfo] =
+    Future.fromTry(Try(startBatch(requests, settings)))
+
+  // the batch starts in the background (per run of the call); the call completes at once
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer(AsyncCall.successful(startBatch(requests, settings)))
+
+  private def startBatch(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): ChatCompletionBatchInfo = {
     warn(
       s"Batch is not natively supported for model '${settings.model}' - falling back to " +
         s"${requests.size} synchronous chat completion(s), running up to $maxParallelism " +
@@ -117,12 +151,10 @@ private class ChatCompletionBatchEmulationAdapter(
 
     putResult(batchId, resultsFuture)
 
-    Future.successful(
-      ChatCompletionBatchInfo(
-        batchId,
-        ChatCompletionBatchStatus.InProgress,
-        emulatedProviderStatus
-      )
+    ChatCompletionBatchInfo(
+      batchId,
+      ChatCompletionBatchStatus.InProgress,
+      emulatedProviderStatus
     )
   }
 
@@ -147,8 +179,10 @@ private class ChatCompletionBatchEmulationAdapter(
     getResult(batchId) match {
       case Some(resultsFuture) =>
         val status =
-          if (resultsFuture.isCompleted) ChatCompletionBatchStatus.Completed
-          else ChatCompletionBatchStatus.InProgress
+          if (resultsFuture.isCompleted)
+            ChatCompletionBatchStatus.Completed
+          else
+            ChatCompletionBatchStatus.InProgress
         Future.successful(ChatCompletionBatchInfo(batchId, status, emulatedProviderStatus))
 
       case None =>
@@ -186,6 +220,60 @@ private class ChatCompletionBatchEmulationAdapter(
     removeResult(batchId)
     Future.successful(())
   }
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer(getResult(batchId) match {
+      case Some(resultsFuture) =>
+        val status =
+          if (resultsFuture.isCompleted)
+            ChatCompletionBatchStatus.Completed
+          else
+            ChatCompletionBatchStatus.InProgress
+        AsyncCall.successful(ChatCompletionBatchInfo(batchId, status, emulatedProviderStatus))
+
+      case None =>
+        AsyncCall.failed(unknownBatch(batchId))
+    })
+
+  // waits for the background work - a Future by nature
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer(
+      getResult(batchId).fold(
+        AsyncCall.failed[Seq[ChatCompletionBatchResultItem]](unknownBatch(batchId))
+      )(
+        AsyncCall.future(_)
+      )
+    )
+
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      removeResult(batchId)
+      AsyncCall.successful(
+        ChatCompletionBatchInfo(
+          batchId,
+          ChatCompletionBatchStatus.Cancelled,
+          emulatedProviderStatus
+        )
+      )
+    }
+
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      removeResult(batchId)
+      AsyncCall.successful(())
+    }
 
   private def unknownBatch(batchId: String) =
     new OpenAIScalaClientException(

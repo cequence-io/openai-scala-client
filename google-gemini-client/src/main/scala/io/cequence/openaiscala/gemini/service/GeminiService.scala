@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.gemini.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.openaiscala.gemini.domain.response.{
   GenerateContentResponse,
@@ -44,6 +46,16 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[GenerateContentResponse]
 
   /**
+   * `generateContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def generateContentCall(
+    contents: Seq[Content],
+    settings: GenerateContentSettings = DefaultSettings.GenerateContent
+  ): AsyncCall[GenerateContentResponse] =
+    AsyncCall.future(generateContent(contents, settings))
+
+  /**
    * The Gemini API supports content generation with images, audio, code, tools, and more. For
    * details on each of these features, read on and check out the task-focused sample code, or
    * read the comprehensive guides with streamed response.
@@ -85,6 +97,16 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[ListModelsResponse]
 
   /**
+   * `listModels` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listModelsCall(
+    pageSize: Option[Int] = None,
+    pageToken: Option[String] = None
+  ): AsyncCall[ListModelsResponse] =
+    AsyncCall.future(listModels(pageSize, pageToken))
+
+  /**
    * Creates CachedContent resource.
    *
    * @param cachedContent
@@ -98,6 +120,15 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   def createCachedContent(
     cachedContent: CachedContent
   ): Future[CachedContent]
+
+  /**
+   * `createCachedContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createCachedContentCall(
+    cachedContent: CachedContent
+  ): AsyncCall[CachedContent] =
+    AsyncCall.future(createCachedContent(cachedContent))
 
   /**
    * Updates CachedContent resource (only expiration is updatable).
@@ -115,6 +146,16 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
     name: String,
     expiration: Expiration
   ): Future[CachedContent]
+
+  /**
+   * `updateCachedContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateCachedContentCall(
+    name: String,
+    expiration: Expiration
+  ): AsyncCall[CachedContent] =
+    AsyncCall.future(updateCachedContent(name, expiration))
 
   /**
    * Lists CachedContents.
@@ -140,6 +181,16 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[ListCachedContentsResponse]
 
   /**
+   * `listCachedContents` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listCachedContentsCall(
+    pageSize: Option[Int] = None,
+    pageToken: Option[String] = None
+  ): AsyncCall[ListCachedContentsResponse] =
+    AsyncCall.future(listCachedContents(pageSize, pageToken))
+
+  /**
    * Reads CachedContent resource.
    *
    * @param pageSize
@@ -154,6 +205,15 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[CachedContent]
 
   /**
+   * `getCachedContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getCachedContentCall(
+    name: String
+  ): AsyncCall[CachedContent] =
+    AsyncCall.future(getCachedContent(name))
+
+  /**
    * Deletes CachedContent resource.
    *
    * @param name
@@ -166,6 +226,15 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   def deleteCachedContent(
     name: String
   ): Future[Unit]
+
+  /**
+   * `deleteCachedContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteCachedContentCall(
+    name: String
+  ): AsyncCall[Unit] =
+    AsyncCall.future(deleteCachedContent(name))
 
   // -- Batches (Batch Mode) --
 
@@ -206,6 +275,21 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[GenerateContentBatch]
 
   /**
+   * `createBatchGenerateContent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createBatchGenerateContentCall(
+    displayName: String,
+    requests: Seq[BatchRequestItem],
+    settings: GenerateContentSettings = DefaultSettings.GenerateContent,
+    priority: Option[Long] = None,
+    useFileInput: Boolean = false
+  ): AsyncCall[GenerateContentBatch] =
+    AsyncCall.future(
+      createBatchGenerateContent(displayName, requests, settings, priority, useFileInput)
+    )
+
+  /**
    * Retrieves a batch (`GET /v1beta/batches/{id}`). Poll until [[GenerateContentBatch.state]]
    * is terminal (`BATCH_STATE_SUCCEEDED`, `_FAILED`, `_CANCELLED`, or `_EXPIRED`); on success,
    * inline results are available at `output.inlinedResponses` (or `output.responsesFile` for
@@ -219,6 +303,13 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   def getBatch(name: String): Future[GenerateContentBatch]
 
   /**
+   * `getBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getBatchCall(name: String): AsyncCall[GenerateContentBatch] =
+    AsyncCall.future(getBatch(name))
+
+  /**
    * Lists batches (`GET /v1beta/batches`).
    *
    * @see
@@ -228,6 +319,16 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
     pageSize: Option[Int] = None,
     pageToken: Option[String] = None
   ): Future[ListBatchesResponse]
+
+  /**
+   * `listBatches` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listBatchesCall(
+    pageSize: Option[Int] = None,
+    pageToken: Option[String] = None
+  ): AsyncCall[ListBatchesResponse] =
+    AsyncCall.future(listBatches(pageSize, pageToken))
 
   /**
    * Cancels a batch (`POST /v1beta/batches/{id}:cancel`).
@@ -240,6 +341,13 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   def cancelBatch(name: String): Future[Unit]
 
   /**
+   * `cancelBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelBatchCall(name: String): AsyncCall[Unit] =
+    AsyncCall.future(cancelBatch(name))
+
+  /**
    * Deletes a batch (`DELETE /v1beta/batches/{id}`).
    *
    * @param name
@@ -248,6 +356,13 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
    *   <a href="https://ai.google.dev/gemini-api/docs/batch-api">Gemini Batch Docs</a>
    */
   def deleteBatch(name: String): Future[Unit]
+
+  /**
+   * `deleteBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteBatchCall(name: String): AsyncCall[Unit] =
+    AsyncCall.future(deleteBatch(name))
 
   // -- Files --
 
@@ -265,6 +380,17 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   ): Future[GeminiFile]
 
   /**
+   * `uploadFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def uploadFileCall(
+    file: File,
+    displayName: Option[String] = None,
+    mimeType: Option[String] = None
+  ): AsyncCall[GeminiFile] =
+    AsyncCall.future(uploadFile(file, displayName, mimeType))
+
+  /**
    * Retrieves a file's metadata (`GET /v1beta/files/{id}`).
    *
    * @param name
@@ -273,6 +399,13 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
    *   <a href="https://ai.google.dev/api/files">Gemini Files API Docs</a>
    */
   def getFile(name: String): Future[GeminiFile]
+
+  /**
+   * `getFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getFileCall(name: String): AsyncCall[GeminiFile] =
+    AsyncCall.future(getFile(name))
 
   /**
    * Deletes a file (`DELETE /v1beta/files/{id}`).
@@ -285,6 +418,13 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
   def deleteFile(name: String): Future[Unit]
 
   /**
+   * `deleteFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteFileCall(name: String): AsyncCall[Unit] =
+    AsyncCall.future(deleteFile(name))
+
+  /**
    * Downloads the content of a generated file, e.g. batch results (`GET
    * /download/v1beta/{name}:download?alt=media`).
    *
@@ -294,4 +434,11 @@ trait GeminiService extends CloseableService with GeminiServiceConsts {
    *   <a href="https://ai.google.dev/api/files">Gemini Files API Docs</a>
    */
   def downloadFile(name: String): Future[String]
+
+  /**
+   * `downloadFile` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def downloadFileCall(name: String): AsyncCall[String] =
+    AsyncCall.future(downloadFile(name))
 }

@@ -17,8 +17,9 @@ import io.cequence.openaiscala.perplexity.domain.response.{
   SonarChatCompletionResponse
 }
 import io.cequence.openaiscala.perplexity.service.SonarService
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.mockito.invocation.InvocationOnMock
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -76,7 +77,7 @@ class OpenAISonarChatCompletionServiceSpec
   // a Sonar service answering with a text and recording the messages it was asked with
   private class Recording {
     @volatile var messages: Seq[Message] = Nil
-    val underlying: SonarService = mock(classOf[SonarService])
+    val underlying: SonarService = CallTwinMocks.mockService(classOf[SonarService])
 
     when(underlying.createChatCompletion(any(), any())).thenAnswer {
       (invocation: InvocationOnMock) =>

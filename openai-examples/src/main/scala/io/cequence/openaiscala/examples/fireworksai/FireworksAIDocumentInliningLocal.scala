@@ -24,7 +24,6 @@ object FireworksAIDocumentInliningLocal extends ExampleBase[OpenAIChatCompletion
     Base64.getEncoder.encodeToString(pdfBytes)
   }
 
-  private val fireworksModelPrefix = "accounts/fireworks/models/"
   override val service: OpenAIChatCompletionService = ChatCompletionProvider.fireworks
 
   val messages: Seq[BaseMessage] = Seq(
@@ -44,8 +43,7 @@ object FireworksAIDocumentInliningLocal extends ExampleBase[OpenAIChatCompletion
       .createChatCompletion(
         messages,
         settings = CreateChatCompletionSettings(
-          model =
-            fireworksModelPrefix + NonOpenAIModelId.llama_v3p3_70b_instruct, // phi_3_vision_128k_instruct
+          model = Models.fireworks.llama_v3p3_70b_instruct, // phi_3_vision_128k_instruct
           temperature = Some(0),
           max_tokens = Some(1000)
         )

@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.examples.typesafe
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.concurrent.Futures
 import io.cequence.openaiscala.domain.decisions.CreateDecisionSettings
 import io.cequence.openaiscala.typesafe.domain._
@@ -141,23 +143,23 @@ object DecisionModelsLatencyBenchmark {
         "typesafe",
         Some(DecisionProviderSettings.typeSafe),
         env("TYPESAFE_API_KEY"),
-        fixed(DecisionModelId.jev_latest, DecisionModelId.jev_preview)
+        fixed(Models.typesafe.jev_latest, Models.typesafe.jev_preview)
       ),
       Host(
         "liquid",
         Some(DecisionProviderSettings.liquid),
         env("LIQUID_API_KEY"),
         fixed(
-          DecisionModelId.liquid_d1_1,
-          DecisionModelId.liquid_d1,
-          DecisionModelId.liquid_d1_ultra
+          Models.liquid.d1_1,
+          Models.liquid.d1,
+          Models.liquid.d1_ultra
         )
       ),
       Host(
         "perplexity",
         Some(DecisionProviderSettings.perplexity),
         env("PERPLEXITY_API_KEY").orElse(env("SONAR_API_KEY")),
-        fixed(DecisionModelId.pplx_decider_v1_2, DecisionModelId.pplx_decider_flash_v1_2)
+        fixed(Models.perplexity.pplx_decider_v1_2, Models.perplexity.pplx_decider_flash_v1_2)
       ),
       Host(
         "openai",

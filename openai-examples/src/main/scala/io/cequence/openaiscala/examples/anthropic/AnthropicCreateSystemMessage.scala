@@ -5,7 +5,7 @@ import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMess
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ object AnthropicCreateSystemMessage extends ExampleBase[AnthropicService] {
       .createMessage(
         systemMessages ++ messages,
         settings = AnthropicCreateMessageSettings(
-          model = NonOpenAIModelId.claude_haiku_4_5,
+          model = Models.anthropic.claude_haiku_4_5,
           max_tokens = 4096
         )
       )

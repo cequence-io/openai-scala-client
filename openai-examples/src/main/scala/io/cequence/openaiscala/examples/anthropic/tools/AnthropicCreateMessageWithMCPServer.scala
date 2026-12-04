@@ -8,7 +8,7 @@ import io.cequence.openaiscala.anthropic.domain.tools.{
   MCPToolConfiguration
 }
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -18,7 +18,7 @@ object AnthropicCreateMessageWithMCPServer extends ExampleBase[AnthropicService]
 
   override protected val service: AnthropicService = AnthropicServiceFactory()
 
-  private val model = NonOpenAIModelId.claude_sonnet_4_5_20250929
+  private val model = Models.anthropic.claude_sonnet_5_5
 
   // Example 1: DeepWiki MCP Server
   private val deepwikiMcpServer = MCPServerURLDefinition(

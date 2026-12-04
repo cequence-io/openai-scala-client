@@ -1,12 +1,9 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  ModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.{OpenAIService, OpenAIServiceFactory}
 
@@ -47,7 +44,7 @@ object CreateChatCompletionBatch extends ExampleBase[OpenAIService] {
     service
       .createChatCompletionBatchAndWaitForResults(
         requests,
-        settings = CreateChatCompletionSettings(ModelId.gpt_4o_mini),
+        settings = CreateChatCompletionSettings(Models.openai.gpt_4o_mini),
         pollingInterval = 30.seconds
       )
       .map(_.foreach { item =>

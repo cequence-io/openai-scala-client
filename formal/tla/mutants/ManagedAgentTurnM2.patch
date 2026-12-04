@@ -1,0 +1,14 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.154434154 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.154434154 +0100
+@@ -137,10 +137,7 @@
+ process terminator = "terminator"
+ begin
+ E1: await ended;                      \* onTerminate
+-E2: if ~claimed then                  \* nothing was sent: the cleanup must know
+-      claimed := TRUE;
+-      sent := "notSent";
+-    end if;
++E2: skip;                             \* (mutant) a POST that never went out is not reported
+ E3: if subscription = "open" then
+       subscription := "closed";
+     end if;

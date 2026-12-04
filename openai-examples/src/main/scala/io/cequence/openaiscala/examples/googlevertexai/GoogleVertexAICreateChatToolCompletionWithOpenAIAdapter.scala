@@ -45,7 +45,7 @@ object GoogleVertexAICreateChatToolCompletionWithOpenAIAdapter
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          NonOpenAIModelId.gemini_2_5_flash
+          Models.google.graveyard.gemini_2_5_flash
         )
       )
       .map { response =>

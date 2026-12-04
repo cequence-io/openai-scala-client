@@ -14,7 +14,7 @@ object CreateImageEdit extends Example {
         "A cute baby sea otter wearing a beret",
         image = new java.io.File(localOtterImagePath),
         settings = CreateImageEditSettings(
-          model = Some(ModelId.gpt_image_2),
+          model = Some(Models.openai.gpt_image_2_6_sunburst),
           n = Some(1),
           size = Some(ImageSizeType.Large)
         )

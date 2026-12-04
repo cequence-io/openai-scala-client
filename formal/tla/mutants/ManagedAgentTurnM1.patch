@@ -1,0 +1,11 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.152434143 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.152434143 +0100
+@@ -58,7 +58,7 @@
+     if subscription /= "open" \/ ended then
+       goto QDone;                     \* the event stream never ran: no POST
+     end if;
+-Q2: if ~claimed then                  \* claimed.compareAndSet(false, true)
++Q2: if TRUE then                      \* (mutant) the POST does not claim
+       claimed := TRUE;
+       postSent := TRUE;
+       postOpen := subscription = "open";

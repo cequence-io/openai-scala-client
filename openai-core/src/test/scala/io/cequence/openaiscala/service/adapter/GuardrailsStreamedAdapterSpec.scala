@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service.adapter
 
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import io.cequence.openaiscala.OpenAIScalaGuardrailException
 import io.cequence.openaiscala.domain._
 import io.cequence.openaiscala.domain.guardrails._
@@ -122,7 +122,8 @@ class GuardrailsStreamedAdapterSpec
     }
   }
 
-  // flags a text containing one of the words, as the check named by the word
+  // flags a text containing one of the words, as the check named by the word - natively, as a
+  // call (the adapter runs the calls; on the engine matrix a Future check would be a bridge)
   private class WordGuardrail(
     override val name: String,
     words: String*
@@ -133,22 +134,33 @@ class GuardrailsStreamedAdapterSpec
     private def verdict(
       stage: GuardrailStage,
       text: String
-    ) = Future {
+    ) = AsyncCall.defer {
       synchronized(checked += text)
-      GuardrailVerdict(
-        name,
-        stage,
-        words.map(word => GuardrailCheckResult(word, text.contains(word)))
+      AsyncCall.successful(
+        GuardrailVerdict(
+          name,
+          stage,
+          words.map(word => GuardrailCheckResult(word, text.contains(word)))
+        )
       )
     }
 
     override def checkInput(messages: Seq[BaseMessage]): Future[GuardrailVerdict] =
+      checkInputCall(messages).toFuture
+
+    override def checkInputCall(messages: Seq[BaseMessage]): AsyncCall[GuardrailVerdict] =
       verdict(GuardrailStage.Input, messages.flatMap(BaseMessage.getTextContent).mkString(" "))
 
     override def checkOutput(
       messages: Seq[BaseMessage],
       reply: String
     ): Future[GuardrailVerdict] =
+      checkOutputCall(messages, reply).toFuture
+
+    override def checkOutputCall(
+      messages: Seq[BaseMessage],
+      reply: String
+    ): AsyncCall[GuardrailVerdict] =
       verdict(GuardrailStage.Output, reply)
   }
 

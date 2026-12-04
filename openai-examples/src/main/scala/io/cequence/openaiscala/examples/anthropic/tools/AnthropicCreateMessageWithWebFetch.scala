@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.WebFetchToolResultContent
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.domain.tools.Tool
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -17,7 +17,7 @@ object AnthropicCreateMessageWithWebFetch extends ExampleBase[AnthropicService] 
 
   override protected val service: AnthropicService = AnthropicServiceFactory()
 
-  private val model = NonOpenAIModelId.claude_sonnet_4_5_20250929
+  private val model = Models.anthropic.claude_sonnet_5_5
 
   private val messages: Seq[Message] = Seq(
     SystemMessage("You are a helpful assistant with access to web fetch."),

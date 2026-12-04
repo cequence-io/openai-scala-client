@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.decisions.{
   CreateDecisionSettings,
   Decision,
@@ -51,4 +53,15 @@ trait OpenAIDecisionsService extends CloseableService {
     questions: Seq[DecisionQuestion],
     settings: CreateDecisionSettings = CreateDecisionSettings()
   ): Future[Decision]
+
+  /**
+   * `createDecision` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createDecisionCall(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings = CreateDecisionSettings()
+  ): AsyncCall[Decision] =
+    AsyncCall.future(createDecision(input, questions, settings))
 }

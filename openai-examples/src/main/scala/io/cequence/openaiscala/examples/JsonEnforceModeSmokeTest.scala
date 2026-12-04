@@ -1,19 +1,14 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
   JsonSchemaDef
 }
-import io.cequence.openaiscala.domain.{
-  BaseMessage,
-  JsonSchema,
-  ModelId,
-  NonOpenAIModelId,
-  UserMessage,
-  UserSeqMessage
-}
+import io.cequence.openaiscala.domain.{BaseMessage, JsonSchema, UserMessage, UserSeqMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service._
@@ -71,10 +66,10 @@ object JsonEnforceModeSmokeTest {
     def has(env: String) = sys.env.get(env).exists(_.nonEmpty)
 
     val providers: Seq[(String, () => OpenAIChatCompletionService, String)] = Seq(
-      ("OPENAI_SCALA_CLIENT_API_KEY", "openai", ModelId.gpt_5_4_mini),
-      ("ANTHROPIC_API_KEY", "anthropic", NonOpenAIModelId.claude_haiku_5_5),
-      ("GOOGLE_API_KEY", "gemini", NonOpenAIModelId.gemini_2_5_flash_lite),
-      ("TYPESAFE_API_KEY", "typesafe", NonOpenAIModelId.jev_latest)
+      ("OPENAI_SCALA_CLIENT_API_KEY", "openai", Models.openai.gpt_5_4_mini),
+      ("ANTHROPIC_API_KEY", "anthropic", Models.anthropic.claude_haiku_5_5),
+      ("GOOGLE_API_KEY", "gemini", Models.google.gemini_2_5_flash_lite),
+      ("TYPESAFE_API_KEY", "typesafe", Models.typesafe.jev_latest)
     ).collect {
       case (env, provider, model) if has(env) =>
         val factory: () => OpenAIChatCompletionService = provider match {

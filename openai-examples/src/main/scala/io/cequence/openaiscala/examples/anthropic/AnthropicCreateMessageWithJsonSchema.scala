@@ -4,7 +4,7 @@ import io.cequence.openaiscala.anthropic.domain.{Message, OutputFormat}
 import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, UserMessage}
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.{JsonSchema, NonOpenAIModelId}
+import io.cequence.openaiscala.domain.{JsonSchema, Models}
 import io.cequence.openaiscala.examples.ExampleBase
 import play.api.libs.json.Json
 
@@ -42,7 +42,7 @@ object AnthropicCreateMessageWithJsonSchema extends ExampleBase[AnthropicService
       .createMessage(
         messages,
         settings = AnthropicCreateMessageSettings(
-          model = NonOpenAIModelId.claude_sonnet_4_5_20250929,
+          model = Models.anthropic.claude_sonnet_5_5,
           max_tokens = 16000,
           output_format = Some(
             OutputFormat.JsonSchemaFormat(jsonSchema)

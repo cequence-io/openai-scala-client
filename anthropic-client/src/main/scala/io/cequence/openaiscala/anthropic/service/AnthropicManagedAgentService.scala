@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.anthropic.domain.managedagents.{Agent, PagedResponse}
 import io.cequence.openaiscala.anthropic.domain.settings.{
   AnthropicCreateAgentSettings,
@@ -35,6 +37,15 @@ trait AnthropicManagedAgentService {
   ): Future[Agent]
 
   /**
+   * `createAgent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createAgentCall(
+    settings: AnthropicCreateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.future(createAgent(settings))
+
+  /**
    * Lists agents (`GET /v1/agents`), most recent first.
    *
    * @param limit
@@ -59,6 +70,19 @@ trait AnthropicManagedAgentService {
   ): Future[PagedResponse[Agent]]
 
   /**
+   * `listAgents` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listAgentsCall(
+    limit: Option[Int] = None,
+    page: Option[String] = None,
+    createdAtGte: Option[String] = None,
+    createdAtLte: Option[String] = None,
+    includeArchived: Option[Boolean] = None
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.future(listAgents(limit, page, createdAtGte, createdAtLte, includeArchived))
+
+  /**
    * Retrieves an agent (`GET /v1/agents/{id}`).
    *
    * @param agentId
@@ -72,6 +96,16 @@ trait AnthropicManagedAgentService {
     agentId: String,
     version: Option[Int] = None
   ): Future[Agent]
+
+  /**
+   * `getAgent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getAgentCall(
+    agentId: String,
+    version: Option[Int] = None
+  ): AsyncCall[Agent] =
+    AsyncCall.future(getAgent(agentId, version))
 
   /**
    * Updates an agent (`POST /v1/agents/{id}`), creating a new version.
@@ -89,6 +123,16 @@ trait AnthropicManagedAgentService {
   ): Future[Agent]
 
   /**
+   * `updateAgent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateAgentCall(
+    agentId: String,
+    settings: AnthropicUpdateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.future(updateAgent(agentId, settings))
+
+  /**
    * Archives an agent (`POST /v1/agents/{id}/archive`). Existing sessions continue; new
    * sessions cannot reference it. Permanent — there is no unarchive.
    *
@@ -98,6 +142,13 @@ trait AnthropicManagedAgentService {
    *   <a href="https://platform.claude.com/docs/en/api/beta/agents">Anthropic Agents API</a>
    */
   def archiveAgent(agentId: String): Future[Agent]
+
+  /**
+   * `archiveAgent` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def archiveAgentCall(agentId: String): AsyncCall[Agent] =
+    AsyncCall.future(archiveAgent(agentId))
 
   /**
    * Lists an agent's versions (`GET /v1/agents/{id}/versions`), most recent first.
@@ -116,4 +167,15 @@ trait AnthropicManagedAgentService {
     limit: Option[Int] = None,
     page: Option[String] = None
   ): Future[PagedResponse[Agent]]
+
+  /**
+   * `listAgentVersions` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listAgentVersionsCall(
+    agentId: String,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.future(listAgentVersions(agentId, limit, page))
 }

@@ -33,7 +33,7 @@ import io.cequence.openaiscala.domain.{AssistantMessage, BaseMessage, FunctionSp
 
 class MyCompletionService extends OpenAICountTokensHelper {
   def exec = {
-    val model = ModelId.gpt_4o
+    val model = Models.openai.gpt_4o
 
     // messages to be sent to OpenAI
     val messages: Seq[BaseMessage] = Seq(

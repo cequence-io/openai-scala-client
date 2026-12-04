@@ -13,10 +13,12 @@ object FunctionCallOpenAISerializer {
       if (f.description.isDefined) {
         lines += s"// ${f.description.get}"
       }
-      f.parameters match {
-        case JsonSchema.Object(properties, _, _, _) if properties.nonEmpty =>
+      // a schema as written is counted in its typed form (one it cannot read as no parameters - an
+      // estimate never fails)
+      RawJsonSchemas.typedOption(f.parameters) match {
+        case Some(obj @ JsonSchema.Object(properties, _, _, _)) if properties.nonEmpty =>
           lines += s"type ${f.name} = (_: {"
-          lines += formatObjectProperties(f.parameters.asInstanceOf[JsonSchema.Object], 0)
+          lines += formatObjectProperties(obj, 0)
           lines += "}) => any;"
         case _ =>
           lines += s"type ${f.name} = () => any;"

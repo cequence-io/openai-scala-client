@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.decisions.{
   CreateDecisionSettings,
   Decision,
@@ -39,9 +41,17 @@ private[service] final class OpenAIDecisionsOverTypeSafe(
     questions: Seq[DecisionQuestion],
     settings: CreateDecisionSettings
   ): Future[Decision] =
+    createDecisionCall(input, questions, settings).toFuture
+
+  // native: the wrapped service's systemOne call
+  override def createDecisionCall(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings
+  ): AsyncCall[Decision] =
     OpenAIToSystemOne
-      .createDecision(underlying, imageRefusal)(input, questions, settings)
-      .recoverWith(repackAsOpenAIException)
+      .createDecisionCall(underlying, imageRefusal)(input, questions, settings)
+      .mapError(toOpenAIException)
 
   override def close(): Unit = underlying.close()
 }

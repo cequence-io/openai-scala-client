@@ -39,7 +39,7 @@ object CreateChatToolCompletion extends Example {
         tools = tools,
         responseToolChoice = None, // means "auto"
         settings = CreateChatCompletionSettings(
-          ModelId.gpt_5_4_mini,
+          Models.openai.gpt_5_4_mini,
           parallel_tool_calls = Some(true)
         )
       )

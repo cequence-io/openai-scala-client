@@ -52,7 +52,7 @@ object GoogleVertexAICreateChatToolCompletionMultiCandidateWithOpenAIAdapter
         tools = tools,
         responseToolChoice = None,
         settings = CreateChatCompletionSettings(
-          model = NonOpenAIModelId.gemini_2_5_flash,
+          model = Models.google.graveyard.gemini_2_5_flash,
           n = Some(2)
         )
       )

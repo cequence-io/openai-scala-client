@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.examples.minimax
 
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.{
   ChatProviderSettings,
@@ -20,7 +20,7 @@ object CreateMiniMaxChatCompletion {
   def main(args: Array[String]): Unit = {
     implicit val ec: ExecutionContext = ExecutionContext.global
 
-    val model = args.headOption.getOrElse(NonOpenAIModelId.minimax_m3_1_flash)
+    val model = args.headOption.getOrElse(Models.minimax.minimax_m3_1_flash)
     val provider =
       if (args.lift(1).contains("china"))
         ChatProviderSettings.minimaxChina

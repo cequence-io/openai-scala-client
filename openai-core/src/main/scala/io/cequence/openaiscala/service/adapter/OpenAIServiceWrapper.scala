@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service.adapter
 
-import io.cequence.wsclient.stream.{AsyncStream, Bytes}
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream, Bytes}
 import io.cequence.openaiscala.domain.Batch._
 import io.cequence.openaiscala.domain._
 import io.cequence.openaiscala.domain.graders.Grader
@@ -83,6 +83,12 @@ trait OpenAIServiceWrapper
     _.retrieveModel(modelId)
   )
 
+  override def retrieveModelCall(
+    modelId: String
+  ): AsyncCall[Option[ModelInfo]] = wrapCall(
+    _.retrieveModelCall(modelId)
+  )
+
   override def createChatFunCompletion(
     messages: Seq[BaseMessage],
     functions: Seq[ChatCompletionTool],
@@ -90,6 +96,20 @@ trait OpenAIServiceWrapper
     settings: CreateChatCompletionSettings
   ): Future[ChatFunCompletionResponse] = wrap(
     _.createChatFunCompletion(
+      messages,
+      functions,
+      responseFunctionName,
+      settings
+    )
+  )
+
+  override def createChatFunCompletionCall(
+    messages: Seq[BaseMessage],
+    functions: Seq[ChatCompletionTool],
+    responseFunctionName: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatFunCompletionResponse] = wrapCall(
+    _.createChatFunCompletionCall(
       messages,
       functions,
       responseFunctionName,
@@ -216,6 +236,14 @@ trait OpenAIServiceWrapper
     _.createChatWebSearchCompletion(messages, searchOptions, settings)
   )
 
+  override def createChatWebSearchCompletionCall(
+    messages: Seq[BaseMessage],
+    searchOptions: WebSearchOptions,
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatWebSearchCompletionResponse] = wrapCall(
+    _.createChatWebSearchCompletionCall(messages, searchOptions, settings)
+  )
+
   @deprecated(
     "The /v1/edits endpoint and its models are gone - use createChatCompletion",
     "1.4.0"
@@ -235,6 +263,13 @@ trait OpenAIServiceWrapper
     _.createImage(prompt, settings)
   )
 
+  override def createImageCall(
+    prompt: String,
+    settings: CreateImageSettings
+  ): AsyncCall[ImageInfo] = wrapCall(
+    _.createImageCall(prompt, settings)
+  )
+
   override def createImageEdit(
     prompt: String,
     image: File,
@@ -242,6 +277,15 @@ trait OpenAIServiceWrapper
     settings: CreateImageEditSettings
   ): Future[ImageInfo] = wrap(
     _.createImageEdit(prompt, image, mask, settings)
+  )
+
+  override def createImageEditCall(
+    prompt: String,
+    image: File,
+    mask: Option[File],
+    settings: CreateImageEditSettings
+  ): AsyncCall[ImageInfo] = wrapCall(
+    _.createImageEditCall(prompt, image, mask, settings)
   )
 
   @deprecated(
@@ -262,12 +306,27 @@ trait OpenAIServiceWrapper
     _.createAudioSpeech(input, settings)
   )
 
+  override def createAudioSpeechCall(
+    input: String,
+    settings: CreateSpeechSettings
+  ): AsyncCall[AsyncStream[Bytes]] = wrapCall(
+    _.createAudioSpeechCall(input, settings)
+  )
+
   override def createAudioTranscription(
     file: File,
     prompt: Option[String],
     settings: CreateTranscriptionSettings
   ): Future[TranscriptResponse] = wrap(
     _.createAudioTranscription(file, prompt, settings)
+  )
+
+  override def createAudioTranscriptionCall(
+    file: File,
+    prompt: Option[String],
+    settings: CreateTranscriptionSettings
+  ): AsyncCall[TranscriptResponse] = wrapCall(
+    _.createAudioTranscriptionCall(file, prompt, settings)
   )
 
   @deprecated(
@@ -282,8 +341,20 @@ trait OpenAIServiceWrapper
     _.createAudioTranslation(file, prompt, settings)
   )
 
+  override def createAudioTranslationCall(
+    file: File,
+    prompt: Option[String],
+    settings: CreateTranslationSettings
+  ): AsyncCall[TranscriptResponse] = wrapCall(
+    _.createAudioTranslationCall(file, prompt, settings)
+  )
+
   override def listFiles: Future[Seq[FileInfo]] = wrap(
     _.listFiles
+  )
+
+  override def listFilesCall: AsyncCall[Seq[FileInfo]] = wrapCall(
+    _.listFilesCall
   )
 
   override def uploadFile(
@@ -294,6 +365,14 @@ trait OpenAIServiceWrapper
     _.uploadFile(file, displayFileName, purpose)
   )
 
+  override def uploadFileCall(
+    file: File,
+    displayFileName: Option[String],
+    purpose: FileUploadPurpose
+  ): AsyncCall[FileInfo] = wrapCall(
+    _.uploadFileCall(file, displayFileName, purpose)
+  )
+
   override def uploadBatchFile(
     file: File,
     displayFileName: Option[String]
@@ -301,6 +380,13 @@ trait OpenAIServiceWrapper
     wrap(
       _.uploadBatchFile(file, displayFileName)
     )
+
+  override def uploadBatchFileCall(
+    file: File,
+    displayFileName: Option[String]
+  ): AsyncCall[FileInfo] = wrapCall(
+    _.uploadBatchFileCall(file, displayFileName)
+  )
 
   override def buildAndUploadBatchFile(
     model: String,
@@ -311,6 +397,14 @@ trait OpenAIServiceWrapper
       _.buildAndUploadBatchFile(model, requests, displayFileName)
     )
 
+  override def buildAndUploadBatchFileCall(
+    model: String,
+    requests: Seq[BatchRowBase],
+    displayFileName: Option[String]
+  ): AsyncCall[FileInfo] = wrapCall(
+    _.buildAndUploadBatchFileCall(model, requests, displayFileName)
+  )
+
   override def buildBatchFileContent(
     model: String,
     requests: Seq[BatchRowBase]
@@ -319,10 +413,23 @@ trait OpenAIServiceWrapper
       _.buildBatchFileContent(model, requests)
     )
 
+  override def buildBatchFileContentCall(
+    model: String,
+    requests: Seq[BatchRowBase]
+  ): AsyncCall[Seq[BatchRow]] = wrapCall(
+    _.buildBatchFileContentCall(model, requests)
+  )
+
   override def deleteFile(
     fileId: String
   ): Future[DeleteResponse] = wrap(
     _.deleteFile(fileId)
+  )
+
+  override def deleteFileCall(
+    fileId: String
+  ): AsyncCall[DeleteResponse] = wrapCall(
+    _.deleteFileCall(fileId)
   )
 
   override def retrieveFile(
@@ -331,16 +438,34 @@ trait OpenAIServiceWrapper
     _.retrieveFile(fileId)
   )
 
+  override def retrieveFileCall(
+    fileId: String
+  ): AsyncCall[Option[FileInfo]] = wrapCall(
+    _.retrieveFileCall(fileId)
+  )
+
   override def retrieveFileContent(
     fileId: String
   ): Future[Option[String]] = wrap(
     _.retrieveFileContent(fileId)
   )
 
+  override def retrieveFileContentCall(
+    fileId: String
+  ): AsyncCall[Option[String]] = wrapCall(
+    _.retrieveFileContentCall(fileId)
+  )
+
   override def retrieveFileContentAsSource(
     fileId: String
   ): Future[Option[AsyncStream[Bytes]]] = wrap(
     _.retrieveFileContentAsSource(fileId)
+  )
+
+  override def retrieveFileContentAsSourceCall(
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] = wrapCall(
+    _.retrieveFileContentAsSourceCall(fileId)
   )
 
   override def createFineTune(
@@ -351,11 +476,26 @@ trait OpenAIServiceWrapper
     _.createFineTune(training_file, validation_file, settings)
   )
 
+  override def createFineTuneCall(
+    training_file: String,
+    validation_file: Option[String],
+    settings: CreateFineTuneSettings
+  ): AsyncCall[FineTuneJob] = wrapCall(
+    _.createFineTuneCall(training_file, validation_file, settings)
+  )
+
   override def listFineTunes(
     after: Option[String],
     limit: Option[Int]
   ): Future[Seq[FineTuneJob]] = wrap(
     _.listFineTunes(after, limit)
+  )
+
+  override def listFineTunesCall(
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Seq[FineTuneJob]] = wrapCall(
+    _.listFineTunesCall(after, limit)
   )
 
   override def retrieveFineTune(
@@ -364,10 +504,22 @@ trait OpenAIServiceWrapper
     _.retrieveFineTune(fineTuneId)
   )
 
+  override def retrieveFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] = wrapCall(
+    _.retrieveFineTuneCall(fineTuneId)
+  )
+
   override def cancelFineTune(
     fineTuneId: String
   ): Future[Option[FineTuneJob]] = wrap(
     _.cancelFineTune(fineTuneId)
+  )
+
+  override def cancelFineTuneCall(
+    fineTuneId: String
+  ): AsyncCall[Option[FineTuneJob]] = wrapCall(
+    _.cancelFineTuneCall(fineTuneId)
   )
 
   override def listFineTuneEvents(
@@ -378,6 +530,14 @@ trait OpenAIServiceWrapper
     _.listFineTuneEvents(fineTuneId, after, limit)
   )
 
+  override def listFineTuneEventsCall(
+    fineTuneId: String,
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Option[Seq[FineTuneEvent]]] = wrapCall(
+    _.listFineTuneEventsCall(fineTuneId, after, limit)
+  )
+
   override def listFineTuneCheckpoints(
     fineTuneId: String,
     after: Option[String],
@@ -386,10 +546,24 @@ trait OpenAIServiceWrapper
     _.listFineTuneCheckpoints(fineTuneId, after, limit)
   )
 
+  override def listFineTuneCheckpointsCall(
+    fineTuneId: String,
+    after: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[Option[Seq[FineTuneCheckpoint]]] = wrapCall(
+    _.listFineTuneCheckpointsCall(fineTuneId, after, limit)
+  )
+
   override def deleteFineTuneModel(
     modelId: String
   ): Future[DeleteResponse] = wrap(
     _.deleteFineTuneModel(modelId)
+  )
+
+  override def deleteFineTuneModelCall(
+    modelId: String
+  ): AsyncCall[DeleteResponse] = wrapCall(
+    _.deleteFineTuneModelCall(modelId)
   )
 
   override def createVectorStore(
@@ -400,12 +574,28 @@ trait OpenAIServiceWrapper
     _.createVectorStore(fileIds, name, metadata)
   )
 
+  override def createVectorStoreCall(
+    fileIds: Seq[String],
+    name: Option[String],
+    metadata: Map[String, Any]
+  ): AsyncCall[VectorStore] = wrapCall(
+    _.createVectorStoreCall(fileIds, name, metadata)
+  )
+
   override def modifyVectorStore(
     vectorStoreId: String,
     name: Option[String],
     metadata: Map[String, Any]
   ): Future[VectorStore] = wrap(
     _.modifyVectorStore(vectorStoreId, name, metadata)
+  )
+
+  override def modifyVectorStoreCall(
+    vectorStoreId: String,
+    name: Option[String],
+    metadata: Map[String, Any]
+  ): AsyncCall[VectorStore] = wrapCall(
+    _.modifyVectorStoreCall(vectorStoreId, name, metadata)
   )
 
   override def listVectorStores(
@@ -415,16 +605,35 @@ trait OpenAIServiceWrapper
     _.listVectorStores(pagination, order)
   )
 
+  override def listVectorStoresCall(
+    pagination: Pagination,
+    order: Option[SortOrder]
+  ): AsyncCall[Seq[VectorStore]] = wrapCall(
+    _.listVectorStoresCall(pagination, order)
+  )
+
   override def retrieveVectorStore(
     vectorStoreId: String
   ): Future[Option[VectorStore]] = wrap(
     _.retrieveVectorStore(vectorStoreId)
   )
 
+  override def retrieveVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[Option[VectorStore]] = wrapCall(
+    _.retrieveVectorStoreCall(vectorStoreId)
+  )
+
   override def deleteVectorStore(
     vectorStoreId: String
   ): Future[DeleteResponse] = wrap(
     _.deleteVectorStore(vectorStoreId)
+  )
+
+  override def deleteVectorStoreCall(
+    vectorStoreId: String
+  ): AsyncCall[DeleteResponse] = wrapCall(
+    _.deleteVectorStoreCall(vectorStoreId)
   )
 
   override def createVectorStoreFile(
@@ -436,7 +645,15 @@ trait OpenAIServiceWrapper
       _.createVectorStoreFile(vectorStoreId, fileId, chunkingStrategy)
     )
 
-  def listVectorStoreFiles(
+  override def createVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String,
+    chunkingStrategy: ChunkingStrategy
+  ): AsyncCall[VectorStoreFile] = wrapCall(
+    _.createVectorStoreFileCall(vectorStoreId, fileId, chunkingStrategy)
+  )
+
+  override def listVectorStoreFiles(
     vectorStoreId: String,
     pagination: Pagination = Pagination.default,
     order: Option[SortOrder] = None,
@@ -446,7 +663,16 @@ trait OpenAIServiceWrapper
       _.listVectorStoreFiles(vectorStoreId, pagination, order, filter)
     )
 
-  def retrieveVectorStoreFile(
+  override def listVectorStoreFilesCall(
+    vectorStoreId: String,
+    pagination: Pagination,
+    order: Option[SortOrder],
+    filter: Option[VectorStoreFileStatus]
+  ): AsyncCall[Seq[VectorStoreFile]] = wrapCall(
+    _.listVectorStoreFilesCall(vectorStoreId, pagination, order, filter)
+  )
+
+  override def retrieveVectorStoreFile(
     vectorStoreId: String,
     fileId: FileId
   ): Future[VectorStoreFile] =
@@ -454,7 +680,14 @@ trait OpenAIServiceWrapper
       _.retrieveVectorStoreFile(vectorStoreId, fileId)
     )
 
-  def deleteVectorStoreFile(
+  override def retrieveVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: FileId
+  ): AsyncCall[VectorStoreFile] = wrapCall(
+    _.retrieveVectorStoreFileCall(vectorStoreId, fileId)
+  )
+
+  override def deleteVectorStoreFile(
     vectorStoreId: String,
     fileId: String
   ): Future[DeleteResponse] =
@@ -462,11 +695,25 @@ trait OpenAIServiceWrapper
       _.deleteVectorStoreFile(vectorStoreId, fileId)
     )
 
+  override def deleteVectorStoreFileCall(
+    vectorStoreId: String,
+    fileId: String
+  ): AsyncCall[DeleteResponse] = wrapCall(
+    _.deleteVectorStoreFileCall(vectorStoreId, fileId)
+  )
+
   override def createModeration(
     input: String,
     settings: CreateModerationSettings
   ): Future[ModerationResponse] = wrap(
     _.createModeration(input, settings)
+  )
+
+  override def createModerationCall(
+    input: String,
+    settings: CreateModerationSettings
+  ): AsyncCall[ModerationResponse] = wrapCall(
+    _.createModerationCall(input, settings)
   )
 
   @deprecated(
@@ -713,26 +960,62 @@ trait OpenAIServiceWrapper
       _.createBatch(inputFileId, endpoint, completionWindow, metadata)
     )
 
+  override def createBatchCall(
+    inputFileId: String,
+    endpoint: BatchEndpoint,
+    completionWindow: CompletionWindow,
+    metadata: Map[String, String]
+  ): AsyncCall[Batch] = wrapCall(
+    _.createBatchCall(inputFileId, endpoint, completionWindow, metadata)
+  )
+
   override def retrieveBatch(batchId: String): Future[Option[Batch]] =
     wrap(_.retrieveBatch(batchId))
+
+  override def retrieveBatchCall(
+    batchId: String
+  ): AsyncCall[Option[Batch]] = wrapCall(_.retrieveBatchCall(batchId))
 
   override def retrieveBatchFile(batchId: String): Future[Option[FileInfo]] =
     wrap(_.retrieveBatchFile(batchId))
 
+  override def retrieveBatchFileCall(
+    batchId: String
+  ): AsyncCall[Option[FileInfo]] = wrapCall(_.retrieveBatchFileCall(batchId))
+
   override def retrieveBatchFileContent(batchId: String): Future[Option[String]] =
     wrap(_.retrieveBatchFileContent(batchId))
+
+  override def retrieveBatchFileContentCall(
+    batchId: String
+  ): AsyncCall[Option[String]] = wrapCall(_.retrieveBatchFileContentCall(batchId))
 
   override def retrieveBatchResponses(batchId: String): Future[Option[CreateBatchResponses]] =
     wrap(_.retrieveBatchResponses(batchId))
 
+  override def retrieveBatchResponsesCall(
+    batchId: String
+  ): AsyncCall[Option[CreateBatchResponses]] = wrapCall(_.retrieveBatchResponsesCall(batchId))
+
   override def cancelBatch(batchId: String): Future[Option[Batch]] =
     wrap(_.cancelBatch(batchId))
+
+  override def cancelBatchCall(
+    batchId: String
+  ): AsyncCall[Option[Batch]] = wrapCall(_.cancelBatchCall(batchId))
 
   override def listBatches(
     pagination: Pagination,
     order: Option[SortOrder]
   ): Future[Seq[Batch]] =
     wrap(_.listBatches(pagination, order))
+
+  ///////////////////
+
+  override def listBatchesCall(
+    pagination: Pagination,
+    order: Option[SortOrder]
+  ): AsyncCall[Seq[Batch]] = wrapCall(_.listBatchesCall(pagination, order))
 
   ///////////////////
   // Decisions API //
@@ -745,11 +1028,23 @@ trait OpenAIServiceWrapper
   ): Future[Decision] = wrap(_.createDecision(input, questions, settings))
 
   ////////////////
+
+  override def createDecisionCall(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings
+  ): AsyncCall[Decision] = wrapCall(_.createDecisionCall(input, questions, settings))
+
+  ////////////////
   // Agents API //
   ////////////////
 
   override def createAgent(settings: CreateAgentSettings): Future[Agent] =
     wrap(_.createAgent(settings))
+
+  override def createAgentCall(
+    settings: CreateAgentSettings
+  ): AsyncCall[Agent] = wrapCall(_.createAgentCall(settings))
 
   override def listAgents(
     limit: Option[Int],
@@ -757,20 +1052,44 @@ trait OpenAIServiceWrapper
     after: Option[String]
   ): Future[AgentsPage[Agent]] = wrap(_.listAgents(limit, order, after))
 
+  override def listAgentsCall(
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String]
+  ): AsyncCall[AgentsPage[Agent]] = wrapCall(_.listAgentsCall(limit, order, after))
+
   override def getAgent(agentId: String): Future[Agent] = wrap(_.getAgent(agentId))
+
+  override def getAgentCall(
+    agentId: String
+  ): AsyncCall[Agent] = wrapCall(_.getAgentCall(agentId))
 
   override def updateAgent(
     agentId: String,
     settings: UpdateAgentSettings
   ): Future[Agent] = wrap(_.updateAgent(agentId, settings))
 
+  override def updateAgentCall(
+    agentId: String,
+    settings: UpdateAgentSettings
+  ): AsyncCall[Agent] = wrapCall(_.updateAgentCall(agentId, settings))
+
   override def deleteAgent(agentId: String): Future[AgentsDeleted] =
     wrap(_.deleteAgent(agentId))
+
+  override def deleteAgentCall(
+    agentId: String
+  ): AsyncCall[AgentsDeleted] = wrapCall(_.deleteAgentCall(agentId))
 
   override def createAgentSession(
     settings: CreateAgentSessionSettings,
     input: Option[AgentInput]
   ): Future[AgentSession] = wrap(_.createAgentSession(settings, input))
+
+  override def createAgentSessionCall(
+    settings: CreateAgentSessionSettings,
+    input: Option[AgentInput]
+  ): AsyncCall[AgentSession] = wrapCall(_.createAgentSessionCall(settings, input))
 
   override def listAgentSessions(
     limit: Option[Int],
@@ -779,8 +1098,21 @@ trait OpenAIServiceWrapper
     agentId: Option[String]
   ): Future[AgentsPage[AgentSession]] = wrap(_.listAgentSessions(limit, order, after, agentId))
 
+  override def listAgentSessionsCall(
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String],
+    agentId: Option[String]
+  ): AsyncCall[AgentsPage[AgentSession]] = wrapCall(
+    _.listAgentSessionsCall(limit, order, after, agentId)
+  )
+
   override def getAgentSession(sessionId: String): Future[AgentSession] =
     wrap(_.getAgentSession(sessionId))
+
+  override def getAgentSessionCall(
+    sessionId: String
+  ): AsyncCall[AgentSession] = wrapCall(_.getAgentSessionCall(sessionId))
 
   override def updateAgentSession(
     sessionId: String,
@@ -788,14 +1120,32 @@ trait OpenAIServiceWrapper
     metadata: Option[Map[String, String]]
   ): Future[AgentSession] = wrap(_.updateAgentSession(sessionId, agent, metadata))
 
+  override def updateAgentSessionCall(
+    sessionId: String,
+    agent: Option[AgentConfig],
+    metadata: Option[Map[String, String]]
+  ): AsyncCall[AgentSession] = wrapCall(_.updateAgentSessionCall(sessionId, agent, metadata))
+
   override def deleteAgentSession(sessionId: String): Future[AgentsDeleted] =
     wrap(_.deleteAgentSession(sessionId))
+
+  override def deleteAgentSessionCall(
+    sessionId: String
+  ): AsyncCall[AgentsDeleted] = wrapCall(_.deleteAgentSessionCall(sessionId))
 
   override def sendAgentSessionEvents(
     sessionId: String,
     events: Seq[AgentSessionInput],
     idempotencyKey: Option[String]
   ): Future[Unit] = wrap(_.sendAgentSessionEvents(sessionId, events, idempotencyKey))
+
+  override def sendAgentSessionEventsCall(
+    sessionId: String,
+    events: Seq[AgentSessionInput],
+    idempotencyKey: Option[String]
+  ): AsyncCall[Unit] = wrapCall(
+    _.sendAgentSessionEventsCall(sessionId, events, idempotencyKey)
+  )
 
   override def listAgentSessionItems(
     sessionId: String,
@@ -807,6 +1157,17 @@ trait OpenAIServiceWrapper
   ): Future[AgentsPage[AgentSessionItem]] =
     wrap(_.listAgentSessionItems(sessionId, limit, order, after, subagentId, turnId))
 
+  override def listAgentSessionItemsCall(
+    sessionId: String,
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String],
+    subagentId: Option[String],
+    turnId: Option[String]
+  ): AsyncCall[AgentsPage[AgentSessionItem]] = wrapCall(
+    _.listAgentSessionItemsCall(sessionId, limit, order, after, subagentId, turnId)
+  )
+
   override def listAgentSessionTurns(
     sessionId: String,
     limit: Option[Int],
@@ -816,11 +1177,27 @@ trait OpenAIServiceWrapper
   ): Future[AgentsPage[AgentTurn]] =
     wrap(_.listAgentSessionTurns(sessionId, limit, order, after, subagentId))
 
+  override def listAgentSessionTurnsCall(
+    sessionId: String,
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String],
+    subagentId: Option[String]
+  ): AsyncCall[AgentsPage[AgentTurn]] = wrapCall(
+    _.listAgentSessionTurnsCall(sessionId, limit, order, after, subagentId)
+  )
+
   override def getAgentSessionTurn(
     sessionId: String,
     turnId: String,
     subagentId: Option[String]
   ): Future[AgentTurn] = wrap(_.getAgentSessionTurn(sessionId, turnId, subagentId))
+
+  override def getAgentSessionTurnCall(
+    sessionId: String,
+    turnId: String,
+    subagentId: Option[String]
+  ): AsyncCall[AgentTurn] = wrapCall(_.getAgentSessionTurnCall(sessionId, turnId, subagentId))
 
   override def listAgentSessionSubagents(
     sessionId: String,
@@ -830,10 +1207,24 @@ trait OpenAIServiceWrapper
   ): Future[AgentsPage[AgentSubagent]] =
     wrap(_.listAgentSessionSubagents(sessionId, limit, order, after))
 
+  override def listAgentSessionSubagentsCall(
+    sessionId: String,
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String]
+  ): AsyncCall[AgentsPage[AgentSubagent]] = wrapCall(
+    _.listAgentSessionSubagentsCall(sessionId, limit, order, after)
+  )
+
   override def getAgentSessionSubagent(
     sessionId: String,
     subagentId: String
   ): Future[AgentSubagent] = wrap(_.getAgentSessionSubagent(sessionId, subagentId))
+
+  override def getAgentSessionSubagentCall(
+    sessionId: String,
+    subagentId: String
+  ): AsyncCall[AgentSubagent] = wrapCall(_.getAgentSessionSubagentCall(sessionId, subagentId))
 
   override def listAgentSessionArtifacts(
     sessionId: String,
@@ -844,10 +1235,27 @@ trait OpenAIServiceWrapper
   ): Future[AgentsPage[AgentSessionArtifact]] =
     wrap(_.listAgentSessionArtifacts(sessionId, limit, order, after, environmentId))
 
+  override def listAgentSessionArtifactsCall(
+    sessionId: String,
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String],
+    environmentId: Option[String]
+  ): AsyncCall[AgentsPage[AgentSessionArtifact]] = wrapCall(
+    _.listAgentSessionArtifactsCall(sessionId, limit, order, after, environmentId)
+  )
+
   override def getAgentSessionArtifact(
     sessionId: String,
     artifactId: String
   ): Future[AgentSessionArtifact] = wrap(_.getAgentSessionArtifact(sessionId, artifactId))
+
+  override def getAgentSessionArtifactCall(
+    sessionId: String,
+    artifactId: String
+  ): AsyncCall[AgentSessionArtifact] = wrapCall(
+    _.getAgentSessionArtifactCall(sessionId, artifactId)
+  )
 
   override def getAgentSessionArtifactContent(
     sessionId: String,
@@ -855,14 +1263,34 @@ trait OpenAIServiceWrapper
   ): Future[AsyncStream[Bytes]] =
     wrap(_.getAgentSessionArtifactContent(sessionId, artifactId))
 
+  override def getAgentSessionArtifactContentCall(
+    sessionId: String,
+    artifactId: String
+  ): AsyncCall[AsyncStream[Bytes]] = wrapCall(
+    _.getAgentSessionArtifactContentCall(sessionId, artifactId)
+  )
+
   override def deleteAgentSessionArtifact(
     sessionId: String,
     artifactId: String
   ): Future[AgentsDeleted] = wrap(_.deleteAgentSessionArtifact(sessionId, artifactId))
 
+  override def deleteAgentSessionArtifactCall(
+    sessionId: String,
+    artifactId: String
+  ): AsyncCall[AgentsDeleted] = wrapCall(
+    _.deleteAgentSessionArtifactCall(sessionId, artifactId)
+  )
+
   override def createAgentEnvironmentTemplate(
     settings: JsObject
   ): Future[AgentEnvironmentTemplate] = wrap(_.createAgentEnvironmentTemplate(settings))
+
+  override def createAgentEnvironmentTemplateCall(
+    settings: JsObject
+  ): AsyncCall[AgentEnvironmentTemplate] = wrapCall(
+    _.createAgentEnvironmentTemplateCall(settings)
+  )
 
   override def listAgentEnvironmentTemplates(
     limit: Option[Int],
@@ -871,9 +1299,23 @@ trait OpenAIServiceWrapper
   ): Future[AgentsPage[AgentEnvironmentTemplate]] =
     wrap(_.listAgentEnvironmentTemplates(limit, order, after))
 
+  override def listAgentEnvironmentTemplatesCall(
+    limit: Option[Int],
+    order: Option[SortOrder],
+    after: Option[String]
+  ): AsyncCall[AgentsPage[AgentEnvironmentTemplate]] = wrapCall(
+    _.listAgentEnvironmentTemplatesCall(limit, order, after)
+  )
+
   override def getAgentEnvironmentTemplate(
     templateId: String
   ): Future[AgentEnvironmentTemplate] = wrap(_.getAgentEnvironmentTemplate(templateId))
+
+  override def getAgentEnvironmentTemplateCall(
+    templateId: String
+  ): AsyncCall[AgentEnvironmentTemplate] = wrapCall(
+    _.getAgentEnvironmentTemplateCall(templateId)
+  )
 
   override def updateAgentEnvironmentTemplate(
     templateId: String,
@@ -881,11 +1323,26 @@ trait OpenAIServiceWrapper
   ): Future[AgentEnvironmentTemplate] =
     wrap(_.updateAgentEnvironmentTemplate(templateId, settings))
 
+  override def updateAgentEnvironmentTemplateCall(
+    templateId: String,
+    settings: JsObject
+  ): AsyncCall[AgentEnvironmentTemplate] = wrapCall(
+    _.updateAgentEnvironmentTemplateCall(templateId, settings)
+  )
+
   override def deleteAgentEnvironmentTemplate(templateId: String): Future[AgentsDeleted] =
     wrap(_.deleteAgentEnvironmentTemplate(templateId))
 
+  override def deleteAgentEnvironmentTemplateCall(
+    templateId: String
+  ): AsyncCall[AgentsDeleted] = wrapCall(_.deleteAgentEnvironmentTemplateCall(templateId))
+
   override def getAgentEnvironment(environmentId: String): Future[JsObject] =
     wrap(_.getAgentEnvironment(environmentId))
+
+  override def getAgentEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[JsObject] = wrapCall(_.getAgentEnvironmentCall(environmentId))
 
   override def listAgentEnvironmentFiles(
     environmentId: String,
@@ -896,10 +1353,27 @@ trait OpenAIServiceWrapper
   ): Future[JsObject] =
     wrap(_.listAgentEnvironmentFiles(environmentId, path, limit, order, page))
 
+  override def listAgentEnvironmentFilesCall(
+    environmentId: String,
+    path: Option[String],
+    limit: Option[Int],
+    order: Option[SortOrder],
+    page: Option[String]
+  ): AsyncCall[JsObject] = wrapCall(
+    _.listAgentEnvironmentFilesCall(environmentId, path, limit, order, page)
+  )
+
   override def addAgentEnvironmentFile(
     environmentId: String,
     file: JsObject
   ): Future[JsObject] = wrap(_.addAgentEnvironmentFile(environmentId, file))
+
+  ///////////////////
+
+  override def addAgentEnvironmentFileCall(
+    environmentId: String,
+    file: JsObject
+  ): AsyncCall[JsObject] = wrapCall(_.addAgentEnvironmentFileCall(environmentId, file))
 
   ///////////////////
   // Responses API //
@@ -912,11 +1386,25 @@ trait OpenAIServiceWrapper
     _.createModelResponse(inputs, settings)
   )
 
+  override def createModelResponseCall(
+    inputs: Inputs,
+    settings: CreateModelResponseSettings
+  ): AsyncCall[Response] = wrapCall(
+    _.createModelResponseCall(inputs, settings)
+  )
+
   override def getModelResponse(
     responseId: String,
     include: Seq[String]
   ): Future[Response] = wrap(
     _.getModelResponse(responseId, include)
+  )
+
+  override def getModelResponseCall(
+    responseId: String,
+    include: Seq[String]
+  ): AsyncCall[Response] = wrapCall(
+    _.getModelResponseCall(responseId, include)
   )
 
   override def deleteModelResponse(
@@ -925,10 +1413,22 @@ trait OpenAIServiceWrapper
     _.deleteModelResponse(responseId)
   )
 
+  override def deleteModelResponseCall(
+    responseId: String
+  ): AsyncCall[ResponsesAPIDeleteResponse] = wrapCall(
+    _.deleteModelResponseCall(responseId)
+  )
+
   override def cancelModelResponse(
     responseId: String
   ): Future[Response] = wrap(
     _.cancelModelResponse(responseId)
+  )
+
+  override def cancelModelResponseCall(
+    responseId: String
+  ): AsyncCall[Response] = wrapCall(
+    _.cancelModelResponseCall(responseId)
   )
 
   override def getModelResponseInputTokenCounts(
@@ -936,6 +1436,13 @@ trait OpenAIServiceWrapper
     settings: GetInputTokensCountSettings
   ): Future[InputTokensCount] = wrap(
     _.getModelResponseInputTokenCounts(inputs, settings)
+  )
+
+  override def getModelResponseInputTokenCountsCall(
+    inputs: Inputs,
+    settings: GetInputTokensCountSettings
+  ): AsyncCall[InputTokensCount] = wrapCall(
+    _.getModelResponseInputTokenCountsCall(inputs, settings)
   )
 
   override def listModelResponseInputItems(
@@ -950,6 +1457,19 @@ trait OpenAIServiceWrapper
   )
 
   /////////////
+
+  override def listModelResponseInputItemsCall(
+    responseId: String,
+    after: Option[String],
+    before: Option[String],
+    include: Seq[String],
+    limit: Option[Int],
+    order: Option[SortOrder]
+  ): AsyncCall[InputItemsResponse] = wrapCall(
+    _.listModelResponseInputItemsCall(responseId, after, before, include, limit, order)
+  )
+
+  /////////////
   // Graders //
   /////////////
 
@@ -961,8 +1481,24 @@ trait OpenAIServiceWrapper
     _.runGrader(grader, modelSample, item)
   )
 
+  override def runGraderCall(
+    grader: Grader,
+    modelSample: String,
+    item: Map[String, Any]
+  ): AsyncCall[String] = wrapCall(
+    _.runGraderCall(grader, modelSample, item)
+  )
+
   override def validateGrader(grader: Grader): Future[Grader] = wrap(
     _.validateGrader(grader)
+  )
+
+  ////////////////////////////////
+
+  override def validateGraderCall(
+    grader: Grader
+  ): AsyncCall[Grader] = wrapCall(
+    _.validateGraderCall(grader)
   )
 
   ////////////////////////////////
@@ -976,11 +1512,25 @@ trait OpenAIServiceWrapper
     _.createChatCompletionBatch(requests, settings)
   )
 
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] = wrapCall(
+    _.createChatCompletionBatchCall(requests, settings)
+  )
+
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] = wrap(
     _.getChatCompletionBatch(batchId, model)
+  )
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] = wrapCall(
+    _.getChatCompletionBatchCall(batchId, model)
   )
 
   override def retrieveChatCompletionBatchResults(
@@ -990,6 +1540,13 @@ trait OpenAIServiceWrapper
     _.retrieveChatCompletionBatchResults(batchId, model)
   )
 
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] = wrapCall(
+    _.retrieveChatCompletionBatchResultsCall(batchId, model)
+  )
+
   override def cancelChatCompletionBatch(
     batchId: String,
     model: String
@@ -997,11 +1554,25 @@ trait OpenAIServiceWrapper
     _.cancelChatCompletionBatch(batchId, model)
   )
 
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] = wrapCall(
+    _.cancelChatCompletionBatchCall(batchId, model)
+  )
+
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] = wrap(
     _.deleteChatCompletionBatch(batchId, model)
+  )
+
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] = wrapCall(
+    _.deleteChatCompletionBatchCall(batchId, model)
   )
 }
 
@@ -1030,6 +1601,10 @@ trait OpenAICoreServiceWrapper
     _.listModels
   )
 
+  override def listModelsCall: AsyncCall[Seq[ModelInfo]] = wrapCall(
+    _.listModelsCall
+  )
+
   override def createCompletion(
     prompt: String,
     settings: CreateCompletionSettings
@@ -1037,11 +1612,25 @@ trait OpenAICoreServiceWrapper
     _.createCompletion(prompt, settings)
   )
 
+  override def createCompletionCall(
+    prompt: String,
+    settings: CreateCompletionSettings
+  ): AsyncCall[TextCompletionResponse] = wrapCall(
+    _.createCompletionCall(prompt, settings)
+  )
+
   override def createEmbeddings(
     input: Seq[String],
     settings: CreateEmbeddingsSettings
   ): Future[EmbeddingResponse] = wrap(
     _.createEmbeddings(input, settings)
+  )
+
+  override def createEmbeddingsCall(
+    input: Seq[String],
+    settings: CreateEmbeddingsSettings
+  ): AsyncCall[EmbeddingResponse] = wrapCall(
+    _.createEmbeddingsCall(input, settings)
   )
 }
 
@@ -1073,6 +1662,13 @@ trait OpenAIChatCompletionServiceWrapper
     _.createChatCompletion(messages, settings)
   )
 
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] = wrapCall(
+    _.createChatCompletionCall(messages, settings)
+  )
+
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
@@ -1080,5 +1676,14 @@ trait OpenAIChatCompletionServiceWrapper
     settings: CreateChatCompletionSettings
   ): Future[ChatToolCompletionResponse] = wrap(
     _.createChatToolCompletion(messages, tools, responseToolChoice, settings)
+  )
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] = wrapCall(
+    _.createChatToolCompletionCall(messages, tools, responseToolChoice, settings)
   )
 }

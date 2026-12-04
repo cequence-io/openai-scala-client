@@ -6,7 +6,7 @@ import io.cequence.openaiscala.domain.settings.{
   FileUploadPurpose
 }
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
-import io.cequence.openaiscala.domain.{ModelId, NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.{
   OpenAIChatCompletionStreamedServiceExtra,
   OpenAIServiceFactory
@@ -250,7 +250,7 @@ object EngineEnduranceSmokeTest {
 
   private def live(only: Set[String]): Seq[Outcome] = {
     val service = OpenAIServiceFactory.withStreaming()
-    val model = ModelId.gpt_5_4_mini
+    val model = Models.openai.gpt_5_4_mini
 
     try
       Seq(
@@ -269,7 +269,7 @@ object EngineEnduranceSmokeTest {
       longStream(
         "live (Claude Haiku 5.5)",
         claude,
-        NonOpenAIModelId.claude_haiku_5_5,
+        Models.anthropic.claude_haiku_5_5,
         "Write a complete, very detailed technical manual for a fictional airport baggage-" +
           "handling system - at least 40,000 words: every subsystem, every failure mode, every " +
           "maintenance procedure, in numbered sections. Write the whole manual now, without " +

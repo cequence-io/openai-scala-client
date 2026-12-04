@@ -1,13 +1,10 @@
 package io.cequence.openaiscala.examples.googlegemini
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.{ChatChunkPrinter, ExampleBase}
 import io.cequence.openaiscala.gemini.domain.Tool
 import io.cequence.openaiscala.gemini.domain.settings.CreateChatCompletionSettingsOps._
@@ -48,7 +45,7 @@ object GoogleGeminiCreateChatToolCompletionStreamedWithOpenAIAdapter
           ),
           tools = Seq(weatherTool),
           settings = CreateChatCompletionSettings(
-            model = NonOpenAIModelId.gemini_3_8_flash,
+            model = Models.google.gemini_3_8_flash,
             reasoning_effort = Some(ReasoningEffort.low)
           )
         )
@@ -64,7 +61,7 @@ object GoogleGeminiCreateChatToolCompletionStreamedWithOpenAIAdapter
             )
           ),
           settings = CreateChatCompletionSettings(
-            model = NonOpenAIModelId.gemini_3_8_flash,
+            model = Models.google.gemini_3_8_flash,
             reasoning_effort = Some(ReasoningEffort.low)
           ).setGeminiTools(Seq(Tool.CodeExecution))
         )

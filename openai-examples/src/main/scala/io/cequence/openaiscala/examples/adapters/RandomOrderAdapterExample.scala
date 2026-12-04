@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.examples.adapters
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service._
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
@@ -28,7 +28,7 @@ object RandomOrderAdapterExample extends ExampleBase[OpenAIService] {
   override val service: OpenAIService = adapters.randomOrder(openAIService1, openAIService2)
 
   private val repetitions = 10
-  private val modelId = ModelId.gpt_4o
+  private val modelId = Models.openai.gpt_4o
 
   private val messages = Seq(
     SystemMessage("You are a helpful assistant."),

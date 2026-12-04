@@ -1,7 +1,7 @@
 package consumer
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.wsclient.stream.SourceInterop._ // from ws-client-core-pekko: the same names, Pekko types
@@ -24,7 +24,7 @@ object PekkoSnippets {
     service
       .createChatCompletionStreamedTyped(
         Seq(UserMessage("Name three Norwegian fjords.")),
-        CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+        CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
       )
       .texts
       .toSource // the engine's own Pekko Source - no bridge

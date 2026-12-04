@@ -1,12 +1,9 @@
 package io.cequence.openaiscala.examples.groq
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ChatCompletionBatchRequest,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ChatCompletionBatchRequest, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.{OpenAIService, OpenAIServiceFactory}
 import io.cequence.openaiscala.examples.ExampleBase
@@ -44,7 +41,7 @@ object GroqCreateChatCompletionBatch extends ExampleBase[OpenAIService] {
     )
   )
 
-  private val model = NonOpenAIModelId.openai_gpt_oss_120b
+  private val model = Models.together.openai_gpt_oss_120b
 
   private val requests = Seq(
     ChatCompletionBatchRequest(

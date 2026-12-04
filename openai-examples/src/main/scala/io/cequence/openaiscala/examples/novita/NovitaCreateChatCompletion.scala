@@ -24,7 +24,7 @@ object NovitaCreateChatCompletion extends ExampleBase[OpenAIChatCompletionServic
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.novita_deepseek_r1_distill_llama_70b
+  private val modelId = Models.novita.deepseek_r1_distill_llama_70b
 
   override protected def run: Future[_] =
     service

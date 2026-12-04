@@ -1,5 +1,9 @@
 package io.cequence.openaiscala.gemini.service.impl
 
+import io.cequence.openaiscala.service.RawJsonSchemas
+import io.cequence.openaiscala.domain.settings.{ToolChoiceMode, ToolChoiceSettingsOps}
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.wsclient.stream.{AsyncPipe, AsyncStream}
 import io.cequence.openaiscala.OpenAIScalaClientException
@@ -29,7 +33,6 @@ import io.cequence.openaiscala.domain.{
   FileContent,
   ImageURLContent,
   JsonSchema,
-  NonOpenAIModelId,
   ReasoningBlock,
   ReasoningMessage,
   SystemMessage,
@@ -680,21 +683,30 @@ private[service] class OpenAIGeminiChatCompletionService(
   override def createChatCompletion(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionResponse] = ToolApprovalSettingsOps
-    .refusingDecisions(settings, "The Gemini adapter") {
-      val (userMessages, systemMessage) = splitMessage(messages)
-      val mcp = mcpCallRule(settings)
+  ): Future[ChatCompletionResponse] =
+    createChatCompletionCall(messages, settings).toFuture
 
-      for {
-        geminiSettings <- handleCaching(systemMessage, userMessages, settings)
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps
+        .refusingDecisionsCall(settings, "The Gemini adapter") {
+          val (userMessages, systemMessage) = splitMessage(messages)
+          val mcp = mcpCallRule(settings)
 
-        response <- underlying.generateContent(
-          toGeminiContents(userMessages, settings.model),
-          withRequestedThoughts(geminiSettings, settings)
-        )
-      } yield toOpenAIResponse(requireMcpCallsExecuted(response, mcp), mcp)
+          for {
+            geminiSettings <- handleCaching(systemMessage, userMessages, settings)
+
+            response <- underlying.generateContentCall(
+              toGeminiContents(userMessages, settings.model),
+              withRequestedThoughts(geminiSettings, settings)
+            )
+          } yield toOpenAIResponse(requireMcpCallsExecuted(response, mcp), mcp)
+        }
+        .mapError(toOpenAIException)
     }
-    .recoverWith(repackAsOpenAIException)
 
   /**
    * Gemini's `mcpServers` executor fails transiently: `generateContent` then answers with the
@@ -731,20 +743,23 @@ private[service] class OpenAIGeminiChatCompletionService(
     ToolApprovalSettingsOps.refusingDecisionsStream(settings, "The Gemini adapter") {
       val (userMessages, systemMessage) = splitMessage(messages)
 
-      // per run: the cache lookup / creation happens when the stream is run, not when it is built
-      def futureStream = handleCaching(systemMessage, userMessages, settings)
-        .map(settings =>
-          underlying
-            .generateContentStreamed(
-              toGeminiContents(userMessages, settings.model),
-              settings
+      // per run: the cache lookup / creation happens when the stream is run, not when it is
+      // built - a call ahead of the stream (on ZIO both native)
+      AsyncStream.unwrapCall(
+        AsyncCall.defer(
+          handleCaching(systemMessage, userMessages, settings)
+            .map(settings =>
+              underlying
+                .generateContentStreamed(
+                  toGeminiContents(userMessages, settings.model),
+                  settings
+                )
+                .map(toOpenAIChunkResponse)
+                .mapError(toOpenAIException)
             )
-            .map(toOpenAIChunkResponse)
             .mapError(toOpenAIException)
         )
-        .recoverWith(repackAsOpenAIException)
-
-      AsyncStream.futureStream(futureStream)
+      )
     }
 
   // only system message is cached
@@ -752,11 +767,11 @@ private[service] class OpenAIGeminiChatCompletionService(
     systemMessage: Option[BaseMessage],
     userMessages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[GenerateContentSettings] =
+  ): AsyncCall[GenerateContentSettings] =
     settings.getSystemCacheName.map { cacheName =>
       // we use the cached system message instead of the provided one
       logger.info(s"Using a system message for Gemini from cache: $cacheName")
-      Future.successful(
+      AsyncCall.successful(
         toGeminiSettings(settings, systemMessage = None).copy(cachedContent = Some(cacheName))
       )
     }.getOrElse(
@@ -773,7 +788,7 @@ private[service] class OpenAIGeminiChatCompletionService(
         if (settings.isCacheSystemMessageEnabled)
           logger.warn("No system message provided for caching.")
 
-        Future.successful(
+        AsyncCall.successful(
           // no cache, we pass the system message
           toGeminiSettings(settings, systemMessage)
         )
@@ -785,14 +800,14 @@ private[service] class OpenAIGeminiChatCompletionService(
     systemMessage: BaseMessage,
     userMessage: Option[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[String] = {
+  ): AsyncCall[String] = AsyncCall.defer {
     val systemMessageContent = getTextContent(systemMessage).getOrElse(
       throw new OpenAIScalaClientException("System message content is missing.")
     )
     val userMessageContent = userMessage.flatMap(getTextContent)
 
     underlying
-      .createCachedContent(
+      .createCachedContentCall(
         CachedContent(
           // the first is considered the system message
           systemInstruction = Some(Content.textPart(systemMessageContent, User)),
@@ -811,126 +826,151 @@ private[service] class OpenAIGeminiChatCompletionService(
   override def createChatCompletionBatch(
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionBatchInfo] = {
-    // each inlined batch request is a full generateContent request and supports its own
-    // systemInstruction (see BatchRequestItem), so a request's own system message does not
-    // have to match any other request's
-    val systemMessages = requests.map(request => splitMessage(request.messages)._2)
+  ): Future[ChatCompletionBatchInfo] =
+    createChatCompletionBatchCall(requests, settings).toFuture
 
-    // a cache created from a system message (enableCacheSystemMessage) holds that ONE message,
-    // so it may stand in for the per-request system message only when every request carries
-    // exactly that message - otherwise it would replace the others' own system prompts
-    val sharedSystemMessage =
-      systemMessages.headOption.flatten.filter(first =>
-        systemMessages.forall(_.contains(first))
-      )
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      {
+        // each inlined batch request is a full generateContent request and supports its own
+        // systemInstruction (see BatchRequestItem), so a request's own system message does not
+        // have to match any other request's
+        val systemMessages = requests.map(request => splitMessage(request.messages)._2)
 
-    if (
-      settings.getSystemCacheName.isEmpty && settings.isCacheSystemMessageEnabled &&
-      systemMessages.exists(_.isDefined) && sharedSystemMessage.isEmpty
-    )
-      logger.warn(
-        "The batched requests carry different system messages - not caching them, each request keeps its own."
-      )
+        // a cache created from a system message (enableCacheSystemMessage) holds that ONE message,
+        // so it may stand in for the per-request system message only when every request carries
+        // exactly that message - otherwise it would replace the others' own system prompts
+        val sharedSystemMessage =
+          systemMessages.headOption.flatten.filter(first =>
+            systemMessages.forall(_.contains(first))
+          )
 
-    // handleCaching resolves the explicit-caching route, which is the one that works with
-    // batches (implicit caching does not apply to Batch Mode): a cached-content reference
-    // (setSystemCacheName, taken as is - it replaces the per-request system messages) or a
-    // cache freshly created from the system message shared by all the requests
-    val cachingActive =
-      settings.getSystemCacheName.isDefined ||
-        (settings.isCacheSystemMessageEnabled && sharedSystemMessage.isDefined)
+        if (
+          settings.getSystemCacheName.isEmpty && settings.isCacheSystemMessageEnabled &&
+          systemMessages.exists(_.isDefined) && sharedSystemMessage.isEmpty
+        )
+          logger.warn(
+            "The batched requests carry different system messages - not caching them, each request keeps its own."
+          )
 
-    val items = requests.zip(systemMessages).map { case (request, systemMessage) =>
-      val (userMessages, _) = splitMessage(request.messages)
-      BatchRequestItem(
-        key = request.customId,
-        contents = toGeminiContents(userMessages, settings.model),
-        // while a cache is in use, the cached system message replaces the per-request one
-        // for every item, so no per-item override in that case; otherwise each item carries
-        // its own system message, if any
-        systemInstruction =
-          if (cachingActive)
-            None
-          else
-            systemMessage.map(toGeminiContent)
-      )
+        // handleCaching resolves the explicit-caching route, which is the one that works with
+        // batches (implicit caching does not apply to Batch Mode): a cached-content reference
+        // (setSystemCacheName, taken as is - it replaces the per-request system messages) or a
+        // cache freshly created from the system message shared by all the requests
+        val cachingActive =
+          settings.getSystemCacheName.isDefined ||
+            (settings.isCacheSystemMessageEnabled && sharedSystemMessage.isDefined)
+
+        val items = requests.zip(systemMessages).map { case (request, systemMessage) =>
+          val (userMessages, _) = splitMessage(request.messages)
+          BatchRequestItem(
+            key = request.customId,
+            contents = toGeminiContents(userMessages, settings.model),
+            // while a cache is in use, the cached system message replaces the per-request one
+            // for every item, so no per-item override in that case; otherwise each item carries
+            // its own system message, if any
+            systemInstruction =
+              if (cachingActive)
+                None
+              else
+                systemMessage.map(toGeminiContent)
+          )
+        }
+
+        (for {
+          // outside of caching, no batch-wide systemInstruction is passed on - each item carries
+          // its own (see above), so one request's system prompt cannot leak into another's
+          geminiSettings <- handleCaching(
+            if (cachingActive)
+              sharedSystemMessage
+            else
+              None,
+            Nil,
+            if (cachingActive)
+              settings
+            else
+              settings.enableCacheSystemMessage(false)
+          )
+
+          batch <- underlying.createBatchGenerateContentCall(
+            displayName = "openai-scala-client chat-completion batch",
+            requests = items,
+            settings = geminiSettings
+          )
+        } yield toBatchInfo(batch)).mapError(toOpenAIException)
+      }
     }
-
-    (for {
-      // outside of caching, no batch-wide systemInstruction is passed on - each item carries
-      // its own (see above), so one request's system prompt cannot leak into another's
-      geminiSettings <- handleCaching(
-        if (cachingActive)
-          sharedSystemMessage
-        else
-          None,
-        Nil,
-        if (cachingActive)
-          settings
-        else
-          settings.enableCacheSystemMessage(false)
-      )
-
-      batch <- underlying.createBatchGenerateContent(
-        displayName = "openai-scala-client chat-completion batch",
-        requests = items,
-        settings = geminiSettings
-      )
-    } yield toBatchInfo(batch)).recoverWith(repackAsOpenAIException)
-  }
 
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    underlying.getBatch(batchId).map(toBatchInfo).recoverWith(repackAsOpenAIException)
+    getChatCompletionBatchCall(batchId, model).toFuture
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.getBatchCall(batchId).map(toBatchInfo).mapError(toOpenAIException)
+    }
 
   override def retrieveChatCompletionBatchResults(
     batchId: String,
     model: String
   ): Future[Seq[ChatCompletionBatchResultItem]] =
-    underlying
-      .getBatch(batchId)
-      .flatMap { batch =>
-        val output = batch.output.getOrElse(
-          throw new OpenAIScalaClientException(
-            s"Batch '$batchId' has no output (state: ${batch.state.map(_.toString).getOrElse("unknown")})."
-          )
-        )
+    retrieveChatCompletionBatchResultsCall(batchId, model).toFuture
 
-        output.responsesFile match {
-          // file-based batches (large payloads) produce a downloadable results file
-          case Some(fileName) =>
-            underlying.downloadFile(fileName).map { content =>
-              content
-                .split("\n")
-                .toSeq
-                .map(_.trim)
-                .filter(_.nonEmpty)
-                .map(Json.parse)
-                .zipWithIndex
-                .map { case (json, index) =>
-                  toBatchResultItem(
-                    key = (json \ "key")
-                      .asOpt[String]
-                      .orElse((json \ "metadata" \ "key").asOpt[String]),
-                    response = (json \ "response").asOpt[GenerateContentResponse],
-                    error = (json \ "error").asOpt[BatchRpcError],
-                    index = index
-                  )
-                }
-            }
-
-          case None =>
-            Future.successful(
-              output.inlinedResponses.zipWithIndex.map { case (inlined, index) =>
-                toBatchResultItem(inlined.key, inlined.response, inlined.error, index)
-              }
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer {
+      underlying
+        .getBatchCall(batchId)
+        .flatMap { batch =>
+          val output = batch.output.getOrElse(
+            throw new OpenAIScalaClientException(
+              s"Batch '$batchId' has no output (state: ${batch.state.map(_.toString).getOrElse("unknown")})."
             )
+          )
+
+          output.responsesFile match {
+            // file-based batches (large payloads) produce a downloadable results file
+            case Some(fileName) =>
+              underlying.downloadFileCall(fileName).map { content =>
+                content
+                  .split("\n")
+                  .toSeq
+                  .map(_.trim)
+                  .filter(_.nonEmpty)
+                  .map(Json.parse)
+                  .zipWithIndex
+                  .map { case (json, index) =>
+                    toBatchResultItem(
+                      key = (json \ "key")
+                        .asOpt[String]
+                        .orElse((json \ "metadata" \ "key").asOpt[String]),
+                      response = (json \ "response").asOpt[GenerateContentResponse],
+                      error = (json \ "error").asOpt[BatchRpcError],
+                      index = index
+                    )
+                  }
+              }
+
+            case None =>
+              AsyncCall.successful(
+                output.inlinedResponses.zipWithIndex.map { case (inlined, index) =>
+                  toBatchResultItem(inlined.key, inlined.response, inlined.error, index)
+                }
+              )
+          }
         }
-      }
-      .recoverWith(repackAsOpenAIException)
+        .mapError(toOpenAIException)
+    }
 
   private def toBatchResultItem(
     key: Option[String],
@@ -963,30 +1003,49 @@ private[service] class OpenAIGeminiChatCompletionService(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    (for {
-      _ <- underlying.cancelBatch(batchId)
-      batch <- underlying.getBatch(batchId)
-    } yield toBatchInfo(batch)).recoverWith(repackAsOpenAIException)
+    cancelChatCompletionBatchCall(batchId, model).toFuture
+
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      (for {
+        _ <- underlying.cancelBatchCall(batchId)
+        batch <- underlying.getBatchCall(batchId)
+      } yield toBatchInfo(batch)).mapError(toOpenAIException)
+    }
 
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] =
-    (for {
-      batch <- underlying.getBatch(batchId)
+    deleteChatCompletionBatchCall(batchId, model).toFuture
 
-      // file-based batches leave a staged input file and a generated results file behind -
-      // clean both up (best-effort) along with the batch
-      batchFiles = batch.inputFileName.toSeq ++ batch.output.flatMap(_.responsesFile)
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      (for {
+        batch <- underlying.getBatchCall(batchId)
 
-      _ <- Future.traverse(batchFiles) { fileName =>
-        underlying.deleteFile(fileName).recover { case e =>
-          logger.warn(s"Failed to delete the batch file '$fileName': ${e.getMessage}")
+        // file-based batches leave a staged input file and a generated results file behind -
+        // clean both up (best-effort) along with the batch
+        batchFiles = batch.inputFileName.toSeq ++ batch.output.flatMap(_.responsesFile)
+
+        _ <- AsyncCall.traverse(
+          batchFiles.toList,
+          parallelism = math.max(batchFiles.size, 1)
+        ) { fileName =>
+          underlying.deleteFileCall(fileName).recover { case e =>
+            logger.warn(s"Failed to delete the batch file '$fileName': ${e.getMessage}")
+          }
         }
-      }
 
-      _ <- underlying.deleteBatch(batchId)
-    } yield ()).recoverWith(repackAsOpenAIException)
+        _ <- underlying.deleteBatchCall(batchId)
+      } yield ()).mapError(toOpenAIException)
+    }
 
   private def toBatchInfo(batch: GenerateContentBatch): ChatCompletionBatchInfo = {
     val status = batch.state match {
@@ -1034,7 +1093,7 @@ private[service] class OpenAIGeminiChatCompletionService(
       case UserSeqMessage(content, _) =>
         val parts = content.map {
           case TextContent(content) => Part.Text(content)
-          case ImageURLContent(url) =>
+          case ImageURLContent(url, _) =>
             if (url.startsWith("data:")) {
               val mediaTypeEncodingAndData = url.drop(5)
               val mediaType = mediaTypeEncodingAndData.takeWhile(_ != ';')
@@ -1129,26 +1188,37 @@ private[service] class OpenAIGeminiChatCompletionService(
     val responseFormat =
       settings.response_format_type.getOrElse(ChatCompletionResponseFormatType.text)
 
+    val jsonOutput =
+      responseFormat == ChatCompletionResponseFormatType.json_schema && settings.jsonSchema.isDefined
+
     val jsonSchema =
-      if (
-        responseFormat == ChatCompletionResponseFormatType.json_schema && settings.jsonSchema.isDefined
-      ) {
+      if (jsonOutput) {
         val jsonSchemaDef = settings.jsonSchema.get
 
-        jsonSchemaDef.structure match {
-          case Left(schema) =>
-            if (jsonSchemaDef.strict)
-              logger.warn(
-                "OpenAI's 'strict' mode is not supported by Gemini. The schema will be used without strict validation. Note: Gemini does not support 'additionalProperties'."
-              )
+        if (jsonSchemaDef.strict)
+          logger.warn(
+            "OpenAI's 'strict' mode is not supported by Gemini. The schema will be used without strict validation. Note: Gemini does not support 'additionalProperties'."
+          )
 
-            Some(toGeminiJSONSchema(schema))
-          case Right(_) =>
-            logger.warn(
-              "Map-like legacy JSON schema is not supported for conversion to Gemini schema."
-            )
-            None
+        // the map form too (since 2.1.0 - it was dropped), read into Gemini's schema
+        val structure = RawJsonSchemas.ofStructure(jsonSchemaDef.structure) match {
+          case raw: JsonSchema.Raw =>
+            RawJsonSchemas.typedWarned(raw, logger.warn(_), "Gemini's structured output")
+          case typed =>
+            typed
         }
+
+        // Gemini's schema has no free-form objects (an object needs properties): a schema with
+        // one goes without it - JSON still, unconstrained - rather than with a placeholder field
+        // in its place
+        val freeForm = RawJsonSchemas.freeFormObjects(structure).mkString(", ")
+        if (freeForm.nonEmpty) {
+          logger.warn(
+            s"Gemini's response schema cannot express a free-form object (an object without properties that is not closed - a map, or any object; at $freeForm) - '${jsonSchemaDef.name}' is sent without a schema, as JSON."
+          )
+          None
+        } else
+          Some(toGeminiJSONSchema(structure))
       } else
         None
 
@@ -1164,7 +1234,11 @@ private[service] class OpenAIGeminiChatCompletionService(
       generationConfig = Some(
         GenerationConfig(
           stopSequences = (if (settings.stop.nonEmpty) Some(settings.stop) else None),
-          responseMimeType = if (jsonSchema.isDefined) Some("application/json") else None,
+          responseMimeType =
+            if (jsonOutput)
+              Some("application/json")
+            else
+              None,
           responseSchema = jsonSchema,
           responseModalities = None,
           candidateCount = settings.n,
@@ -1248,8 +1322,13 @@ private[service] class OpenAIGeminiChatCompletionService(
       case ReasoningEffort.none | ReasoningEffort.minimal => ThinkingLevel.MINIMAL
       case ReasoningEffort.low                            => ThinkingLevel.LOW
       case ReasoningEffort.medium                         => ThinkingLevel.MEDIUM
-      case ReasoningEffort.high | ReasoningEffort.xhigh | ReasoningEffort.max =>
-        ThinkingLevel.HIGH
+      case ReasoningEffort.high                           => ThinkingLevel.HIGH
+      // the highest level the model takes - no warning for a model without XHIGH
+      case ReasoningEffort.xhigh | ReasoningEffort.max =>
+        if (GeminiThinking.supportsXHigh(model))
+          ThinkingLevel.XHIGH
+        else
+          ThinkingLevel.HIGH
     }
     val level = GeminiThinking.level(model, requested)
 
@@ -1294,7 +1373,7 @@ private[service] class OpenAIGeminiChatCompletionService(
         // 32768), so clamp the 'max' effort mapping (32768) down on non-Pro models.
         val nonProMaxBudget = 24576
         val flashLiteMinBudget = 512
-        val isPro = model.startsWith(NonOpenAIModelId.gemini_2_5_pro)
+        val isPro = model.startsWith("gemini-2.5-pro")
         val isFlashLite = model.startsWith("gemini-2.5-flash-lite")
         val budgetFinal =
           if (budget == 0 && isPro) 128
@@ -1327,6 +1406,11 @@ private[service] class OpenAIGeminiChatCompletionService(
   private def toGeminiJSONSchema(
     jsonSchema: JsonSchema
   ): Schema = jsonSchema match {
+    case raw: JsonSchema.Raw =>
+      toGeminiJSONSchema(
+        RawJsonSchemas.typedWarned(raw, logger.warn(_), "Gemini's structured output")
+      )
+
     case JsonSchema.String(description, enumVals) =>
       Schema(
         `type` = SchemaType.STRING,
@@ -1556,7 +1640,7 @@ private[service] class OpenAIGeminiChatCompletionService(
     ToolApprovalSettingsOps.refusingDecisionsStream(settings, "The Gemini adapter") {
       val (userMessages, systemMessage) = splitMessage(messages)
 
-      def futureStream = handleCaching(systemMessage, userMessages, settings).map {
+      def cachedStream = handleCaching(systemMessage, userMessages, settings).map {
         baseSettings =>
           val geminiSettings =
             withThoughts(
@@ -1574,9 +1658,10 @@ private[service] class OpenAIGeminiChatCompletionService(
             )
             .via(rememberingSignatures)
             .mapError(toOpenAIException)
-      }.recoverWith(repackAsOpenAIException)
+      }.mapError(toOpenAIException)
 
-      AsyncStream.futureStream(futureStream)
+      // the cache step a call ahead of the stream, per run (on ZIO both native)
+      AsyncStream.unwrapCall(AsyncCall.defer(cachedStream))
     }
 
   private def withTools(
@@ -1607,12 +1692,21 @@ private[service] class OpenAIGeminiChatCompletionService(
 
     OpenAIGeminiChatCompletionService.requireMcpServersAlone(allTools)
 
+    // a forced function, else the mode (ToolChoiceSettingsOps), else the native config
     val toolConfig = responseToolChoice.map { name =>
       ToolConfig.FunctionCallingConfig(
         mode = Some(FunctionCallingMode.ANY),
         allowedFunctionNames = Some(Seq(name))
       )
-    }.orElse(settings.getGeminiToolConfig)
+    }.orElse(ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode.map { mode =>
+      ToolConfig.FunctionCallingConfig(
+        mode = Some(mode match {
+          case ToolChoiceMode.Required => FunctionCallingMode.ANY
+          case ToolChoiceMode.Disabled => FunctionCallingMode.NONE
+        }),
+        allowedFunctionNames = None
+      )
+    }).orElse(settings.getGeminiToolConfig)
 
     base.copy(
       tools = if (allTools.nonEmpty) Some(allTools) else None,
@@ -1669,22 +1763,32 @@ private[service] class OpenAIGeminiChatCompletionService(
     responseToolChoice: Option[String] = None,
     settings: CreateChatCompletionSettings = DefaultSettings.CreateChatToolCompletion
   ): Future[ChatToolCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The Gemini adapter") {
-      val (userMessages, systemMessage) = splitMessage(messages)
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
 
-      // the same tool wiring as the typed stream: function declarations + Gemini-native tools
-      // from `setGeminiTools` (MCP servers, Google search, ...)
-      (for {
-        baseSettings <- handleCaching(systemMessage, userMessages, settings)
-        geminiSettings = withTools(baseSettings, tools, responseToolChoice, settings)
-        response <- underlying.generateContent(
-          toGeminiContents(userMessages, settings.model),
-          withRequestedThoughts(geminiSettings, settings)
-        )
-      } yield toOpenAIToolResponse(
-        requireMcpCallsExecuted(response, mcpCallRule(settings, tools)),
-        mcpCallRule(settings, tools)
-      )).recoverWith(repackAsOpenAIException)
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(settings, "The Gemini adapter") {
+        val (userMessages, systemMessage) = splitMessage(messages)
+
+        // the same tool wiring as the typed stream: function declarations + Gemini-native tools
+        // from `setGeminiTools` (MCP servers, Google search, ...)
+        (for {
+          baseSettings <- handleCaching(systemMessage, userMessages, settings)
+          geminiSettings = withTools(baseSettings, tools, responseToolChoice, settings)
+          response <- underlying.generateContentCall(
+            toGeminiContents(userMessages, settings.model),
+            withRequestedThoughts(geminiSettings, settings)
+          )
+        } yield toOpenAIToolResponse(
+          requireMcpCallsExecuted(response, mcpCallRule(settings, tools)),
+          mcpCallRule(settings, tools)
+        )).mapError(toOpenAIException)
+      }
     }
 
   private def toOpenAIToolResponse(

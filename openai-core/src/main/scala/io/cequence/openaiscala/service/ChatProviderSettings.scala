@@ -35,4 +35,7 @@ object ChatProviderSettings {
   // Vercel's AI Gateway chat API - `provider/model` ids, e.g. `meta/muse-spark-open`; a key of
   // the gateway (`vck_...`), not a Vercel account token
   val vercel = ProviderSettings("https://ai-gateway.vercel.sh/v1/", "AI_GATEWAY_API_KEY")
+  // Subquadratic's API - SubQ Savant over OpenAI's chat completions (its decision model, SubQ
+  // Snap, is the typesafe-client's `DecisionProviderSettings.subq`)
+  val subq = ProviderSettings("https://api.subq.ai/v1/", "SUBQ_API_KEY")
 }

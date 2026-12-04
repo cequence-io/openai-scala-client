@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.OpenAIChatCompletionService
 
@@ -30,7 +30,7 @@ object AnthropicOpus47XHighReasoningLive extends ExampleBase[OpenAIChatCompletio
       .createChatCompletion(
         messages,
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_4_7,
+          model = Models.anthropic.claude_opus_4_7,
           max_tokens = Some(4000),
           reasoning_effort = Some(ReasoningEffort.xhigh)
         )

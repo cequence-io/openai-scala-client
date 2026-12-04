@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.gemini.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
@@ -9,7 +11,6 @@ import io.cequence.openaiscala.domain.{
   BaseMessage,
   FunctionCallSpec,
   JsonSchema,
-  NonOpenAIModelId,
   ReasoningBlock,
   ReasoningMessage,
   SystemMessage,
@@ -28,8 +29,9 @@ import io.cequence.openaiscala.gemini.domain.settings.{GenerateContentSettings, 
 import io.cequence.openaiscala.gemini.domain.{Content, Part, ThinkingLevel}
 import io.cequence.openaiscala.gemini.service.GeminiService
 import io.cequence.openaiscala.testkit.StreamSpecSupport
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.mockito.invocation.InvocationOnMock
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -73,7 +75,7 @@ class GeminiReasoningMessageSpec
     )
   )
 
-  private val settings = CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+  private val settings = CreateChatCompletionSettings("gemini-2.5-flash")
 
   private val answer = GenerateContentResponse(
     candidates = Seq(
@@ -90,7 +92,7 @@ class GeminiReasoningMessageSpec
   // a Gemini service answering with a text and recording what it was asked
   private class Recording(answer: GenerateContentResponse = answer) {
     val requests = mutable.ArrayBuffer.empty[(Seq[Content], GenerateContentSettings)]
-    val underlying: GeminiService = mock(classOf[GeminiService])
+    val underlying: GeminiService = CallTwinMocks.mockService(classOf[GeminiService])
 
     when(underlying.generateContent(any(), any())).thenAnswer {
       (invocation: InvocationOnMock) =>
@@ -242,7 +244,7 @@ class GeminiReasoningMessageSpec
 
     "ask a sync call for thought summaries when told to, with or without a reasoning effort" in {
       val recording = new Recording
-      val flash = CreateChatCompletionSettings(NonOpenAIModelId.gemini_3_8_flash)
+      val flash = CreateChatCompletionSettings(Models.google.gemini_3_8_flash)
       val question = Seq(UserMessage("Why is the sky blue?"))
 
       // not told to: no thinking config without an effort, none of the summaries with one
@@ -293,7 +295,7 @@ class GeminiReasoningMessageSpec
 
     "ask the typed stream for thought summaries as before - and when told to, without an effort" in {
       val recording = new Recording
-      val flash = CreateChatCompletionSettings(NonOpenAIModelId.gemini_3_8_flash)
+      val flash = CreateChatCompletionSettings(Models.google.gemini_3_8_flash)
       val question = Seq(UserMessage("Why is the sky blue?"))
 
       def stream(settings: CreateChatCompletionSettings): Unit =

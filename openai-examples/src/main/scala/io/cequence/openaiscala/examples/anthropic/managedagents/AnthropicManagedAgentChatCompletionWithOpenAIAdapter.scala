@@ -2,7 +2,7 @@ package io.cequence.openaiscala.examples.anthropic.managedagents
 
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, SystemMessage, UserMessage}
+import io.cequence.openaiscala.domain.{Models, SystemMessage, UserMessage}
 import io.cequence.openaiscala.examples.ExampleBase
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
 
@@ -33,7 +33,7 @@ object AnthropicManagedAgentChatCompletionWithOpenAIAdapter
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(NonOpenAIModelId.claude_sonnet_4_6)
+        settings = CreateChatCompletionSettings(Models.anthropic.claude_sonnet_4_6)
       )
       .map { response =>
         println(response.contentHead)

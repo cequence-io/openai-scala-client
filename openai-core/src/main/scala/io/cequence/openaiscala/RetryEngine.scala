@@ -1,18 +1,23 @@
 package io.cequence.openaiscala
 
-import io.cequence.wsclient.concurrent.{AsyncScheduler, Futures}
+import io.cequence.wsclient.concurrent.AsyncScheduler
+import io.cequence.wsclient.stream.{AsyncCall, Termination}
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.service.{AttemptInfo, AttemptKind, FailoverLogLevel}
 import org.slf4j.Logger
 
 import scala.concurrent.duration.{Deadline, Duration, FiniteDuration, MILLISECONDS}
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
 import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.util.control.NoStackTrace
 import scala.util.{Failure, Success, Try}
 
 /**
  * THE retry / failover engine. Every retry helper (`RetryHelpers.retry`,
- * `retryOnFailureOrFailover`, the chat failover chain) delegates here. Non-blocking: every
- * step is a Future continuation.
+ * `retryOnFailureOrFailover`, the chat failover chain) delegates here. Non-blocking: the
+ * engine is one lazy [[AsyncCall]] ([[runCall]]; since 2.1.0) - ZIO runs it natively, with
+ * every try's request interruptible - and [[run]] is that call over Future tries, run as a
+ * Future.
  *
  * Per step (e.g. a model): a ladder of tries - the first one, then retries of retryable errors
  * (with backoff) and re-asks of rejected answers; when the ladder ends the engine fails over
@@ -114,7 +119,8 @@ private[openaiscala] object RetryEngine {
    * @param onOutcome
    *   Sees every try's outcome, late ones included (may be called from other threads).
    * @param wrap
-   *   Wraps the raw call of every try (not the timeout race).
+   *   Wraps the raw call of every try (not the timeout race); a synchronous throw counts as
+   *   the try's synchronous throw.
    * @param finalError
    *   Picks the error of a run out of steps from each step's final error.
    * @param failureMessage
@@ -133,6 +139,7 @@ private[openaiscala] object RetryEngine {
     neverRetry: Throwable => Boolean = neverRetryByDefault,
     attemptTimeout: Option[FiniteDuration] = None,
     deadline: Option[Deadline] = None,
+    timeLimit: Option[FiniteDuration] = None,
     shouldStop: () => Boolean = () => false,
     rejectRetries: Int = 0,
     failoverOnReject: Boolean = false,
@@ -140,9 +147,9 @@ private[openaiscala] object RetryEngine {
       _: AttemptInfo,
       _: Outcome[R, E]
     ) => (),
-    wrap: (AttemptInfo, () => Future[R]) => Future[R] = (
+    wrap: (AttemptInfo, () => AsyncCall[R]) => AsyncCall[R] = (
       _: AttemptInfo,
-      call: () => Future[R]
+      call: () => AsyncCall[R]
     ) => call(),
     finalError: Seq[Throwable] => Throwable = (errors: Seq[Throwable]) => errors.last,
     failoverLogLevel: Throwable => FailoverLogLevel = FailoverLogLevel.default,
@@ -156,9 +163,23 @@ private[openaiscala] object RetryEngine {
   private final case class Progress(
     errors: Vector[Throwable], // the final error of every step done so far
     attempts: Int, // tries made so far
-    lastError: Option[Throwable] // the most recent error of any try
+    lastError: Option[Throwable], // the most recent error of any try
+    run: RunState // the run's own state
   )
 
+  // per run of the chain: whether its time limit ended it, and its latest progress (what the
+  // stop reports) - written by the chain's steps, read by the limit's timer and the try hooks
+  private final class RunState {
+    val limitHit = new AtomicBoolean(false)
+    val latest = new AtomicReference[Option[Progress]](None)
+  }
+
+  /**
+   * The engine over Future tries, as a Future: [[runCall]] with each try's Future started when
+   * the try starts (a synchronous throw of `call` is the try's synchronous throw - reported
+   * `Failed`, never retried), run on `ec`. A try that exceeds its limit runs on, its outcome
+   * reported `Late` / `LateFailed`.
+   */
   def run[IN, R, E <: Throwable, A](
     steps: Seq[(IN, String)],
     call: IN => Future[R],
@@ -166,7 +187,40 @@ private[openaiscala] object RetryEngine {
   )(
     implicit ec: ExecutionContext,
     scheduler: AsyncScheduler
-  ): Future[A] = {
+  ): Future[A] =
+    runCall[IN, R, E, A](steps, futureTry(call), config).toFuture
+
+  /**
+   * A try of a Future-based call: the Future starts when the try is built - inside the
+   * engine's synchronous-throw guard - and the call waits for it.
+   */
+  def futureTry[IN, R](call: IN => Future[R]): IN => AsyncCall[R] =
+    (input: IN) => {
+      val started = call(input)
+      AsyncCall.future(started)
+    }
+
+  // the failure the time limit of a try fails it with - told apart from the try's own
+  // failures by identity
+  private final class TryTimedOut(val limit: FiniteDuration)
+      extends RuntimeException
+      with NoStackTrace
+
+  /**
+   * The engine as a lazy call: nothing runs until the call runs, and every run is a new chain
+   * of tries. Each try is `call(input)`, built when the try starts (a synchronous throw while
+   * building it - or in `config.wrap` - is reported `Failed` and never retried). A try with a
+   * limit (`attemptTimeout`, `deadline`) races it: on ZIO and for a native leaf in flight the
+   * losing try is interrupted - its request aborted - and reports nothing more; a Future in
+   * flight runs on and reports `Late` / `LateFailed`.
+   */
+  def runCall[IN, R, E <: Throwable, A](
+    steps: Seq[(IN, String)],
+    call: IN => AsyncCall[R],
+    config: Config[R, E, A]
+  )(
+    implicit scheduler: AsyncScheduler
+  ): AsyncCall[A] = {
     require(steps.nonEmpty, "At least one step is required.")
 
     implicit val retrySettings: RetrySettings = config.retrySettings
@@ -188,15 +242,18 @@ private[openaiscala] object RetryEngine {
 
     def stopped(
       progress: Progress,
-      byDeadline: Boolean
-    ): Future[A] = {
+      byDeadline: Boolean,
+      byTimeLimit: Boolean = false
+    ): AsyncCall[A] = {
       val reason =
-        if (byDeadline)
+        if (byTimeLimit)
+          "its time limit"
+        else if (byDeadline)
           "the deadline"
         else
           "the stop flag"
 
-      Future.failed(
+      AsyncCall.failed(
         new OpenAIScalaChainStoppedException(
           s"The model failover chain was stopped by $reason after ${progress.attempts} tries.",
           progress.attempts,
@@ -211,7 +268,7 @@ private[openaiscala] object RetryEngine {
         .filter(_ != null)
         .getOrElse(FailoverLogLevel.Error)
 
-    def finish(progress: Progress): Future[A] = {
+    def finish(progress: Progress): AsyncCall[A] = {
       val errors = progress.errors
 
       // a throwing (or null-returning) finalError falls back to the last error
@@ -230,7 +287,7 @@ private[openaiscala] object RetryEngine {
         )
       )
 
-      Future.failed(chosen)
+      AsyncCall.failed(chosen)
     }
 
     // records `error` as the final error of the step `idx` and moves on to the next one
@@ -238,7 +295,7 @@ private[openaiscala] object RetryEngine {
       idx: Int,
       error: Throwable,
       progress: Progress
-    ): Future[A] = {
+    ): AsyncCall[A] = {
       config.logFailover.foreach { sink =>
         val next = steps.lift(idx + 1).map(_._2).getOrElse("N/A")
 
@@ -266,7 +323,7 @@ private[openaiscala] object RetryEngine {
     def runStep(
       idx: Int,
       progress: Progress
-    ): Future[A] =
+    ): AsyncCall[A] =
       if (idx >= steps.size)
         finish(progress)
       else
@@ -279,16 +336,19 @@ private[openaiscala] object RetryEngine {
       transientDone: Int,
       rejectDone: Int,
       progress: Progress
-    ): Future[A] = {
+    ): AsyncCall[A] = {
       val timeLeft = config.deadline.map(_.timeLeft)
 
       if (timeLeft.exists(_ <= Duration.Zero))
         stopped(progress, byDeadline = true)
       else
         Try(config.shouldStop()) match {
-          case Failure(e)    => Future.failed(e)
+          case Failure(e)    => AsyncCall.failed(e)
           case Success(true) => stopped(progress, byDeadline = false)
           case Success(false) =>
+            val started = progress.copy(attempts = progress.attempts + 1)
+            started.run.latest.set(Some(started))
+
             launch(
               idx,
               tryNumber,
@@ -296,7 +356,7 @@ private[openaiscala] object RetryEngine {
               transientDone,
               rejectDone,
               tryLimit(config.attemptTimeout, timeLeft),
-              progress.copy(attempts = progress.attempts + 1)
+              started
             )
         }
     }
@@ -309,7 +369,7 @@ private[openaiscala] object RetryEngine {
       rejectDone: Int,
       limit: Option[FiniteDuration],
       progress: Progress
-    ): Future[A] = {
+    ): AsyncCall[A] = {
       val (input, label) = steps(idx)
       val info = AttemptInfo(label, idx, tryNumber, kind)
 
@@ -318,14 +378,16 @@ private[openaiscala] object RetryEngine {
         newTransientDone: Int,
         newRejectDone: Int,
         newProgress: Progress
-      ): Future[A] =
+      ): AsyncCall[A] =
         attempt(idx, tryNumber + 1, newKind, newTransientDone, newRejectDone, newProgress)
 
       def handleFailure(
         e: Throwable,
         syncThrow: Boolean
-      ): Future[A] = {
+      ): AsyncCall[A] = {
         val progressNow = progress.copy(lastError = Some(e))
+        // the latest progress: a time limit passing in the backoff reports this error
+        progress.run.latest.set(Some(progressNow))
 
         val retry =
           !syncThrow && !config.neverRetry(e) && transientDone < maxRetries && config
@@ -344,25 +406,26 @@ private[openaiscala] object RetryEngine {
             s"${messagePart(idx)}Attempt ${attemptNo}.${exceptionMessagePart} Retrying..."
           )
 
-          Futures.delay(RetryHelpers.delay(transientDone))(scheduler).flatMap { _ =>
+          AsyncCall.sleep(RetryHelpers.delay(transientDone)).flatMap { _ =>
             next(AttemptKind.TransientRetry, transientDone + 1, rejectDone, progressNow)
           }
         } else
           failOver(idx, e, progressNow)
       }
 
-      def handleResponse(response: R): Future[A] =
+      def handleResponse(response: R): AsyncCall[A] =
         Try(config.accept(response)) match {
-          case Failure(e) => Future.failed(e)
+          case Failure(e) => AsyncCall.failed(e)
 
           case Success(Right(value)) =>
             config.onOutcome(info, Outcome.Accepted(response))
-            Future.successful(value)
+            AsyncCall.successful(value)
 
           case Success(Left(rejection)) =>
             config.onOutcome(info, Outcome.Rejected(response, rejection))
 
             val progressNow = progress.copy(lastError = Some(rejection))
+            progress.run.latest.set(Some(progressNow))
 
             if (rejectDone < config.rejectRetries) {
               logLine(
@@ -372,7 +435,7 @@ private[openaiscala] object RetryEngine {
             } else if (config.failoverOnReject)
               failOver(idx, rejection, progressNow)
             else
-              Future.failed(rejection)
+              AsyncCall.failed(rejection)
         }
 
       def reportLate(outcome: Try[R]): Unit =
@@ -387,38 +450,48 @@ private[openaiscala] object RetryEngine {
           handleFailure(e, syncThrow = true)
 
         case Success(raw) =>
-          val race = Promise[Either[FiniteDuration, Try[R]]]()
+          val timedOut = limit.map(new TryTimedOut(_))
 
-          limit match {
+          val limited = timedOut match {
             case None =>
-              raw.onComplete(t => race.trySuccess(Right(t)))
+              raw
 
-            case Some(l) =>
-              Try(scheduler.scheduleOnce(l) { () =>
-                race.trySuccess(Left(l))
-                ()
-              }) match {
-                case Success(timer) =>
-                  raw.onComplete { t =>
-                    timer.cancel()
-                    if (!race.trySuccess(Right(t)))
-                      reportLate(t)
-                  }
+            case Some(marker) =>
+              val l = marker.limit
 
+              raw.timeout(
+                l,
+                marker,
+                onLate = reportLate,
                 // the call is already running: e.g. a limit beyond the scheduler's maximum
-                // delay (an actor system's scheduler adapted via ActorSchedulers takes ~248 days
-                // at most with Akka's default tick) or a scheduler shut down - the try runs
-                // without a limit rather than its outcome being lost
-                case Failure(e) =>
+                // delay (an actor system's scheduler adapted via ActorSchedulers takes ~248
+                // days at most with Akka's default tick) or a scheduler shut down - the try
+                // runs without a limit rather than its outcome being lost
+                onUnscheduled = e =>
                   logLine(
                     s"$label - the time limit of $l could not be scheduled (${e.getMessage}); the try runs without one."
                   )
-                  raw.onComplete(t => race.trySuccess(Right(t)))
+              )
+          }
+
+          // a try the chain's time limit cancelled (on ZIO interrupted, its request aborted)
+          // reports it timed out - not one its caller cancelled
+          val reported = config.timeLimit match {
+            case None => limited
+            case Some(chainLimit) =>
+              limited.guaranteeCase {
+                case Termination.Cancelled if progress.run.limitHit.get =>
+                  config.onOutcome(info, Outcome.TimedOut(chainLimit))
+                  AsyncCall.unit
+
+                case Termination.Completed | Termination.Failed(_) | Termination.Cancelled =>
+                  AsyncCall.unit
               }
           }
 
-          race.future.flatMap {
-            case Left(l) =>
+          reported.transformWith {
+            case Failure(e) if timedOut.exists(_ eq e) =>
+              val l = timedOut.get.limit
               config.onOutcome(info, Outcome.TimedOut(l))
 
               handleFailure(
@@ -430,16 +503,50 @@ private[openaiscala] object RetryEngine {
                 syncThrow = false
               )
 
-            case Right(Success(response)) =>
+            case Success(response) =>
               handleResponse(response)
 
-            case Right(Failure(e)) =>
+            case Failure(e) =>
               config.onOutcome(info, Outcome.Failed(e))
               handleFailure(e, syncThrow = false)
           }
       }
     }
 
-    runStep(0, Progress(Vector.empty, 0, None))
+    AsyncCall.defer {
+      val run = new RunState
+      val start = Progress(Vector.empty, 0, None, run)
+      val chain = runStep(0, start)
+
+      // the chain's time limit: a timer on the run's own clock (ZIO's Clock on ZIO, so a
+      // TestClock drives it) racing the chain - when it wins, the try in flight is cancelled
+      // and no new one starts
+      config.timeLimit match {
+        case None => chain
+        case Some(limit) =>
+          AsyncCall.firstCompletedOf(
+            Seq(
+              chain,
+              AsyncCall.sleep(limit).attempt.flatMap {
+                case Right(_) =>
+                  run.limitHit.set(true)
+                  stopped(
+                    run.latest.get.getOrElse(start),
+                    byDeadline = true,
+                    byTimeLimit = true
+                  )
+
+                // a limit the scheduler refuses (beyond an actor system scheduler's maximum, a
+                // scheduler shut down - never on ZIO) leaves the chain without one, as a try's
+                case Left(e) =>
+                  logLine(
+                    s"The chain's time limit of $limit could not be scheduled (${e.getMessage}); the chain runs without one."
+                  )
+                  AsyncCall.future(Promise[A]().future)
+              }
+            )
+          )
+      }
+    }
   }
 }

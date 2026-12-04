@@ -45,7 +45,7 @@ object GoogleVertexAICreateChatCompletionWithFileContentAndPdf
     service
       .createChatCompletion(
         messages = messages,
-        settings = CreateChatCompletionSettings(model = NonOpenAIModelId.gemini_2_5_pro)
+        settings = CreateChatCompletionSettings(model = Models.google.graveyard.gemini_2_5_pro)
       )
       .map(response => println(response.contentHead))
 }

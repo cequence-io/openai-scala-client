@@ -12,7 +12,7 @@ import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse
 import io.cequence.openaiscala.anthropic.domain.response.CreateMessageResponse.UsageInfo
 import io.cequence.openaiscala.anthropic.domain.settings.{OutputEffort, ThinkingSettings}
 import io.cequence.openaiscala.anthropic.domain.tools.ToolChoice
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
   AssistantMessage,
@@ -87,7 +87,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "use the model's real output cap - not the flat default - on the adaptive/output-effort path (no budget_tokens)" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_4_8,
+          model = Models.anthropic.claude_opus_4_8,
           reasoning_effort = Some(ReasoningEffort.high)
         )
       )
@@ -252,7 +252,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
       // the caller doesn't set one) used to fall back to a flat 2048, silently truncating
       // large completions (live-verified: an 85-entity JSON extraction cut off mid-JSON)
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_sonnet_4_6)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_sonnet_4_6)
       )
 
       out.thinking shouldBe None
@@ -279,7 +279,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "still honor a caller-supplied max_tokens over the model default" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_4_6,
+          model = Models.anthropic.claude_sonnet_4_6,
           max_tokens = Some(500)
         )
       )
@@ -293,7 +293,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "map reasoning_effort=xhigh to adaptive thinking + OutputEffort.xhigh and drop temperature/top_p" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_fable_5_1,
+          model = Models.anthropic.claude_fable_5_1,
           reasoning_effort = Some(ReasoningEffort.xhigh),
           temperature = Some(0.2),
           top_p = Some(0.9)
@@ -308,7 +308,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "ignore an explicit thinking budget and use adaptive thinking with no output_config effort" in {
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_fable_5_1)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_fable_5_1)
           .setAnthropicThinkingBudgetTokens(4096)
       )
 
@@ -319,12 +319,12 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "use the model's 128k real output cap when max_tokens is unset (bare and Bedrock-prefixed ids)" in {
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_fable_5_1)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_fable_5_1)
       )
       out.max_tokens shouldBe 128000
 
       val bedrockOut = toAnthropicSettings(
-        CreateChatCompletionSettings(model = "eu." + NonOpenAIModelId.bedrock_claude_fable_5_1)
+        CreateChatCompletionSettings(model = "eu." + Models.bedrock.claude_fable_5_1)
       )
       bedrockOut.max_tokens shouldBe 128000
     }
@@ -332,7 +332,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "downgrade a forced tool_choice to auto plus a system instruction" in {
       val (toolChoice, extraSystemMessages) =
         toAnthropicToolChoice(
-          NonOpenAIModelId.claude_fable_5_1,
+          Models.anthropic.claude_fable_5_1,
           Some("get_weather"),
           Some(true)
         )
@@ -345,7 +345,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "downgrade a forced tool_choice on a Bedrock-prefixed Fable 5.1 id too" in {
       val (toolChoice, extraSystemMessages) =
         toAnthropicToolChoice(
-          "us." + NonOpenAIModelId.bedrock_claude_fable_5_1,
+          "us." + Models.bedrock.claude_fable_5_1,
           Some("get_weather"),
           None
         )
@@ -357,12 +357,12 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "treat Claude Mythos 5.1 (same model, invite-only) like Fable 5.1" in {
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_mythos_5_1)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_mythos_5_1)
       )
       out.max_tokens shouldBe 128000
 
       val (toolChoice, extraSystemMessages) =
-        toAnthropicToolChoice(NonOpenAIModelId.claude_mythos_5_1, Some("get_weather"), None)
+        toAnthropicToolChoice(Models.anthropic.claude_mythos_5_1, Some("get_weather"), None)
 
       toolChoice shouldBe ToolChoice.Auto(None)
       extraSystemMessages should have size 1
@@ -371,7 +371,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "still support forced tool_choice on Claude Fable 5 (predecessor)" in {
       val (toolChoice, extraSystemMessages) =
-        toAnthropicToolChoice(NonOpenAIModelId.claude_fable_5, Some("get_weather"), None)
+        toAnthropicToolChoice(Models.anthropic.claude_fable_5, Some("get_weather"), None)
 
       toolChoice shouldBe ToolChoice.Tool("get_weather", None)
       extraSystemMessages shouldBe empty
@@ -379,7 +379,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "leave tool_choice as auto with no extra system messages when no tool is forced" in {
       val (toolChoice, extraSystemMessages) =
-        toAnthropicToolChoice(NonOpenAIModelId.claude_fable_5_1, None, None)
+        toAnthropicToolChoice(Models.anthropic.claude_fable_5_1, None, None)
 
       toolChoice shouldBe ToolChoice.Auto(None)
       extraSystemMessages shouldBe empty
@@ -391,7 +391,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "map reasoning_effort=xhigh to adaptive thinking + OutputEffort.xhigh and drop temperature/top_p" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_fable_5_2,
+          model = Models.anthropic.claude_fable_5_2,
           reasoning_effort = Some(ReasoningEffort.xhigh),
           temperature = Some(0.2),
           top_p = Some(0.9)
@@ -406,20 +406,18 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "use the 128k output cap when max_tokens is unset (bare and Bedrock-profiled ids)" in {
       toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_fable_5_2)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_fable_5_2)
       ).max_tokens shouldBe 128000
       toAnthropicSettings(
-        CreateChatCompletionSettings(model =
-          "global." + NonOpenAIModelId.bedrock_claude_fable_5_2
-        )
+        CreateChatCompletionSettings(model = "global." + Models.bedrock.claude_fable_5_2)
       ).max_tokens shouldBe 128000
     }
 
     "downgrade a forced tool_choice to auto plus a system instruction - Mythos 5.2 too" in {
       Seq(
-        NonOpenAIModelId.claude_fable_5_2,
-        "global." + NonOpenAIModelId.bedrock_claude_fable_5_2,
-        NonOpenAIModelId.claude_mythos_5_2
+        Models.anthropic.claude_fable_5_2,
+        "global." + Models.bedrock.claude_fable_5_2,
+        Models.anthropic.claude_mythos_5_2
       ).foreach { model =>
         val (toolChoice, extraSystemMessages) =
           toAnthropicToolChoice(model, Some("get_weather"), None)
@@ -436,7 +434,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "map reasoning_effort=xhigh to adaptive thinking + OutputEffort.xhigh and drop temperature/top_p" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_5,
+          model = Models.anthropic.claude_opus_5,
           reasoning_effort = Some(ReasoningEffort.xhigh),
           temperature = Some(0.2),
           top_p = Some(0.9)
@@ -451,7 +449,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "ignore an explicit thinking budget and use adaptive thinking with no output_config effort" in {
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_opus_5)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_opus_5)
           .setAnthropicThinkingBudgetTokens(4096)
       )
 
@@ -462,13 +460,13 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "still support forced tool_choice and use the model's 128k real output cap when max_tokens is unset" in {
       val (toolChoice, extraSystemMessages) =
-        toAnthropicToolChoice(NonOpenAIModelId.claude_opus_5, Some("get_weather"), None)
+        toAnthropicToolChoice(Models.anthropic.claude_opus_5, Some("get_weather"), None)
 
       toolChoice shouldBe ToolChoice.Tool("get_weather", None)
       extraSystemMessages shouldBe empty
 
       val out = toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_opus_5)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_opus_5)
       )
       out.max_tokens shouldBe 128000
     }
@@ -480,12 +478,12 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
       def maxTokens(model: String) =
         toAnthropicSettings(CreateChatCompletionSettings(model = model)).max_tokens
 
-      maxTokens(NonOpenAIModelId.claude_opus_5_5) shouldBe 128000
-      maxTokens(NonOpenAIModelId.claude_fable_5_1) shouldBe 128000
+      maxTokens(Models.anthropic.claude_opus_5_5) shouldBe 128000
+      maxTokens(Models.anthropic.claude_fable_5_1) shouldBe 128000
       maxTokens(
-        "global." + NonOpenAIModelId.bedrock_claude_haiku_4_5_20251001_v1_0
+        "global." + Models.bedrock.claude_haiku_4_5_20251001_v1_0
       ) shouldBe 64000
-      maxTokens(NonOpenAIModelId.claude_sonnet_4_5_20250929) shouldBe 64000
+      maxTokens(Models.anthropic.graveyard.claude_sonnet_4_5_20250929) shouldBe 64000
     }
   }
 
@@ -494,7 +492,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "map reasoning_effort=max to adaptive thinking + OutputEffort.max and drop temperature/top_p" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_5_5,
+          model = Models.anthropic.claude_opus_5_5,
           reasoning_effort = Some(ReasoningEffort.max),
           temperature = Some(0.2),
           top_p = Some(0.9)
@@ -511,7 +509,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "send no thinking at all for reasoning_effort=none (the API rejects thinking.type=disabled)" in {
       val out = toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_opus_5_5,
+          model = Models.anthropic.claude_opus_5_5,
           reasoning_effort = Some(ReasoningEffort.none)
         )
       )
@@ -522,9 +520,9 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "downgrade a forced tool_choice to auto plus a system instruction (direct and Bedrock ids)" in {
       Seq(
-        NonOpenAIModelId.claude_opus_5_5,
-        "eu." + NonOpenAIModelId.bedrock_claude_opus_5_5,
-        "global." + NonOpenAIModelId.bedrock_claude_opus_5_5
+        Models.anthropic.claude_opus_5_5,
+        "eu." + Models.bedrock.claude_opus_5_5,
+        "global." + Models.bedrock.claude_opus_5_5
       ).foreach { model =>
         val (toolChoice, extraSystemMessages) =
           toAnthropicToolChoice(model, Some("get_weather"), Some(true))
@@ -540,8 +538,8 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "turn up-front thinking off with between_tools for reasoning_effort=none (it rejects disabled)" in {
       Seq(
-        NonOpenAIModelId.claude_sonnet_5_5,
-        "global." + NonOpenAIModelId.bedrock_claude_sonnet_5_5
+        Models.anthropic.claude_sonnet_5_5,
+        "global." + Models.bedrock.claude_sonnet_5_5
       ).foreach { model =>
         val out = toAnthropicSettings(
           CreateChatCompletionSettings(
@@ -562,12 +560,12 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "keep Sonnet 5 on the plain path: no thinking for none, forced tool_choice kept" in {
       toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           reasoning_effort = Some(ReasoningEffort.none)
         )
       ).thinking shouldBe None
       toAnthropicToolChoice(
-        NonOpenAIModelId.claude_sonnet_5,
+        Models.anthropic.claude_sonnet_5,
         Some("get_weather"),
         None
       )._1 shouldBe
@@ -581,7 +579,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
       ).foreach { case (effort, expected) =>
         val out = toAnthropicSettings(
           CreateChatCompletionSettings(
-            model = NonOpenAIModelId.claude_sonnet_5_5,
+            model = Models.anthropic.claude_sonnet_5_5,
             reasoning_effort = Some(effort),
             temperature = Some(0.2),
             top_p = Some(0.9)
@@ -598,8 +596,8 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "downgrade a forced tool_choice to auto plus a system instruction (direct and Bedrock ids)" in {
       Seq(
-        NonOpenAIModelId.claude_sonnet_5_5,
-        "global." + NonOpenAIModelId.bedrock_claude_sonnet_5_5
+        Models.anthropic.claude_sonnet_5_5,
+        "global." + Models.bedrock.claude_sonnet_5_5
       ).foreach { model =>
         val (toolChoice, extraSystemMessages) =
           toAnthropicToolChoice(model, Some("get_weather"), Some(true))
@@ -614,8 +612,8 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "turn thinking off with disabled for reasoning_effort=none (it thinks by default)" in {
       Seq(
-        NonOpenAIModelId.claude_haiku_5_5,
-        "global." + NonOpenAIModelId.bedrock_claude_haiku_5_5
+        Models.anthropic.claude_haiku_5_5,
+        "global." + Models.bedrock.claude_haiku_5_5
       ).foreach { model =>
         val out = toAnthropicSettings(
           CreateChatCompletionSettings(
@@ -638,7 +636,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
       ).foreach { case (effort, expected) =>
         val out = toAnthropicSettings(
           CreateChatCompletionSettings(
-            model = NonOpenAIModelId.claude_haiku_5_5,
+            model = Models.anthropic.claude_haiku_5_5,
             reasoning_effort = Some(effort),
             temperature = Some(0.2),
             top_p = Some(0.9)
@@ -655,14 +653,14 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
 
     "use adaptive thinking for an explicit budget, which it rejects" in {
       toAnthropicSettings(
-        CreateChatCompletionSettings(model = NonOpenAIModelId.claude_haiku_5_5)
+        CreateChatCompletionSettings(model = Models.anthropic.claude_haiku_5_5)
           .setAnthropicThinkingBudgetTokens(2048)
       ).thinking shouldBe Some(ThinkingSettings.adaptive)
     }
 
     "keep a forced tool_choice (unlike Opus / Sonnet 5.5)" in {
       toAnthropicToolChoice(
-        NonOpenAIModelId.claude_haiku_5_5,
+        Models.anthropic.claude_haiku_5_5,
         Some("get_weather"),
         None
       ) shouldBe ((ToolChoice.Tool("get_weather", None), Nil))
@@ -671,7 +669,7 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     "leave Haiku 4.5 on the budget path" in {
       toAnthropicSettings(
         CreateChatCompletionSettings(
-          model = NonOpenAIModelId.claude_haiku_4_5,
+          model = Models.anthropic.claude_haiku_4_5,
           reasoning_effort = Some(ReasoningEffort.none)
         )
       ).thinking shouldBe None

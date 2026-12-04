@@ -1,7 +1,7 @@
 package io.cequence.openaiscala.service
 
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
-import io.cequence.openaiscala.domain.{BaseMessage, JsonSchema, ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{BaseMessage, JsonSchema, Models, UserMessage}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -41,8 +41,8 @@ class OpenAICountTokensEncodingFallbackSpec extends AnyWordSpec with Matchers {
 
     "count tokens for gpt-5.4-mini (unlisted) the same as for gpt-4o " +
       "(both o200k_base)" in new TestCase {
-        val gpt54MiniCount: Int = countMessageTokens(ModelId.gpt_5_4_mini, messages)
-        val gpt4oCount: Int = countMessageTokens(ModelId.gpt_4o, messages)
+        val gpt54MiniCount: Int = countMessageTokens(Models.openai.gpt_5_4_mini, messages)
+        val gpt4oCount: Int = countMessageTokens(Models.openai.gpt_4o, messages)
 
         gpt54MiniCount shouldEqual gpt4oCount
       }
@@ -50,8 +50,8 @@ class OpenAICountTokensEncodingFallbackSpec extends AnyWordSpec with Matchers {
     "count tokens for gpt-4.1 the same as for gpt-4o (both o200k_base)" in new TestCase {
       val unicodeMessages = Seq(UserMessage(unicodeAndCodeText))
 
-      val gpt41Count: Int = countMessageTokens(ModelId.gpt_4_1, unicodeMessages)
-      val gpt4oCount: Int = countMessageTokens(ModelId.gpt_4o, unicodeMessages)
+      val gpt41Count: Int = countMessageTokens(Models.openai.gpt_4_1, unicodeMessages)
+      val gpt4oCount: Int = countMessageTokens(Models.openai.gpt_4o, unicodeMessages)
 
       gpt41Count shouldEqual gpt4oCount
     }
@@ -60,8 +60,9 @@ class OpenAICountTokensEncodingFallbackSpec extends AnyWordSpec with Matchers {
       "for a unicode/emoji/code-heavy text" in new TestCase {
         val unicodeMessages = Seq(UserMessage(unicodeAndCodeText))
 
-        val gpt41Count: Int = countMessageTokens(ModelId.gpt_4_1, unicodeMessages)
-        val gpt4Count: Int = countMessageTokens(ModelId.gpt_4_0613, unicodeMessages)
+        val gpt41Count: Int = countMessageTokens(Models.openai.gpt_4_1, unicodeMessages)
+        val gpt4Count: Int =
+          countMessageTokens(Models.openai.graveyard.gpt_4_0613, unicodeMessages)
 
         gpt41Count should not equal gpt4Count
       }
@@ -79,18 +80,19 @@ class OpenAICountTokensEncodingFallbackSpec extends AnyWordSpec with Matchers {
       )
 
       noException should be thrownBy countFunMessageTokens(
-        ModelId.gpt_5,
+        Models.openai.gpt_5,
         messages,
         Seq(function),
         None
       )
 
-      val count: Int = countFunMessageTokens(ModelId.gpt_5, messages, Seq(function), None)
+      val count: Int =
+        countFunMessageTokens(Models.openai.gpt_5, messages, Seq(function), None)
       count should be > 0
     }
 
     "count tokens for a plain text with an unlisted model (gpt-6-astra)" in new TestCase {
-      val count: Int = countTokens("hello", ModelId.gpt_6_astra)
+      val count: Int = countTokens("hello", Models.openai.gpt_6_astra)
       count should be > 0
     }
   }

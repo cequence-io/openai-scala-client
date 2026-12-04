@@ -7,7 +7,7 @@ import io.cequence.openaiscala.anthropic.domain.settings.{
   ThinkingSettings
 }
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, AnthropicServiceFactory}
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.examples.ExampleBase
 
 import scala.concurrent.Future
@@ -27,7 +27,7 @@ object AnthropicCreateMessageWithThinking extends ExampleBase[AnthropicService] 
       .createMessage(
         messages,
         settings = AnthropicCreateMessageSettings(
-          model = NonOpenAIModelId.claude_sonnet_5,
+          model = Models.anthropic.claude_sonnet_5,
           max_tokens = 10000,
           thinking = Some(ThinkingSettings.adaptiveSummarized)
         )

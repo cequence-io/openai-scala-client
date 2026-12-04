@@ -64,7 +64,7 @@ object GroqRoundRobinWithFlexTier extends ExampleBase[OpenAIChatCompletionServic
     UserMessage("What is the weather like in Norway?")
   )
 
-  private val modelId = NonOpenAIModelId.openai_gpt_oss_20b
+  private val modelId = Models.together.openai_gpt_oss_20b
 
   override protected def run: Future[_] =
     for {
