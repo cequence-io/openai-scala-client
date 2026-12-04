@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.decisions.CreateDecisionSettings
 import io.cequence.openaiscala.service.ChatProviderSettings
 import io.cequence.openaiscala.typesafe.domain.{
@@ -7,8 +9,7 @@ import io.cequence.openaiscala.typesafe.domain.{
   DecisionModelListing,
   DecisionProtocol,
   DecisionProvider,
-  ModelMetadata,
-  DecisionModelId
+  ModelMetadata
 }
 
 /**
@@ -70,12 +71,12 @@ object DecisionProviderSettings {
   /**
    * Liquid AI's decision models (`LIQUID_API_KEY`): `d1` by default - its free tier `d1:free`,
    * the default until Liquid removed it on 2026-10-14, is gone - and `d1-ultra`
-   * ([[DecisionModelId.liquid_d1_ultra]], 2026-10-15, the stronger). At most 128 questions
-   * (422 "A request accepts at most 128 questions."). Both read images, sent in a top-level
-   * `images` array ([[DecisionImages.ImagesField]]): at most 8, 10,000 32 x 32 patches in all,
-   * no side over 100 times the other - each a quick 422. Every question is billed as its own
-   * prompt (the state, its images and the question), which must stay under the model's input
-   * limit - 65,536 tokens on `d1`, 32,768 on `d1-ultra`, or 250,000 bytes of text (a 422, a
+   * ([[Models.liquid.d1_ultra]], 2026-10-15, the stronger). At most 128 questions (422 "A
+   * request accepts at most 128 questions."). Both read images, sent in a top-level `images`
+   * array ([[DecisionImages.ImagesField]]): at most 8, 10,000 32 x 32 patches in all, no side
+   * over 100 times the other - each a quick 422. Every question is billed as its own prompt
+   * (the state, its images and the question), which must stay under the model's input limit -
+   * 65,536 tokens on `d1`, 32,768 on `d1-ultra`, or 250,000 bytes of text (a 422, a
    * `TypeSafeScalaTokenCountExceededException`) - and the state under 1 MB (live 2026-10-15).
    */
   val liquid: DecisionProvider = DecisionProvider(
@@ -101,42 +102,42 @@ object DecisionProviderSettings {
   val perplexity: DecisionProvider = DecisionProvider(
     "https://api.perplexity.ai/",
     "PERPLEXITY_API_KEY",
-    DecisionModelId.pplx_decider_v1_3,
+    Models.perplexity.pplx_decider_v1_3,
     decisionsPath = "v1/decisions",
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          DecisionModelId.pplx_decider_v1_3,
+          Models.perplexity.pplx_decider_v1_3,
           "Perplexity's 27B multimodal decision model, v1.3 - all questions in one pass.",
           "2026-11-12",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.pplx_decider_flash_v1_3,
+          Models.perplexity.pplx_decider_flash_v1_3,
           "Perplexity's 4B multimodal decision model, Flash v1.3.",
           "2026-11-12",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.pplx_decider_v1_2,
+          Models.perplexity.pplx_decider_v1_2,
           "Perplexity's 27B multimodal decision model, v1.2 - all questions in one pass.",
           "2026-10-16",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.pplx_decider_flash_v1_2,
+          Models.perplexity.pplx_decider_flash_v1_2,
           "Perplexity's 4B multimodal decision model, Flash v1.2.",
           "2026-10-16",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.pplx_decider_v1_1_27b,
+          Models.perplexity.pplx_decider_v1_1_27b,
           "Perplexity's multimodal decision model, the update of 2026-10-06 (Decision Index 61.56).",
           "2026-10-06",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.pplx_decider_v1_27b,
+          Models.perplexity.pplx_decider_v1_27b,
           "Perplexity's first decision model (Decision Index 56.4).",
           "2026-10-01",
           Some(Seq("text", "image"))
@@ -183,20 +184,20 @@ object DecisionProviderSettings {
   /**
    * A local llama.cpp server (`llama-server`, `http://127.0.0.1:8080/` - copy the provider
    * with another `baseUrl` for another host or port) serving decision models on TypeSafe's
-   * protocol: Liquid AI's open-weight d1 ([[DecisionModelId.liquid_d1_3b_gguf]]) once
-   * llama.cpp loads it, and Julia-1, Laya, Lev, Kev, OpenJev, Nimble, Clef. A server of one
-   * model ignores the request's model; a router (several) needs one of its ids (`listModels` -
-   * its decision models only, by `architecture.output_modalities`). Images go in a top-level
-   * `images` array and need a model with a projector (`--mmproj`) - else a 501, as for a model
-   * that is not a decision model ([[TypeSafeScalaInvalidRequestException]]). The key
-   * (`LLAMA_API_KEY`, as `llama-server --api-key` reads it) only when the server was started
-   * with one. Live 2026-10-07 with llama.cpp b11476: Julia-1 ~160 ms and Laya ~1.5 s for three
-   * questions on two CPU cores.
+   * protocol: Liquid AI's open-weight d1 ([[Models.liquid.d1_3b_gguf]]) once llama.cpp loads
+   * it, and Julia-1, Laya, Lev, Kev, OpenJev, Nimble, Clef. A server of one model ignores the
+   * request's model; a router (several) needs one of its ids (`listModels` - its decision
+   * models only, by `architecture.output_modalities`). Images go in a top-level `images` array
+   * and need a model with a projector (`--mmproj`) - else a 501, as for a model that is not a
+   * decision model ([[TypeSafeScalaInvalidRequestException]]). The key (`LLAMA_API_KEY`, as
+   * `llama-server --api-key` reads it) only when the server was started with one. Live
+   * 2026-10-07 with llama.cpp b11476: Julia-1 ~160 ms and Laya ~1.5 s for three questions on
+   * two CPU cores.
    */
   val llamaCpp: DecisionProvider = DecisionProvider(
     "http://127.0.0.1:8080/",
     "LLAMA_API_KEY",
-    DecisionModelId.liquid_d1_3b_gguf,
+    Models.liquid.d1_3b_gguf,
     models = DecisionModelListing.OpenAIStyle(),
     images = DecisionImages.ImagesField,
     requestIdHeaders = Nil,
@@ -215,7 +216,7 @@ object DecisionProviderSettings {
   val FoundryDecisionsPath = "providers/microsoft/v1/systemone"
 
   /**
-   * Microsoft-Decision-1 ([[DecisionModelId.microsoft_decision_1]]) on a Microsoft Foundry
+   * Microsoft-Decision-1 ([[Models.microsoft.microsoft_decision_1]]) on a Microsoft Foundry
    * resource (public preview since 2026-10-09; built on Qwen3.5-9B; $0.042 / 1M input tokens
    * in the US and EU data zones, output free): TypeSafe's protocol at `POST
    * <endpoint>/providers/microsoft/v1/systemone` with a `Bearer` key (`FOUNDRY_API_KEY`; the
@@ -279,7 +280,7 @@ object DecisionProviderSettings {
   val openRouter: DecisionProvider = DecisionProvider(
     "https://openrouter.ai/api/",
     "OPENROUTER_API_KEY",
-    DecisionModelId.openrouter_jev_latest,
+    Models.openRouter.jev_latest,
     models = DecisionModelListing.OpenAIStyle(Seq("output_modalities" -> "decisions")),
     images = DecisionImages.InState,
     requestIdHeaders = Seq("x-generation-id"),
@@ -316,7 +317,7 @@ object DecisionProviderSettings {
   val vercel: DecisionProvider = DecisionProvider(
     "https://ai-gateway.vercel.sh/typesafe/",
     "AI_GATEWAY_API_KEY",
-    DecisionModelId.vercel_jev,
+    Models.vercel.jev,
     images = DecisionImages.InState,
     requestIdHeaders = Seq("x-vercel-id"),
     name = Some("vercel"),
@@ -344,29 +345,29 @@ object DecisionProviderSettings {
   val subq: DecisionProvider = DecisionProvider(
     "https://api.subq.ai/",
     "SUBQ_API_KEY",
-    DecisionModelId.subq_snap_1_2,
+    Models.subq.subq_snap_1_2,
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          DecisionModelId.subq_snap_1_2,
+          Models.subq.subq_snap_1_2,
           "SubQ Snap 1.2 - SubQ's newest decision model (public preview); `subq-snap-latest` follows the newest.",
           "2026-11-16",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.subq_snap_latest,
+          Models.subq.subq_snap_latest,
           "The rolling alias of SubQ's newest decision model.",
           "2026-11-16",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.subq_snap_1_1,
+          Models.subq.subq_snap_1_1,
           "SubQ Snap 1.1 - the successor of SubQ Snap Preview.",
           "2026-10-29",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
-          DecisionModelId.subq_snap_preview,
+          Models.subq.subq_snap_preview,
           "SubQ Snap Preview - a long-context decision model (text + up to 4 images, at most 295,957 input tokens).",
           "2026-10-12",
           Some(Seq("text", "image"))
@@ -397,12 +398,12 @@ object DecisionProviderSettings {
   val sarvam: DecisionProvider = DecisionProvider(
     "https://api.sarvam.ai/",
     "SARVAM_API_KEY",
-    DecisionModelId.sarvam_prism,
+    Models.sarvam.prism,
     decisionsPath = "v2/systemone",
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          DecisionModelId.sarvam_prism,
+          Models.sarvam.prism,
           "Sarvam Prism - a System-1 decision model built on Sarvam 105B (English, 10 Indian languages and Hinglish).",
           "2026-11-03",
           Some(Seq("text"))
@@ -435,17 +436,17 @@ object DecisionProviderSettings {
   val bespoke: DecisionProvider = DecisionProvider(
     "https://api.bespokelabs.ai/",
     "BESPOKE_API_KEY",
-    DecisionModelId.bespoke_nimble_latest,
+    Models.bespoke.nimble_latest,
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          DecisionModelId.bespoke_nimble_latest,
+          Models.bespoke.nimble_latest,
           "Nimble - Bespoke's latest decision model (today nimble-v4-max).",
           "2026-10-18",
           Some(Seq("text"))
         ),
         ModelMetadata(
-          DecisionModelId.bespoke_nimble_v4_max,
+          Models.bespoke.nimble_v4_max,
           "Nimble v4 Max - Bespoke's 27B decision model (Qwen3.8-27B base).",
           "2026-10-18",
           Some(Seq("text"))
@@ -484,7 +485,7 @@ object DecisionProviderSettings {
   val scaleDown: DecisionProvider = DecisionProvider(
     "https://api.scaledown.xyz/",
     "SCALEDOWN_API_KEY",
-    DecisionModelId.scaledown_classify_1,
+    Models.scaledown.classify_1,
     decisionsPath = "v1/scaledown",
     models = DecisionModelListing.OpenAIStyle(),
     images = DecisionImages.InState,
@@ -515,12 +516,12 @@ object DecisionProviderSettings {
   val gemini: DecisionProvider = DecisionProvider(
     "https://generativelanguage.googleapis.com/",
     "GOOGLE_API_KEY",
-    DecisionModelId.gemini_decision_1,
+    Models.google.gemini_decision_1,
     decisionsPath = "v1beta/decisions",
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          DecisionModelId.gemini_decision_1,
+          Models.google.gemini_decision_1,
           "Google's decision model, the one model of the Gemini Decisions API ($0.10 / 1M input tokens).",
           "2026-11-11",
           // what the client sends - the API also reads audio, video and PDFs

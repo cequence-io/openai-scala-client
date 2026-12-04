@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.{
   CreateChatCompletionSettings,
@@ -7,13 +9,7 @@ import io.cequence.openaiscala.domain.settings.{
   ServiceTier,
   Verbosity
 }
-import io.cequence.openaiscala.domain.{
-  JsonSchema,
-  ModelId,
-  NonOpenAIModelId,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{JsonSchema, SystemMessage, UserMessage}
 import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
 import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions._
 import org.scalatest.matchers.should.Matchers
@@ -107,18 +103,19 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
       effortSent("gpt-5-nano", ReasoningEffort.max) shouldBe Some("high")
       effortSent("gpt-5", ReasoningEffort.minimal) shouldBe Some("minimal")
       // 5.1: none, low, medium, high
-      effortSent(ModelId.gpt_5_1, ReasoningEffort.minimal) shouldBe Some("low")
-      effortSent(ModelId.gpt_5_1, ReasoningEffort.xhigh) shouldBe Some("high")
-      effortSent(ModelId.gpt_5_1, ReasoningEffort.max) shouldBe Some("high")
-      effortSent(ModelId.gpt_5_1, ReasoningEffort.none) shouldBe Some("none")
+      effortSent(Models.openai.gpt_5_1, ReasoningEffort.minimal) shouldBe Some("low")
+      effortSent(Models.openai.gpt_5_1, ReasoningEffort.xhigh) shouldBe Some("high")
+      effortSent(Models.openai.gpt_5_1, ReasoningEffort.max) shouldBe Some("high")
+      effortSent(Models.openai.gpt_5_1, ReasoningEffort.none) shouldBe Some("none")
       // 5.2 / 5.4 / 5.5: none .. xhigh
-      Seq(ModelId.gpt_5_2, ModelId.gpt_5_4_mini, ModelId.gpt_5_5).foreach { model =>
-        withClue(model) {
-          effortSent(model, ReasoningEffort.minimal) shouldBe Some("low")
-          effortSent(model, ReasoningEffort.max) shouldBe Some("xhigh")
-          effortSent(model, ReasoningEffort.xhigh) shouldBe Some("xhigh")
-          effortSent(model, ReasoningEffort.none) shouldBe Some("none")
-        }
+      Seq(Models.openai.gpt_5_2, Models.openai.gpt_5_4_mini, Models.openai.gpt_5_5).foreach {
+        model =>
+          withClue(model) {
+            effortSent(model, ReasoningEffort.minimal) shouldBe Some("low")
+            effortSent(model, ReasoningEffort.max) shouldBe Some("xhigh")
+            effortSent(model, ReasoningEffort.xhigh) shouldBe Some("xhigh")
+            effortSent(model, ReasoningEffort.none) shouldBe Some("none")
+          }
       }
       // o-series: low .. xhigh
       Seq("o1", "o3", "o3-mini", "o4-mini").foreach { model =>
@@ -133,12 +130,12 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
 
     "give GPT-6.1+ Sol and 6.2 Astra (also on Bedrock) the Astra rules, not Sol's" in {
       Seq(
-        ModelId.gpt_6_1_sol,
-        "global." + ModelId.bedrock_openai_gpt_6_1_sol,
-        ModelId.gpt_6_2_sol,
-        ModelId.gpt_6_2_astra,
-        "us." + ModelId.bedrock_openai_gpt_6_2_sol,
-        "global." + ModelId.bedrock_openai_gpt_6_2_astra
+        Models.openai.gpt_6_1_sol,
+        "global." + Models.bedrock.gpt_6_1_sol,
+        Models.openai.gpt_6_2_sol,
+        Models.openai.gpt_6_2_astra,
+        "us." + Models.bedrock.gpt_6_2_sol,
+        "global." + Models.bedrock.gpt_6_2_astra
       ).foreach { model =>
         withClue(model) {
           // measured 2026-09-29: low / medium / high / xhigh only on chat completions
@@ -164,7 +161,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         }
       }
       // GPT-6 Sol itself keeps 'none'
-      effortSent(ModelId.gpt_6_sol, ReasoningEffort.none) shouldBe Some("none")
+      effortSent(Models.openai.gpt_6_sol, ReasoningEffort.none) shouldBe Some("none")
     }
 
     "leave n out for GPT-6.2 (even n = 1; also on Bedrock), keep it for 6.1 and older" in {
@@ -172,9 +169,9 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
       // from the request." on 6.2 Sol and Astra, for n = 1 too; 6.1 Sol / Terra, 6 Astra / Sol /
       // Luna accept n = 1 and 2
       Seq(
-        ModelId.gpt_6_2_sol,
-        ModelId.gpt_6_2_astra,
-        "us." + ModelId.bedrock_openai_gpt_6_2_sol,
+        Models.openai.gpt_6_2_sol,
+        Models.openai.gpt_6_2_astra,
+        "us." + Models.bedrock.gpt_6_2_sol,
         "gpt-6.2-luna"
       ).foreach { model =>
         withClue(model) {
@@ -184,10 +181,10 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         }
       }
       Seq(
-        ModelId.gpt_6_1_sol,
-        ModelId.gpt_6_1_terra,
-        ModelId.gpt_6_astra,
-        ModelId.gpt_6_luna
+        Models.openai.gpt_6_1_sol,
+        Models.openai.gpt_6_1_terra,
+        Models.openai.gpt_6_astra,
+        Models.openai.gpt_6_luna
       ).foreach { model =>
         withClue(model) {
           maker.body(CreateChatCompletionSettings(model, n = Some(2))).get("n") shouldBe Some(
@@ -199,9 +196,9 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
 
     "give GPT-6.1 Terra (also on Bedrock) the GPT-6 Sol / Luna rules, not 6.1 Sol's" in {
       Seq(
-        ModelId.gpt_6_1_terra,
-        "us." + ModelId.bedrock_openai_gpt_6_1_terra,
-        "global." + ModelId.bedrock_openai_gpt_6_1_terra
+        Models.openai.gpt_6_1_terra,
+        "us." + Models.bedrock.gpt_6_1_terra,
+        "global." + Models.bedrock.gpt_6_1_terra
       ).foreach { model =>
         withClue(model) {
           // measured 2026-10-29: none / low / medium / high / xhigh on chat completions
@@ -258,7 +255,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
   "sampling params" should {
 
     "be kept on 5.1 / 5.2 without reasoning (incl. 'none') and clamped with it" in {
-      Seq(ModelId.gpt_5_1, ModelId.gpt_5_2).foreach { model =>
+      Seq(Models.openai.gpt_5_1, Models.openai.gpt_5_2).foreach { model =>
         withClue(model) {
           val plain = maker.body(
             CreateChatCompletionSettings(
@@ -311,9 +308,9 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
           .get("logprobs")
 
       Seq(
-        ModelId.gpt_5_4,
-        ModelId.gpt_5_4_mini,
-        ModelId.gpt_5_4_nano,
+        Models.openai.gpt_5_4,
+        Models.openai.gpt_5_4_mini,
+        Models.openai.gpt_5_4_nano,
         "gpt-5.4-nano-2026-03-17"
       ).foreach { model =>
         withClue(model) {
@@ -361,25 +358,25 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     "be dropped on every GPT-5.x / GPT-6 model, chat-latest, the search model, o3 and o4-mini" in {
       Seq(
         "chat-latest",
-        ModelId.gpt_5,
-        ModelId.gpt_5_mini,
-        ModelId.gpt_5_nano,
-        ModelId.gpt_5_search_api,
+        Models.openai.gpt_5,
+        Models.openai.gpt_5_mini,
+        Models.openai.gpt_5_nano,
+        Models.openai.gpt_5_search_api,
         "gpt-5-search-api-2025-10-14",
-        ModelId.gpt_5_1,
-        ModelId.gpt_5_2,
-        ModelId.gpt_5_4,
+        Models.openai.gpt_5_1,
+        Models.openai.gpt_5_2,
+        Models.openai.gpt_5_4,
         "gpt-5.4-2026-03-05",
-        ModelId.gpt_5_4_mini,
-        ModelId.gpt_5_4_nano,
-        ModelId.gpt_5_5,
+        Models.openai.gpt_5_4_mini,
+        Models.openai.gpt_5_4_nano,
+        Models.openai.gpt_5_5,
         "gpt-5.6-luna",
         "gpt-5.6-terra",
         "gpt-5.6-sol",
         "gpt-6-luna",
         "gpt-6-sol",
         "gpt-6-astra",
-        ModelId.gpt_6_1_sol,
+        Models.openai.gpt_6_1_sol,
         "global.openai.gpt-6.1-sol",
         "global.openai.gpt-6-astra",
         "us.openai.gpt-5.6-sol",
@@ -420,7 +417,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     "drop what it rejects even at the default values, and keep the rest" in {
       val body = maker.body(
         CreateChatCompletionSettings(
-          ModelId.gpt_5_search_api,
+          Models.openai.gpt_5_search_api,
           max_tokens = Some(300),
           temperature = Some(1),
           top_p = Some(1),
@@ -441,7 +438,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         "reasoning_effort",
         "verbosity"
       )
-      body("model") shouldBe Json.toJson(ModelId.gpt_5_search_api)
+      body("model") shouldBe Json.toJson(Models.openai.gpt_5_search_api)
       // the dated snapshot too, and it is not treated as plain gpt-5
       maker
         .body(
@@ -454,9 +451,9 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
   "chatToolsUnsupported" should {
 
     "flag gpt-5-search-api (incl. its snapshot) and nothing else" in {
-      chatToolsUnsupported(ModelId.gpt_5_search_api) shouldBe true
+      chatToolsUnsupported(Models.openai.gpt_5_search_api) shouldBe true
       chatToolsUnsupported("gpt-5-search-api-2025-10-14") shouldBe true
-      chatToolsUnsupported(ModelId.gpt_5_4) shouldBe false
+      chatToolsUnsupported(Models.openai.gpt_5_4) shouldBe false
       chatToolsUnsupported("gpt-5") shouldBe false
     }
   }
@@ -464,7 +461,11 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
   "function tools with reasoning" should {
 
     "drop an explicit effort on 5.4 / 5.5 for chat completions and prefer the Responses API" in {
-      Seq(ModelId.gpt_5_4, ModelId.gpt_5_4_nano, ModelId.gpt_5_5).foreach { model =>
+      Seq(
+        Models.openai.gpt_5_4,
+        Models.openai.gpt_5_4_nano,
+        Models.openai.gpt_5_5
+      ).foreach { model =>
         withClue(model) {
           val low =
             CreateChatCompletionSettings(model, reasoning_effort = Some(ReasoningEffort.low))
@@ -486,12 +487,15 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     "route GPT-6.1 Sol function tools to the Responses API even with 'none'" in {
       Seq(ReasoningEffort.none, ReasoningEffort.high).foreach { effort =>
         chatToolsPreferResponsesAPI(
-          CreateChatCompletionSettings(ModelId.gpt_6_1_sol, reasoning_effort = Some(effort)),
+          CreateChatCompletionSettings(
+            Models.openai.gpt_6_1_sol,
+            reasoning_effort = Some(effort)
+          ),
           Seq(weather)
         ) shouldBe true
       }
       chatToolsPreferResponsesAPI(
-        CreateChatCompletionSettings(ModelId.gpt_6_1_sol),
+        CreateChatCompletionSettings(Models.openai.gpt_6_1_sol),
         Nil
       ) shouldBe false
     }
@@ -499,7 +503,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     "leave older models alone and keep the 5.6+ / GPT-6 rules" in {
       val gpt52 =
         CreateChatCompletionSettings(
-          ModelId.gpt_5_2,
+          Models.openai.gpt_5_2,
           reasoning_effort = Some(ReasoningEffort.low)
         )
       maker.tools(gpt52) shouldBe gpt52
@@ -551,16 +555,16 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
       effortSent("zai-glm-5", ReasoningEffort.xhigh) shouldBe Some("max")
       effortSent("zai-glm-5-3", ReasoningEffort.max) shouldBe Some("max")
       // GLM 5.3 Flash (2026-10-29) the same
-      effortSent(NonOpenAIModelId.mistral_zai_glm_5_3_flash, ReasoningEffort.none) shouldBe
+      effortSent(Models.mistral.mistral_zai_glm_5_3_flash, ReasoningEffort.none) shouldBe
         Some("low")
-      effortSent(NonOpenAIModelId.mistral_zai_glm_5_3_flash, ReasoningEffort.medium) shouldBe
+      effortSent(Models.mistral.mistral_zai_glm_5_3_flash, ReasoningEffort.medium) shouldBe
         Some("high")
       // GLM 5.2 takes every value
       effortSent("zai-glm-5-2", ReasoningEffort.medium) shouldBe Some("medium")
     }
 
     "keep the Mistral-hosted DeepSeek V4.1 Flash off minimal and medium" in {
-      val deepSeek = NonOpenAIModelId.mistral_deepseek_v4_1_flash_1017
+      val deepSeek = Models.mistral.mistral_deepseek_v4_1_flash_1017
       effortSent(deepSeek, ReasoningEffort.minimal) shouldBe Some("low")
       effortSent(deepSeek, ReasoningEffort.medium) shouldBe Some("high")
       Seq(
@@ -572,7 +576,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
       ).foreach(effort => effortSent(deepSeek, effort) shouldBe Some(effort.toString))
       // OpenRouter's id of the same model takes every value
       effortSent(
-        NonOpenAIModelId.openrouter_deepseek_v4_1_flash_1017,
+        Models.openRouter.deepseek_v4_1_flash_1017,
         ReasoningEffort.medium
       ) shouldBe
         Some("medium")
@@ -693,10 +697,115 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "Amazon Ergo 1.0 on Bedrock (live 2026-12-02)" should {
+
+    "never send none or minimal - it always reasons, low is the lowest" in {
+      Seq(
+        Models.bedrock.global_amazon_ergo_1_0,
+        Models.bedrock.us_amazon_ergo_1_0,
+        Models.openRouter.amazon_ergo_1_0
+      ).foreach { ergo =>
+        withClue(ergo) {
+          effortSent(ergo, ReasoningEffort.none) shouldBe Some("low")
+          effortSent(ergo, ReasoningEffort.minimal) shouldBe Some("low")
+          Seq(ReasoningEffort.low, ReasoningEffort.xhigh, ReasoningEffort.max).foreach(
+            effort => effortSent(ergo, effort) shouldBe Some(effort.toString)
+          )
+        }
+      }
+    }
+
+    "drop temperature, top_p and the penalties - accepted at their defaults only" in {
+      val body = maker.body(
+        CreateChatCompletionSettings(
+          Models.bedrock.global_amazon_ergo_1_0,
+          temperature = Some(0.2),
+          top_p = Some(0.5),
+          presence_penalty = Some(0.5),
+          frequency_penalty = Some(0.5),
+          seed = Some(1)
+        )
+      )
+      Seq("temperature", "top_p", "presence_penalty", "frequency_penalty").foreach(field =>
+        withClue(field)(body.get(field) shouldBe None)
+      )
+      body.get("seed").map(_.toString) shouldBe Some("1")
+    }
+  }
+
+  "SubQ Savant on SubQ's API (live 2026-12-02)" should {
+
+    "never send none - it always reasons, low is the lowest" in {
+      Seq(Models.subq.subq_savant_1_4, Models.subq.subq_savant_latest).foreach { savant =>
+        withClue(savant) {
+          effortSent(savant, ReasoningEffort.none) shouldBe Some("low")
+          Seq(ReasoningEffort.minimal, ReasoningEffort.high, ReasoningEffort.max).foreach(
+            effort => effortSent(savant, effort) shouldBe Some(effort.toString)
+          )
+        }
+      }
+    }
+
+    "send temperature 1 only, drop the logprobs family, keep the rest" in {
+      val body = maker.body(
+        CreateChatCompletionSettings(
+          Models.subq.subq_savant_1_4,
+          temperature = Some(0.2),
+          logprobs = Some(true),
+          top_logprobs = Some(2),
+          logit_bias = Map("16" -> 5),
+          top_p = Some(0.5),
+          n = Some(2),
+          stop = Seq("zzz"),
+          seed = Some(7)
+        )
+      )
+      Seq("logprobs", "top_logprobs", "logit_bias").foreach(field =>
+        withClue(field)(body.get(field) shouldBe None)
+      )
+      body.get("temperature").map(_.as[Double]) shouldBe Some(1)
+      Seq("top_p", "n", "stop", "seed").foreach(field =>
+        withClue(field)(body.get(field) shouldBe defined)
+      )
+
+      maker
+        .body(CreateChatCompletionSettings(Models.subq.subq_savant_1_4, temperature = Some(1)))
+        .get("temperature") shouldBe defined
+    }
+  }
+
+  "the GPT-6 healthcare variants (live 2026-12-02)" should {
+
+    "follow their base models' rules - routed by tier and minor" in {
+      Seq(
+        Models.openai.gpt_6_astra_healthcare,
+        Models.openai.gpt_6_1_sol_healthcare,
+        Models.openai.gpt_6_2_astra_healthcare,
+        Models.openai.gpt_6_2_sol_healthcare
+      ).foreach { model =>
+        withClue(model) {
+          // reasoning always on: none is a 400 there; temperature 1 only
+          effortSent(model, ReasoningEffort.none) shouldBe Some("low")
+          maker
+            .body(CreateChatCompletionSettings(model, temperature = Some(0.2)))
+            .get("temperature")
+            .map(_.as[Double]) shouldBe Some(1)
+        }
+      }
+      // GPT-6.2 refuses n even at 1
+      Seq(Models.openai.gpt_6_2_astra_healthcare, Models.openai.gpt_6_2_sol_healthcare)
+        .foreach(model =>
+          withClue(model)(
+            maker.body(CreateChatCompletionSettings(model, n = Some(1))).get("n") shouldBe None
+          )
+        )
+    }
+  }
+
   "MiniMax's direct API (per MiniMax's docs)" should {
 
     "never send none or minimal to MiniMax-M3.1-Flash - it always thinks, low is the lowest" in {
-      val flash = NonOpenAIModelId.minimax_m3_1_flash
+      val flash = Models.minimax.minimax_m3_1_flash
       effortSent(flash, ReasoningEffort.none) shouldBe Some("low")
       effortSent(flash, ReasoningEffort.minimal) shouldBe Some("low")
       Seq(
@@ -713,7 +822,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     "drop service_tier on MiniMax-M3.1-Flash, which does not support it" in {
       val body = maker.body(
         CreateChatCompletionSettings(
-          NonOpenAIModelId.minimax_m3_1_flash,
+          Models.minimax.minimax_m3_1_flash,
           service_tier = Some(ServiceTier.priority)
         )
       )
@@ -721,7 +830,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     }
 
     "split MiniMax-M3's thinking out of the content and send none as thinking disabled" in {
-      val m3 = NonOpenAIModelId.minimax_m3
+      val m3 = Models.minimax.minimax_m3
       def extra(settings: CreateChatCompletionSettings): JsObject =
         maker.body(settings).get(Param.extra_params.toString).fold(Json.obj())(_.as[JsObject])
 
@@ -754,12 +863,12 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         .get("service_tier")
         .map(_.as[String]) shouldBe Some("priority")
       // Flash is not M3, though its id starts with it
-      (extra(CreateChatCompletionSettings(NonOpenAIModelId.minimax_m3_1_flash)) \
+      (extra(CreateChatCompletionSettings(Models.minimax.minimax_m3_1_flash)) \
         "reasoning_split").isDefined shouldBe false
     }
 
     "drop stop and logprobs, which MiniMax accepts and ignores" in {
-      Seq(NonOpenAIModelId.minimax_m3_1_flash, NonOpenAIModelId.minimax_m3).foreach { model =>
+      Seq(Models.minimax.minimax_m3_1_flash, Models.minimax.minimax_m3).foreach { model =>
         val body = maker.body(
           CreateChatCompletionSettings(
             model,
@@ -795,7 +904,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
 
     "drop both penalties on every Gemini - non-zero ones are 400s, frequency_penalty even 0" in {
       Seq(
-        NonOpenAIModelId.gemini_2_5_flash,
+        "gemini-2.5-flash",
         "gemini-3.8-flash",
         "gemini-flash-latest",
         "gemini-4-argon",
@@ -811,7 +920,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     }
 
     "keep several candidates on Gemini 2.x only" in {
-      sent(NonOpenAIModelId.gemini_2_5_flash, n = Some(2)).get("n").map(_.as[Int]) shouldBe
+      sent("gemini-2.5-flash", n = Some(2)).get("n").map(_.as[Int]) shouldBe
         Some(2)
       Seq("gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-4-argon")
         .foreach(model => sent(model, n = Some(2)).get("n") shouldBe None)

@@ -4,7 +4,7 @@ import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOp
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.openaiscala.domain.{AssistantTool, ChatCompletionTool}
 
-import io.cequence.openaiscala.domain.NonOpenAIModelId
+import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
@@ -895,19 +895,19 @@ object ChatCompletionSettingsConversions {
   // switch too until Mistral changed it (see `mistralLarge4`). Large 4 and GLM 5.3 reason by
   // default, the others do not.
   private val mistralSwitchReasoningModels = Set(
-    NonOpenAIModelId.mistral_medium_2604,
-    NonOpenAIModelId.mistral_medium_3_5,
+    Models.mistral.mistral_medium_2604,
+    Models.mistral.mistral_medium_3_5,
     "mistral-medium-3-5",
     "mistral-medium-3",
     "mistral-medium",
     "mistral-medium-latest",
-    NonOpenAIModelId.magistral_medium_latest,
-    NonOpenAIModelId.mistral_small_2603,
+    Models.mistral.magistral_medium_latest,
+    Models.mistral.mistral_small_2603,
     "mistral-small-latest",
-    NonOpenAIModelId.magistral_small_latest,
-    NonOpenAIModelId.mistral_vibe_cli_latest,
-    NonOpenAIModelId.mistral_vibe_cli_with_tools,
-    NonOpenAIModelId.mistral_vibe_cli_fast
+    Models.mistral.magistral_small_latest,
+    Models.mistral.mistral_vibe_cli_latest,
+    Models.mistral.mistral_vibe_cli_with_tools,
+    Models.mistral.mistral_vibe_cli_fast
   )
 
   def isMistralSwitchReasoning(model: String): Boolean =
@@ -918,14 +918,14 @@ object ChatCompletionSettingsConversions {
   // and `high`, so a `none` sent then is refused now). It always reasons: `none` / `minimal` go
   // out as `low`, `xhigh` / `max` as `high`.
   def isMistralLarge4(model: String): Boolean =
-    model.startsWith(NonOpenAIModelId.mistral_large_4)
+    model.startsWith(Models.mistral.mistral_large_4)
 
   private val mistralGlmModels =
     Set(
-      NonOpenAIModelId.mistral_zai_glm_5_3,
+      Models.mistral.mistral_zai_glm_5_3,
       "zai-glm-5",
       "zai-glm-latest",
-      NonOpenAIModelId.mistral_zai_glm_5_3_flash
+      Models.mistral.mistral_zai_glm_5_3_flash
     )
 
   def isMistralGlm(model: String): Boolean = mistralGlmModels.contains(model)
@@ -973,7 +973,7 @@ object ChatCompletionSettingsConversions {
   // DeepSeek's own API and OpenRouter take every value): `none`, `low`, `high`, `xhigh` and
   // `max`; `minimal` and `medium` are 400s (live 2026-10-29)
   def isMistralDeepSeek(model: String): Boolean =
-    model.startsWith(NonOpenAIModelId.mistral_deepseek_v4_1_flash_1017)
+    model.startsWith(Models.mistral.mistral_deepseek_v4_1_flash_1017)
 
   val mistralDeepSeek: SettingsConversion = generic(
     Seq(
@@ -1000,8 +1000,8 @@ object ChatCompletionSettingsConversions {
   // the versions known to lack `max` - a newer one passes it on
   private def museLacksMax(model: String): Boolean = {
     val bare = model.stripPrefix("meta/")
-    bare.startsWith(NonOpenAIModelId.muse_spark_1_2) || bare.startsWith(
-      NonOpenAIModelId.muse_spark_1_1
+    bare.startsWith(Models.meta.muse_spark_1_2) || bare.startsWith(
+      Models.meta.muse_spark_1_1
     )
   }
 
@@ -1085,7 +1085,7 @@ object ChatCompletionSettingsConversions {
   // `stop` and `logprobs` are accepted and IGNORED (the text runs past the stop string, no
   // logprobs come back) - dropped with a warning rather than silently lost, on M3 too
   def isMiniMaxFlash(model: String): Boolean =
-    model.startsWith(NonOpenAIModelId.minimax_m3_1_flash)
+    model.startsWith(Models.minimax.minimax_m3_1_flash)
 
   private val miniMaxIgnoredFields = Seq(
     FieldConversions.stopUnsupported,
@@ -1103,6 +1103,49 @@ object ChatCompletionSettingsConversions {
     ) ++ miniMaxIgnoredFields
   )
 
+  // Amazon Ergo 1.0 (Bedrock runtime's chat completions; OpenRouter / Vercel `amazon/ergo-1.0`),
+  // live 2026-12-02 on `global.` / `us.amazon.ergo-1.0`: it always reasons - reasoning_effort
+  // low / medium / high / xhigh / max, `none` and `minimal` 400s ("Supported values are: 'low',
+  // ...") - sent as low; temperature, top_p and both penalties are accepted only at their
+  // defaults (1, 0.99, 0 - "This model accepts 'temperature' only with the value 1") - dropped;
+  // stop, logprobs, logit_bias, seed, verbosity and max_tokens are accepted; n > 1 is a 400,
+  // left to the API
+  def isAmazonErgo(model: String): Boolean =
+    model.contains(Models.amazon.amazon_ergo_1_0) ||
+      model.startsWith(Models.openRouter.amazon_ergo_1_0)
+
+  val amazonErgo: SettingsConversion = generic(
+    Seq(
+      reasoningEffortTo(
+        Set(ReasoningEffort.none, ReasoningEffort.minimal),
+        ReasoningEffort.low
+      ),
+      FieldConversions.temperatureUnsupported,
+      FieldConversions.topPUnsupported,
+      FieldConversions.presencePenaltyUnsupported,
+      FieldConversions.frequencyPenaltyUnsupported
+    )
+  )
+
+  // SubQ Savant (Subquadratic's long-context model, preview since 2026-12-02) on SubQ's chat
+  // completions, live 2026-12-02 (raw): it always reasons - `none` a 400 ("Thinking cannot be
+  // disabled for this model."), minimal / medium / xhigh accepted and run as low / high / max - so
+  // none is sent as low; temperature only 1 ("'temperature' must be 1") - another value sent as 1;
+  // logprobs, top_logprobs and logit_bias 400s ("is not supported for this model") - dropped;
+  // top_p, stop, n, seed, penalties, verbosity, max_completion_tokens and unknown fields accepted
+  def isSubQSavant(model: String): Boolean =
+    lastSegment(model).startsWith("subq-savant")
+
+  val subqSavant: SettingsConversion = generic(
+    Seq(
+      reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.low),
+      FieldConversions.temperatureOneOnly,
+      FieldConversions.logProbsUnsupported,
+      FieldConversions.topLogprobsUnsupported,
+      FieldConversions.logitBiasUnsupported
+    )
+  )
+
   // MiniMax-M3 on MiniMax's direct API, live 2026-11-02 (raw): it writes its thinking INTO
   // `content` as `<think>...</think>` (a JSON answer starts with it) unless `reasoning_split =
   // true` - then the thinking comes as `reasoning_content` plus `reasoning_details` (sync and
@@ -1112,7 +1155,7 @@ object ChatCompletionSettingsConversions {
   // disabled` does (`enabled` is a 400, "allowed: adaptive, disabled"), so none is sent as that,
   // unless extra_params set a `thinking`. n > 1 is a 400, left to the API
   def isMiniMaxM3(model: String): Boolean =
-    model.startsWith(NonOpenAIModelId.minimax_m3) && !isMiniMaxFlash(model)
+    model.startsWith(Models.minimax.minimax_m3) && !isMiniMaxFlash(model)
 
   val miniMaxM3: SettingsConversion = generic(
     Seq(
@@ -1207,9 +1250,9 @@ object ChatCompletionSettingsConversions {
       settings =>
         (
           settings.model.endsWith(
-            NonOpenAIModelId.deepseek_r1_distill_llama_70b
+            Models.groq.graveyard.deepseek_r1_distill_llama_70b
           ) || settings.model.endsWith(
-            NonOpenAIModelId.deepseek_r1_distill_qwen_32b
+            Models.groq.graveyard.deepseek_r1_distill_qwen_32b
           )
         ) && settings.max_tokens.isDefined,
       settings =>
@@ -1223,9 +1266,9 @@ object ChatCompletionSettingsConversions {
       settings =>
         (
           settings.model.endsWith(
-            NonOpenAIModelId.deepseek_r1_distill_llama_70b
+            Models.groq.graveyard.deepseek_r1_distill_llama_70b
           ) || settings.model.endsWith(
-            NonOpenAIModelId.deepseek_r1_distill_qwen_32b
+            Models.groq.graveyard.deepseek_r1_distill_qwen_32b
           )
         ) && reasoningFormat.isDefined,
       _.setReasoningFormat(reasoningFormat.get),

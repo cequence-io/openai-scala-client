@@ -35,7 +35,9 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
     // measured 2026-10-13, the day it reached the Gemini API
     "gemini-4-argon" -> Set(LOW, MEDIUM, HIGH),
     "gemini-4-carbon" -> Set(LOW, MEDIUM, HIGH), // live 2026-11-11: MINIMAL a 400
-    "gemini-4-hydrogen" -> Set(LOW, MEDIUM, HIGH) // live 2026-11-16: MINIMAL a 400
+    // live 2026-12-02: XHIGH taken by Hydrogen and Neon (Carbon, Argon, 3.8 Flash: a 400)
+    "gemini-4-hydrogen" -> Set(LOW, MEDIUM, HIGH, XHIGH),
+    "gemini-4-neon" -> Set(LOW, MEDIUM, HIGH, XHIGH)
   )
 
   "GeminiThinking.mode" should {
@@ -73,10 +75,20 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
         "gemini-flash-lite-latest",
         "models/gemini-4-argon"
       ).foreach(model => withClue(model)(requiresFunctionCallSignatures(model) shouldBe true))
-      Seq("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemma-4-31b-it")
-        .foreach(model =>
-          withClue(model)(requiresFunctionCallSignatures(model) shouldBe false)
-        )
+      Seq("gemini-2.5-flash-lite", "gemma-4-31b-it").foreach(model =>
+        withClue(model)(requiresFunctionCallSignatures(model) shouldBe false)
+      )
+    }
+
+    // shut down 2026-12-01: Google serves them with Gemini 3.5 Flash-Lite / 3.8 Flash, which
+    // refused an unsigned call sent back (live 2026-12-02)
+    "hold for the 2.5 ids Google reroutes to Gemini 3+, though they still take a budget" in {
+      Seq("gemini-2.5-flash", "gemini-2.5-pro", "models/gemini-2.5-pro").foreach { model =>
+        withClue(model) {
+          requiresFunctionCallSignatures(model) shouldBe true
+          mode(model) shouldBe Budget
+        }
+      }
     }
   }
 
@@ -85,7 +97,7 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
     "only ever pick a level the model accepted live, for every requested level" in {
       for {
         (model, levels) <- accepted
-        requested <- Seq(MINIMAL, LOW, MEDIUM, HIGH)
+        requested <- Seq(MINIMAL, LOW, MEDIUM, HIGH, XHIGH)
       } withClue(s"$model / $requested: ") {
         levels should contain(level(model, requested))
       }
@@ -99,6 +111,15 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
       level("gemini-4-argon", HIGH) shouldBe HIGH
       level("gemini-3.1-flash-image", LOW) shouldBe MINIMAL
       level("gemini-3.1-flash-image", MEDIUM) shouldBe HIGH
+    }
+
+    "keep XHIGH on Gemini 4 Neon and Hydrogen, and move it to HIGH elsewhere" in {
+      level("gemini-4-neon", XHIGH) shouldBe XHIGH
+      level("models/gemini-4-hydrogen", XHIGH) shouldBe XHIGH
+      level("gemini-4-carbon", XHIGH) shouldBe HIGH
+      level("gemini-4-argon", XHIGH) shouldBe HIGH
+      level("gemini-3.8-flash", XHIGH) shouldBe HIGH
+      level("gemini-3.1-flash-image", XHIGH) shouldBe HIGH
     }
   }
 }

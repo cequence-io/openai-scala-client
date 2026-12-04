@@ -13,8 +13,11 @@ import io.cequence.openaiscala.gemini.domain.ThinkingLevel
  *   - Gemini 2.5 takes `thinkingBudget`, except `gemini-2.5-flash-image`, which rejects any
  *     thinking config
  *   - MINIMAL is rejected by the Pro models (the 3-pro-image ones excepted), by 3.7 / 3.8
- *     Flash, by `gemini-flash-latest` (currently 3.7 Flash) and by Gemini 4 Argon - assumed
- *     for the whole Gemini 4 family until a member takes it (LOW works everywhere)
+ *     Flash, by `gemini-flash-latest` (3.8 Flash on 2026-12-02) and by every Gemini 4 model
+ *     (Argon, Carbon, Hydrogen, Neon - live 2026-12-02; LOW works everywhere)
+ *   - XHIGH is taken by Gemini 4 Neon and Hydrogen only (Carbon, Argon and 3.8 Flash: 400 "not
+ *     supported for this model", live 2026-12-02). An undocumented MAX is accepted by all of
+ *     them - not used.
  *   - the 3.1 Flash image models (`gemini-3.1-flash-image`, `-lite-image`) accept only MINIMAL
  *     and HIGH - LOW / MEDIUM are 400s
  *
@@ -49,7 +52,17 @@ object GeminiThinking {
    * "Function call is missing a thought_signature in functionCall parts") - the models that
    * take thinking levels (Gemini 3+, live 2026-10-13); Gemini 2.5 and Gemma need none.
    */
-  def requiresFunctionCallSignatures(model: String): Boolean = mode(model) == Levels
+  def requiresFunctionCallSignatures(model: String): Boolean =
+    mode(model) == Levels || reroutedToGemini3.contains(bare(model))
+
+  /**
+   * Ids Google shut down and serves with a Gemini 3+ model since 2026-12-01 (its deprecations
+   * page; live 2026-12-02: `gemini-2.5-flash` answers as `gemini-3.5-flash-lite`,
+   * `gemini-2.5-pro` as `gemini-3.8-flash`). They still take `thinkingBudget`, but a function
+   * call sent back without its thought signature is a 400 now - so they get the placeholder
+   * too.
+   */
+  private val reroutedToGemini3 = Set("gemini-2.5-flash", "gemini-2.5-pro")
 
   def isGemini3(model: String): Boolean = {
     val m = bare(model)
@@ -72,6 +85,12 @@ object GeminiThinking {
   private val minimalUnsupportedPrefixes =
     Seq("gemini-3.7", "gemini-3.8", "gemini-flash-latest")
 
+  /** The models that take XHIGH (Gemini 4 Neon and Hydrogen, live 2026-12-02). */
+  def supportsXHigh(model: String): Boolean = {
+    val m = bare(model)
+    m.startsWith("gemini-4-neon") || m.startsWith("gemini-4-hydrogen")
+  }
+
   def supportsMinimal(model: String): Boolean = {
     val m = bare(model)
     !isPro(m) && !isGemini4(m) && !minimalUnsupportedPrefixes.exists(m.startsWith)
@@ -79,7 +98,8 @@ object GeminiThinking {
 
   /**
    * The level for an effort (`none` / `minimal` -> MINIMAL where supported, else LOW; `low`,
-   * `medium`, `high`+ -> LOW / MEDIUM / HIGH), moved onto the levels the model accepts.
+   * `medium`, `high` -> LOW / MEDIUM / HIGH, `xhigh` / `max` -> XHIGH where taken, else HIGH),
+   * moved onto the levels the model accepts.
    */
   def level(
     model: String,
@@ -91,7 +111,11 @@ object GeminiThinking {
         case ThinkingLevel.MINIMAL | ThinkingLevel.LOW => ThinkingLevel.MINIMAL
         case _                                         => ThinkingLevel.HIGH
       }
-    else if (requested == ThinkingLevel.MINIMAL && !supportsMinimal(m)) ThinkingLevel.LOW
-    else requested
+    else if (requested == ThinkingLevel.MINIMAL && !supportsMinimal(m))
+      ThinkingLevel.LOW
+    else if (requested == ThinkingLevel.XHIGH && !supportsXHigh(m))
+      ThinkingLevel.HIGH
+    else
+      requested
   }
 }
