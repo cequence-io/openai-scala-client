@@ -4,7 +4,8 @@
 
 The HTTP client the library runs on and how to pick another, each engine with a runnable example, one engine shared by
 many services and providers,
-timeouts, proxy and HTTP version, and embedding the library in an Akka, Pekko or ZIO application.
+timeouts, proxy and HTTP version, post-quantum TLS per provider, and embedding the library in an Akka, Pekko or
+ZIO application.
 
 Every HTTP call goes through an **engine** of [ws-client](https://github.com/cequence-io/ws-client) 1.3.0, which is
 one HTTP backend behind a common contract. Since 2.0.0 the default engine is `jdk`, built on the JDK's own
@@ -384,6 +385,71 @@ val engine = JdkWSClientEngine(
 val service = OpenAIServiceFactory.withStreaming.withEngine(engine)
 ```
 
+## Post-quantum TLS
+
+JDK 27 ([JEP 527](https://openjdk.org/jeps/527)) and JDK 25.0.5+ (its 25u backport) offer the
+hybrid key exchange X25519MLKEM768 (ML-KEM-768 + X25519) first on TLS 1.3; JDK 21 and older do not. ws-client
+never sets the key exchange groups, so every engine uses the JDK's choice. A host that supports the hybrid negotiates
+it, and one that doesn't falls back to a classical group. Tested 2026-12-03 on OpenJDK 27.0.1.1 and Temurin 25.0.5.1
+with ws-client 1.3, with a
+real call per host through the client's own factories and dummy keys (any HTTP answer means the handshake succeeded),
+and with a handshake per address. The calls ran on the jdk, zio-http, Play WS (Akka and Pekko) and Pekko HTTP engines.
+The sttp and the plain Play WS engines use the same HTTP clients. The engine made no difference, and neither did the
+address family: every IPv4 and IPv6 address of a host gave the same answer. "Yes" = the handshake succeeds when the
+client offers X25519MLKEM768 alone.
+
+| Provider | API host | X25519MLKEM768 (post-quantum) | Notes |
+|----------|----------|-------------------------------|-------|
+| OpenAI | `api.openai.com` | Yes | Also the Decisions API |
+| Anthropic | `api.anthropic.com` | Yes | |
+| Azure OpenAI, Microsoft Foundry | `<resource>.openai.azure.com`, `<resource>.services.ai.azure.com` | No | P-384; one test resource (Claude and Microsoft-Decision-1 on Foundry) |
+| AWS Bedrock runtime | `bedrock-runtime.<region>.amazonaws.com` | No | X25519; us-east-1, us-west-2, eu-central-1, eu-west-1, eu-north-1, ap-northeast-1 |
+| AWS Bedrock mantle | `bedrock-mantle.<region>.api.aws` | Yes | The same six regions |
+| AWS Bedrock batch | `bedrock.<region>.amazonaws.com`, `s3.<region>.amazonaws.com` | Yes | us-east-1 |
+| AWS STS | `sts.amazonaws.com` | Yes | Assume-role credentials |
+| Google Gemini | `generativelanguage.googleapis.com` | Yes | Also the OpenAI-compatible endpoint and Gemini Decisions |
+| Google Vertex AI | `aiplatform.googleapis.com`, `<region>-aiplatform.googleapis.com`, `aiplatform.eu.rep.googleapis.com`, `storage.googleapis.com` | Yes ¹ | |
+| Groq | `api.groq.com` | Yes | |
+| Cerebras | `api.cerebras.ai` | Yes | |
+| Fireworks AI | `api.fireworks.ai` | Yes | |
+| Mistral | `api.mistral.ai` | Yes | |
+| Together AI | `api.together.xyz` | Yes | |
+| xAI (Grok) | `api.x.ai` | Yes | |
+| DeepSeek | `api.deepseek.com` | Yes | |
+| Novita | `api.novita.ai` | Yes | |
+| SambaNova | `api.sambanova.ai` | No | X25519 |
+| Cohere | `api.cohere.ai` | Yes | The compatibility API |
+| Meta Model API | `api.meta.ai` | Yes | |
+| MiniMax | `api.minimax.io` | Yes | |
+| MiniMax (China) | `api.minimaxi.com` | No | TLS 1.2 only |
+| OpenRouter | `openrouter.ai` | Yes | Chat and decision models |
+| Vercel AI Gateway | `ai-gateway.vercel.sh` | Yes | Chat and decision models |
+| Perplexity | `api.perplexity.ai` | Yes | Agent API and Decisions |
+| Liquid AI | `api.liquid.ai` | Yes | Chat and d1 |
+| TypeSafe AI | `api.typesafe.ai` | Yes | |
+| SubQ | `api.subq.ai` | No | X25519 |
+| Sarvam | `api.sarvam.ai` | Yes | |
+| Bespoke Labs | `api.bespokelabs.ai` | Yes | |
+| ScaleDown | `api.scaledown.xyz` | No | X25519 |
+
+* Where a provider lacks the hybrid, the handshake falls back to a classical group, and so does every handshake on a
+  JDK without it.
+* To refuse that fallback (the hosts marked "No" then fail the handshake, TLS 1.2 included), on JDK 25.0.5+:
+  `-Djdk.tls.namedGroups=X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` (read once, at JVM start). Do not set it
+  on JDK 21 or older: the JDK rejects a list it has no group of, so every connection fails - with ws-client 1.3.0 Pekko
+  HTTP then exits the JVM, and on JDK 21 the jdk and Play WS engines hang until the caller's timeout. Appending the
+  classical groups (`x25519, x448, secp256r1, secp384r1, secp521r1, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144,
+  ffdhe8192`) to the `jdk.tls.disabledAlgorithms` security property refuses it the same way on JDK 25.0.5+ and fails
+  cleanly on older JDKs.
+* A group list without the hybrid, e.g. `-Djdk.tls.namedGroups=x25519,secp256r1,secp384r1`, turns it off.
+* It covers the key exchange only: the providers' certificates are still RSA / ECDSA.
+
+¹ Batch prediction and Cloud Storage go through ws-client. Chat goes through Google's gRPC SDK, which brings its own
+BoringSSL and does not offer X25519MLKEM768 by default. It does read `jdk.tls.namedGroups` (X25519MLKEM768 only - it
+ignores the P-256 / P-384 hybrids), so `-Djdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1,secp384r1` turns it on
+and keeps the classical fallback, and the list above makes chat hybrid-only too - except on JDK 21, where every gRPC
+connection then fails. It ignores `jdk.tls.disabledAlgorithms`.
+
 ## Embedding in an Akka, Pekko or ZIO application
 
 An engine found on the classpath brings its own execution environment: an Akka or Pekko engine has its own daemon actor
@@ -398,7 +464,7 @@ import akka.actor.{ActorSystem, Scheduler}
 import akka.stream.Materializer
 import akka.stream.scaladsl.Sink
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
-import io.cequence.openaiscala.domain.{ModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -419,7 +485,7 @@ val service = OpenAIServiceFactory.withStreaming.withEngine(engine)
 service
   .createChatCompletionStreamedTyped(
     Seq(UserMessage("Name three Norwegian fjords.")),
-    CreateChatCompletionSettings(ModelId.gpt_5_4_mini)
+    CreateChatCompletionSettings(Models.openai.gpt_5_4_mini)
   )
   .texts
   .toSource // the engine's own Source, with our operators as Akka stages - no bridge

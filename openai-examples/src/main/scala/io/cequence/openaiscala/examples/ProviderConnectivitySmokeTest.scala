@@ -1,14 +1,10 @@
 package io.cequence.openaiscala.examples
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{
-  ModelId,
-  NonOpenAIModelId,
-  ProviderSettings,
-  SystemMessage,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{ProviderSettings, SystemMessage, UserMessage}
 import io.cequence.openaiscala.gemini.service.GeminiServiceFactory
 import io.cequence.openaiscala.perplexity.service.SonarServiceFactory
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
@@ -115,7 +111,7 @@ object ProviderConnectivitySmokeTest {
       Target(
         "openai",
         Seq("OPENAI_SCALA_CLIENT_API_KEY"),
-        ModelId.gpt_5_4_mini,
+        Models.openai.gpt_5_4_mini,
         () => {
           val service = OpenAIServiceFactory.withStreaming()
           Probe(
@@ -128,13 +124,13 @@ object ProviderConnectivitySmokeTest {
       Target(
         "anthropic",
         Seq("ANTHROPIC_API_KEY"),
-        NonOpenAIModelId.claude_haiku_4_5,
+        Models.anthropic.claude_haiku_4_5,
         () => single(AnthropicServiceFactory.asOpenAI())
       ),
       Target(
         "anthropic-foundry",
         Seq("ANTHROPIC_FOUNDRY_BASE_URL", "ANTHROPIC_FOUNDRY_API_KEY"),
-        NonOpenAIModelId.claude_sonnet_4_5,
+        Models.anthropic.graveyard.claude_sonnet_4_5,
         () =>
           single(
             AnthropicServiceFactory.asOpenAI(
@@ -157,13 +153,13 @@ object ProviderConnectivitySmokeTest {
       Target(
         "bedrock-runtime",
         Seq("AWS_BEDROCK_ACCESS_KEY", "AWS_BEDROCK_SECRET_KEY", "AWS_BEDROCK_REGION"),
-        "global." + NonOpenAIModelId.bedrock_claude_haiku_5_5,
+        "global." + Models.bedrock.claude_haiku_5_5,
         () => single(AnthropicServiceFactory.bedrockAsOpenAI())
       ),
       Target(
         "bedrock-mantle",
         Seq("AWS_BEARER_TOKEN_BEDROCK", "AWS_BEDROCK_REGION"),
-        ModelId.bedrock_openai_gpt_oss_20b,
+        Models.bedrock.gpt_oss_20b,
         () => {
           val service = OpenAIServiceFactory.withStreaming.forBedrock(
             BedrockAuth.BearerToken(sys.env("AWS_BEARER_TOKEN_BEDROCK")),
@@ -179,7 +175,7 @@ object ProviderConnectivitySmokeTest {
       Target(
         "gemini",
         Seq("GOOGLE_API_KEY"),
-        NonOpenAIModelId.gemini_2_5_flash_lite,
+        Models.google.gemini_2_5_flash_lite,
         () => {
           val native = GeminiServiceFactory()
           val service = GeminiServiceFactory.asOpenAI()
@@ -193,7 +189,7 @@ object ProviderConnectivitySmokeTest {
       compatible(
         "gemini-openai",
         ChatProviderSettings.gemini,
-        NonOpenAIModelId.gemini_2_5_flash_lite
+        Models.google.gemini_2_5_flash_lite
       ),
       compatible("groq", ChatProviderSettings.groq, "openai/gpt-oss-20b"),
       compatible("cerebras", ChatProviderSettings.cerebras, "qwen-3.8-27b"),
@@ -231,15 +227,18 @@ object ProviderConnectivitySmokeTest {
     )
   }
 
+  // words of a TLS / connection failure; "tls": ws-client 1.3.1 fails every https call at once
+  // with "TLS cannot start in this JVM ..." (e.g. a jdk.tls.namedGroups list the JDK lacks)
+  private val connectivityWords =
+    Seq("handshake", "close_notify", "certificate", "ssl", "tls", "connection refused")
+
   // TLS / connection trouble anywhere in the cause chain - no HTTP exchange took place
   private def connectivityProblem(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(10).exists { t =>
       val message = Option(t.getMessage).getOrElse("").toLowerCase
       t.isInstanceOf[javax.net.ssl.SSLException] ||
       t.isInstanceOf[java.net.ConnectException] ||
-      Seq("handshake", "close_notify", "certificate", "ssl", "connection refused").exists(
-        message.contains
-      )
+      connectivityWords.exists(message.contains)
     }
 
   def main(args: Array[String]): Unit = {
