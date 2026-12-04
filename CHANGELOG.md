@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0 (unreleased)
+## 2.1.0 (2026-12-04)
 
 Native ZIO everywhere: every method of every service is also a lazy call (ws-client's `AsyncCall`), and the ZIO
 views run those calls natively - OpenAI's whole API, Anthropic, Gemini, Vertex AI, Perplexity, the decision services,
