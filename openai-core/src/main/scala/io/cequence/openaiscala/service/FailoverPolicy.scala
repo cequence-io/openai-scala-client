@@ -48,6 +48,14 @@ import scala.concurrent.duration.{Deadline, Duration, FiniteDuration}
  *   ([[io.cequence.openaiscala.OpenAIScalaModelSkippedException]], `Warn` by default). A
  *   partial-function literal with a fallback to the default works: `{ case _: MyException =>
  *   FailoverLogLevel.Info; case e => FailoverLogLevel.default(e) }`.
+ * @param timeLimit
+ *   The whole chain's time (since 2.1.0), measured on the run's own clock from its start: on
+ *   ZIO ZIO's `Clock` (so a `TestClock` drives it), else the scheduler's. When it passes, the
+ *   try in flight is cancelled - on ZIO interrupted, its zio-http request aborted; a `Future`
+ *   in flight runs on unreported - and reported `TimedOut`, no new try starts, and the chain
+ *   fails with [[io.cequence.openaiscala.OpenAIScalaChainStoppedException]] (`byDeadline`).
+ *   Unlike `deadline` (an instant of the JVM's clock, checked before each try, reporting a
+ *   `Future` try it cut as `LateAnswer` / `LateFailure`), it needs no clock of the caller's.
  */
 final case class FailoverPolicy(
   attemptTimeout: Option[FiniteDuration] = None,
@@ -58,9 +66,11 @@ final case class FailoverPolicy(
   onAttempt: AttemptListener = AttemptListener.none,
   wrapAttempt: AttemptWrapper = AttemptWrapper.identity,
   finalError: Seq[Throwable] => Throwable = FailoverPolicy.lastError,
-  failoverLogLevel: Throwable => FailoverLogLevel = FailoverLogLevel.default
+  failoverLogLevel: Throwable => FailoverLogLevel = FailoverLogLevel.default,
+  timeLimit: Option[FiniteDuration] = None
 ) {
   require(parseRetries >= 0, "parseRetries must not be negative.")
+  require(timeLimit.forall(_ > Duration.Zero), "timeLimit must be positive.")
   require(
     attemptTimeout.forall(_ > Duration.Zero),
     "attemptTimeout must be positive."

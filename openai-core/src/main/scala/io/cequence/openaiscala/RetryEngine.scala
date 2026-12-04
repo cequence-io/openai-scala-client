@@ -1,13 +1,14 @@
 package io.cequence.openaiscala
 
 import io.cequence.wsclient.concurrent.AsyncScheduler
-import io.cequence.wsclient.stream.AsyncCall
+import io.cequence.wsclient.stream.{AsyncCall, Termination}
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
 import io.cequence.openaiscala.service.{AttemptInfo, AttemptKind, FailoverLogLevel}
 import org.slf4j.Logger
 
 import scala.concurrent.duration.{Deadline, Duration, FiniteDuration, MILLISECONDS}
-import scala.concurrent.{ExecutionContext, Future}
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
+import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.control.NoStackTrace
 import scala.util.{Failure, Success, Try}
 
@@ -138,6 +139,7 @@ private[openaiscala] object RetryEngine {
     neverRetry: Throwable => Boolean = neverRetryByDefault,
     attemptTimeout: Option[FiniteDuration] = None,
     deadline: Option[Deadline] = None,
+    timeLimit: Option[FiniteDuration] = None,
     shouldStop: () => Boolean = () => false,
     rejectRetries: Int = 0,
     failoverOnReject: Boolean = false,
@@ -161,8 +163,16 @@ private[openaiscala] object RetryEngine {
   private final case class Progress(
     errors: Vector[Throwable], // the final error of every step done so far
     attempts: Int, // tries made so far
-    lastError: Option[Throwable] // the most recent error of any try
+    lastError: Option[Throwable], // the most recent error of any try
+    run: RunState // the run's own state
   )
+
+  // per run of the chain: whether its time limit ended it, and its latest progress (what the
+  // stop reports) - written by the chain's steps, read by the limit's timer and the try hooks
+  private final class RunState {
+    val limitHit = new AtomicBoolean(false)
+    val latest = new AtomicReference[Option[Progress]](None)
+  }
 
   /**
    * The engine over Future tries, as a Future: [[runCall]] with each try's Future started when
@@ -232,10 +242,13 @@ private[openaiscala] object RetryEngine {
 
     def stopped(
       progress: Progress,
-      byDeadline: Boolean
+      byDeadline: Boolean,
+      byTimeLimit: Boolean = false
     ): AsyncCall[A] = {
       val reason =
-        if (byDeadline)
+        if (byTimeLimit)
+          "its time limit"
+        else if (byDeadline)
           "the deadline"
         else
           "the stop flag"
@@ -333,6 +346,9 @@ private[openaiscala] object RetryEngine {
           case Failure(e)    => AsyncCall.failed(e)
           case Success(true) => stopped(progress, byDeadline = false)
           case Success(false) =>
+            val started = progress.copy(attempts = progress.attempts + 1)
+            started.run.latest.set(Some(started))
+
             launch(
               idx,
               tryNumber,
@@ -340,7 +356,7 @@ private[openaiscala] object RetryEngine {
               transientDone,
               rejectDone,
               tryLimit(config.attemptTimeout, timeLeft),
-              progress.copy(attempts = progress.attempts + 1)
+              started
             )
         }
     }
@@ -370,6 +386,8 @@ private[openaiscala] object RetryEngine {
         syncThrow: Boolean
       ): AsyncCall[A] = {
         val progressNow = progress.copy(lastError = Some(e))
+        // the latest progress: a time limit passing in the backoff reports this error
+        progress.run.latest.set(Some(progressNow))
 
         val retry =
           !syncThrow && !config.neverRetry(e) && transientDone < maxRetries && config
@@ -407,6 +425,7 @@ private[openaiscala] object RetryEngine {
             config.onOutcome(info, Outcome.Rejected(response, rejection))
 
             val progressNow = progress.copy(lastError = Some(rejection))
+            progress.run.latest.set(Some(progressNow))
 
             if (rejectDone < config.rejectRetries) {
               logLine(
@@ -455,7 +474,22 @@ private[openaiscala] object RetryEngine {
               )
           }
 
-          limited.transformWith {
+          // a try the chain's time limit cancelled (on ZIO interrupted, its request aborted)
+          // reports it timed out - not one its caller cancelled
+          val reported = config.timeLimit match {
+            case None => limited
+            case Some(chainLimit) =>
+              limited.guaranteeCase {
+                case Termination.Cancelled if progress.run.limitHit.get =>
+                  config.onOutcome(info, Outcome.TimedOut(chainLimit))
+                  AsyncCall.unit
+
+                case Termination.Completed | Termination.Failed(_) | Termination.Cancelled =>
+                  AsyncCall.unit
+              }
+          }
+
+          reported.transformWith {
             case Failure(e) if timedOut.exists(_ eq e) =>
               val l = timedOut.get.limit
               config.onOutcome(info, Outcome.TimedOut(l))
@@ -479,6 +513,40 @@ private[openaiscala] object RetryEngine {
       }
     }
 
-    AsyncCall.defer(runStep(0, Progress(Vector.empty, 0, None)))
+    AsyncCall.defer {
+      val run = new RunState
+      val start = Progress(Vector.empty, 0, None, run)
+      val chain = runStep(0, start)
+
+      // the chain's time limit: a timer on the run's own clock (ZIO's Clock on ZIO, so a
+      // TestClock drives it) racing the chain - when it wins, the try in flight is cancelled
+      // and no new one starts
+      config.timeLimit match {
+        case None => chain
+        case Some(limit) =>
+          AsyncCall.firstCompletedOf(
+            Seq(
+              chain,
+              AsyncCall.sleep(limit).attempt.flatMap {
+                case Right(_) =>
+                  run.limitHit.set(true)
+                  stopped(
+                    run.latest.get.getOrElse(start),
+                    byDeadline = true,
+                    byTimeLimit = true
+                  )
+
+                // a limit the scheduler refuses (beyond an actor system scheduler's maximum, a
+                // scheduler shut down - never on ZIO) leaves the chain without one, as a try's
+                case Left(e) =>
+                  logLine(
+                    s"The chain's time limit of $limit could not be scheduled (${e.getMessage}); the chain runs without one."
+                  )
+                  AsyncCall.future(Promise[A]().future)
+              }
+            )
+          )
+      }
+    }
   }
 }

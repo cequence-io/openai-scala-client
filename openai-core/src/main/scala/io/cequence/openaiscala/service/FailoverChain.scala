@@ -206,6 +206,7 @@ private[openaiscala] object FailoverChain {
         isRetryable = isRetryable,
         attemptTimeout = policy.attemptTimeout,
         deadline = policy.deadline,
+        timeLimit = policy.timeLimit,
         shouldStop = policy.shouldStop,
         rejectRetries = policy.parseRetries,
         failoverOnReject = policy.failoverOnParseError,
