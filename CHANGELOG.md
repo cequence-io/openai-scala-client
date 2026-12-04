@@ -2,11 +2,11 @@
 
 ## 2.1.0 (unreleased)
 
-Native ZIO everywhere: every method of every service is also a lazy call (ws-client 1.3.0's `AsyncCall`), and the ZIO
+Native ZIO everywhere: every method of every service is also a lazy call (ws-client's `AsyncCall`), and the ZIO
 views run those calls natively - OpenAI's whole API, Anthropic, Gemini, Vertex AI, Perplexity, the decision services,
 every provider's OpenAI adapter, the adapters and wrappers, the guardrails and the helpers. On the zio-http engine a
 call is the engine's own effect: interrupting the `Task` aborts the HTTP request, and the request runs in the calling
-fiber. Needs ws-client 1.3.0.
+fiber. Needs ws-client 1.3.1.
 
 ### Upgrading from 2.0.1
 
@@ -41,8 +41,13 @@ fiber. Needs ws-client 1.3.0.
   2026-12-01 and answers them with `gemini-3.5-flash-lite` / `gemini-3.8-flash`.
 - **`ThinkingLevel.XHIGH`** (google-gemini-client): a new value - an exhaustive match on `ThinkingLevel` needs a case
   for it.
-- **ws-client 1.3.0**: every ws-client artifact on the classpath moves to 1.3.0 (one version for all of them, as
-  before). Its zio-http engine now has a Scala 3 artifact (3.3+).
+- **ws-client 1.3.1**: every ws-client artifact on the classpath moves to 1.3.1 (one version for all of them, as
+  before). Its zio-http engine now has a Scala 3 artifact (3.3+). A JVM whose TLS cannot start (e.g. a hybrid-only
+  `jdk.tls.namedGroups` on JDK 21 or older - see [Post-quantum TLS](docs/http-engine.md#post-quantum-tls)) fails each
+  https request at once with "TLS cannot start in this JVM" (up to 1.3.0 Pekko HTTP exited the JVM and, on JDK 21,
+  the jdk and Play WS engines hung); zio-http reports a failed TLS handshake as a `CequenceWSException` (Netty's
+  `PrematureChannelClosureException` is its cause). See ws-client's
+  [1.3.1 release notes](https://github.com/cequence-io/ws-client/releases/tag/v1.3.1).
 - **The Future methods now run as calls.** The services' Future methods (OpenAI and every OpenAI-shaped service of
   the factories, Anthropic, Gemini, Vertex AI's batch predictions, Perplexity, the decision services, the provider
   adapters) are their call twin run as a Future. The request is now built and sent on the service's
@@ -59,7 +64,7 @@ fiber. Needs ws-client 1.3.0.
 - **Mocked service traits**: a Mockito mock stubs the twins too - with `null`, since they are not abstract - and the
   adapters and wrappers now run the twins. Stub the twins you use, or answer them with the real method (Mockito's
   `CALLS_REAL_METHODS` for the non-abstract ones), so a twin runs the mocked Future method.
-- **Wrappers**: the library's service wrappers and adapters forward the twins through ws-client 1.3.0's
+- **Wrappers**: the library's service wrappers and adapters forward the twins through ws-client's
   `ServiceWrapper.wrapCall` (`roundRobin`, `randomOrder`, `log`, `preAction`, `repackExceptions`,
   `parallelTakeFirst`, `retry`, the chat adapters, the merged `withStreaming` services), so a wrapped service keeps
   its calls native. A `ServiceWrapper` of your own written for 2.0 keeps working: its calls go through `wrap` (a

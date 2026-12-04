@@ -7,7 +7,7 @@ many services and providers,
 timeouts, proxy and HTTP version, post-quantum TLS per provider, and embedding the library in an Akka, Pekko or
 ZIO application.
 
-Every HTTP call goes through an **engine** of [ws-client](https://github.com/cequence-io/ws-client) 1.3.0, which is
+Every HTTP call goes through an **engine** of [ws-client](https://github.com/cequence-io/ws-client) 1.3.1, which is
 one HTTP backend behind a common contract. Since 2.0.0 the default engine is `jdk`, built on the JDK's own
 `java.net.http` client. It comes with `openai-scala-core`, needs no Akka and no actor system, and supports streaming.
 To use another engine, add its artifact: engines are picked up from the classpath. An engine keeps no state for any one
@@ -38,7 +38,7 @@ version, which is 1.3.0, the version this library is built on:
 ```scala
 libraryDependencies ++= Seq(
   "io.cequence" %% "openai-scala-client-stream" % "2.0.1",
-  "io.cequence" %% "ws-client-play-akka-stream" % "1.3.0" // the Akka engine (priority 11) wins over jdk (0)
+  "io.cequence" %% "ws-client-play-akka-stream" % "1.3.1" // the Akka engine (priority 11) wins over jdk (0)
 )
 ```
 
@@ -436,8 +436,9 @@ client offers X25519MLKEM768 alone.
   JDK without it.
 * To refuse that fallback (the hosts marked "No" then fail the handshake, TLS 1.2 included), on JDK 25.0.5+:
   `-Djdk.tls.namedGroups=X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024` (read once, at JVM start). Do not set it
-  on JDK 21 or older: the JDK rejects a list it has no group of, so every connection fails - with ws-client 1.3.0 Pekko
-  HTTP then exits the JVM, and on JDK 21 the jdk and Play WS engines hang until the caller's timeout. Appending the
+  on JDK 21 or older: the JDK rejects a list it has no group of, so TLS cannot start - every engine fails each https
+  request at once with "TLS cannot start in this JVM", naming the reason (on JDK 21 most engines fail plain http too;
+  ws-client 1.3.0 and older let Pekko HTTP exit the JVM there, and the jdk and Play WS engines hang). Appending the
   classical groups (`x25519, x448, secp256r1, secp384r1, secp521r1, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144,
   ffdhe8192`) to the `jdk.tls.disabledAlgorithms` security property refuses it the same way on JDK 25.0.5+ and fails
   cleanly on older JDKs.

@@ -648,7 +648,10 @@ Streaming is provided as an extension via the `openai-client-stream` module:
     hub + its readiness); a non-native `preflightCall` releases the stream of a run cancelled before it completed
     (Finding 3, fixed in 1.3.0; pinned by `ManagedAgentToolApprovalWireSpec` "release a subscription that arrives
     after its run was cancelled"). ws-client 1.3.0 is on Maven Central since 2026-12-02 (the build used its local
-    snapshot until then). Known and documented there: a preflight's stream that completes in the same instant its
+    snapshot until then); the build is on 1.3.1 since 2026-12-04 (a JVM whose TLS cannot start - a hybrid-only
+    `jdk.tls.namedGroups` on JDK 11-21 - fails each request at once, "TLS cannot start in this JVM", where 1.3.0's
+    Pekko HTTP exited the JVM and jdk / Play WS hung on JDK 21; checked with the full suite, the engine matrix, the
+    Scala 3 consumer and a 75-run post-quantum matrix on its snapshot). Known and documented there: a preflight's stream that completes in the same instant its
     call is cancelled (a `firstCompletedOf` loser, a `timeout` firing as the head arrives) is dropped unrun with its
     request open - race calls that deliver values, never calls that yield streams (we race none).
   Spec + decisions: gitignored `project/NATIVE-CALLS-SPEC.md`.
@@ -1220,7 +1223,7 @@ val service = OpenAIServiceFactory(apiKey = "sk-...")
 
 Since the ws-client 1.0 engine-discovery migration (`io.cequence:ws-client-*`, a real Maven
 Central release since 2026-07 - no longer a SNAPSHOT; 1.1.5 on the `1.7.x`
-branch, 1.2.2 on master, 1.3.0 on `native-calls` (2.1.0) - 1.2.0 (2026-11-12) shipped one class built for Java 17, failing on JDK 11, fixed in 1.2.1 (2026-11-13) - see
+branch, 1.2.2 on master, 1.3.1 on `native-calls` (2.1.0) - 1.2.0 (2026-11-12) shipped one class built for Java 17, failing on JDK 11, fixed in 1.2.1 (2026-11-13) - see
 `project/Dependencies.scala`), EACH service created via the plain factories owns a
 private engine, discovered on the classpath (`WSClientEngineRegistry`; `.outputStreamed(...)` for
 streamed services). On 2.x that is the JDK engine unless another one is on the
