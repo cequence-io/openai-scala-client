@@ -1,0 +1,9 @@
+name = "openai-scala-client-proofs"
+defaultTargets = ["OpenAIScalaProofs", "conformance"]
+
+[[lean_lib]]
+name = "OpenAIScalaProofs"
+
+[[lean_exe]]
+name = "conformance"
+root = "Conformance"

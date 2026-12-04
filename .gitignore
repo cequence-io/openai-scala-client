@@ -13,3 +13,6 @@ target
 **/metals.sbt
 *.log
 /project/*.md
+
+# Lean build output (formal/lean)
+.lake

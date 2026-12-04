@@ -1,0 +1,15 @@
+--- a/ObserveStream.tla	2026-12-02 13:55:20.972658166 +0100
++++ b/ObserveStream.tla	2026-12-02 13:55:20.972658166 +0100
+@@ -102,10 +102,8 @@
+ begin
+ H1: either
+       await cancelled;                    \* onTerminate(Cancelled)
+-      if ~claimed then
+-        claimed := TRUE;
+-        observations := Append(observations, [outcome |-> "Cancelled", state |-> "done"]);
+-      end if;
++      claimed := TRUE;                    \* (mutant) no claim: the hook observes anyway
++      observations := Append(observations, [outcome |-> "Cancelled", state |-> "done"]);
+     or
+       await delivered /= "none";          \* completed or failed: no cancel
+     end either;

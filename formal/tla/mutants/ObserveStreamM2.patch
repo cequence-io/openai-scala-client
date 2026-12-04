@@ -1,0 +1,26 @@
+--- a/ObserveStream.tla	2026-12-02 13:55:20.985658237 +0100
++++ b/ObserveStream.tla	2026-12-02 13:55:20.985658237 +0100
+@@ -73,18 +73,18 @@
+          state |-> IF Wait THEN "running" ELSE "done"]);
+       obs := Len(observations);
+     end if;
+-S3: if obs > 0 /\ Wait then               \* the observer, waited for in this stage
++S3: if ~cancelled then                    \* (mutant) the end signal before the observer
++      delivered := IF upstream = "ok" THEN "completed" ELSE "failed";
++    end if;
++S4: if obs > 0 /\ Wait then
+       either
+         observations[obs].state := "done";
+       or
+-        await Interruptible /\ cancelled; \* cancelled with the stream
++        await Interruptible /\ cancelled;
+         observations[obs].state := "interrupted";
+         goto SDone;
+       end either;
+     end if;
+-S4: if ~cancelled then                    \* the end signal
+-      delivered := IF upstream = "ok" THEN "completed" ELSE "failed";
+-    end if;
+ SDone: skip;
+ end process;
+ 

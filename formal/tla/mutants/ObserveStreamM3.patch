@@ -1,0 +1,11 @@
+--- a/ObserveStream.tla	2026-12-02 13:55:20.988658254 +0100
++++ b/ObserveStream.tla	2026-12-02 13:55:20.988658254 +0100
+@@ -102,7 +102,7 @@
+ begin
+ H1: either
+       await cancelled;                    \* onTerminate(Cancelled)
+-      if ~claimed then
++      if FALSE then                       \* (mutant) a cancelled run is not observed
+         claimed := TRUE;
+         observations := Append(observations, [outcome |-> "Cancelled", state |-> "done"]);
+       end if;

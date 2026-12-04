@@ -1,0 +1,13 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.175434265 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.176434271 +0100
+@@ -141,9 +141,7 @@
+       claimed := TRUE;
+       sent := "notSent";
+     end if;
+-E3: if subscription = "open" then
+-      subscription := "closed";
+-    end if;
++E3: skip;                             \* (mutant) the subscription is not closed
+ E4: if ~cleaned then                  \* cleanupOnce, not waited for
+       cleaned := TRUE;
+       cleanupStarted := TRUE;

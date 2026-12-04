@@ -1,0 +1,12 @@
+--- a/ManagedAgentTurn.tla	2026-12-02 13:57:45.173434254 +0100
++++ b/ManagedAgentTurn.tla	2026-12-02 13:57:45.173434254 +0100
+@@ -54,8 +54,7 @@
+ 
+ process poster = "poster"
+ begin
+-Q1: await subscription /= "none";
+-    if subscription /= "open" \/ ended then
++Q1: if ended then                     \* (mutant) the POST does not wait for the subscription
+       goto QDone;                     \* the event stream never ran: no POST
+     end if;
+ Q2: if ~claimed then                  \* claimed.compareAndSet(false, true)
