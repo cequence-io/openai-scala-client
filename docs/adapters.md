@@ -3,7 +3,7 @@
 [← back to the README](../README.md)
 
 Composable service adapters: load distribution, logging, retries, routing by model, batch processing, chat-to-completion,
-interception, input / output transformation and guardrails.
+interception and observation, input / output transformation and guardrails.
 
 Adapters for OpenAI services (chat completion, core, or full) are provided by [OpenAIServiceAdapters](../openai-core/src/main/scala/io/cequence/openaiscala/service/adapter/OpenAIServiceAdapters.scala). The adapters are used to distribute the load between multiple services, retry on transient errors, route, guard calls with guardrails, or provide additional functionality. See [examples](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/adapters) for more details.
 
@@ -128,11 +128,11 @@ class MyCompletionService(apiKey: String)(
     adapters.chatCompletionRouter(
       // OpenAI service is default so no need to specify its models here
       serviceModels = Map(
-        groqService -> Seq(NonOpenAIModelId.groq_qwen3_8_27b),
+        groqService -> Seq(Models.groq.qwen3_8_27b),
         anthropicService -> Seq(
-          NonOpenAIModelId.claude_fable_5_1,
-          NonOpenAIModelId.claude_sonnet_5,
-          NonOpenAIModelId.claude_haiku_4_5
+          Models.anthropic.claude_fable_5_1,
+          Models.anthropic.claude_sonnet_5,
+          Models.anthropic.claude_haiku_4_5
         )
       ),
       openAIService
@@ -165,7 +165,7 @@ class MyCompletionService(apiKey: String)(
   val results: Future[Seq[ChatCompletionBatchResultItem]] =
     service.createChatCompletionBatchAndWaitForResults(
       requests,
-      CreateChatCompletionSettings(NonOpenAIModelId.claude_haiku_4_5),
+      CreateChatCompletionSettings(Models.anthropic.claude_haiku_4_5),
       pollingInterval = 10.seconds,
       deleteBatchAfterUse = true
     )
@@ -195,13 +195,13 @@ class MyCompletionService(apiKey: String)(
     service.createChatCompletionBatchWithJSON[Capitals](
       requests,
       CreateChatCompletionSettings(
-        model = NonOpenAIModelId.claude_sonnet_5,
+        model = Models.anthropic.claude_sonnet_5,
         response_format_type = Some(ChatCompletionResponseFormatType.json_schema),
         jsonSchema = Some(jsonSchemaDef)
       ),
       pollingInterval = 30.seconds,
       timeout = Some(2.hours),
-      failoverModels = Seq(NonOpenAIModelId.claude_haiku_4_5)
+      failoverModels = Seq(Models.anthropic.claude_haiku_4_5)
     )
 ```
 
@@ -220,13 +220,13 @@ class MyCompletionService(apiKey: String)(
   val anthropicService = AnthropicServiceFactory.asOpenAI() // batch-capable (default)
 
   val router = OpenAIServiceAdapters.forChatCompletionService.chatCompletionBatchRouter(
-    serviceModels = Map(geminiService -> Seq(NonOpenAIModelId.gemini_3_8_flash)),
+    serviceModels = Map(geminiService -> Seq(Models.google.gemini_3_8_flash)),
     anthropicService
   )
 
   // routed by settings.model on submit, and by the explicit `model` arg on status/results/cancel/delete
-  val batch   = router.createChatCompletionBatch(requests, CreateChatCompletionSettings(NonOpenAIModelId.gemini_3_8_flash))
-  val results = router.retrieveChatCompletionBatchResults(batch.id, NonOpenAIModelId.gemini_3_8_flash)
+  val batch   = router.createChatCompletionBatch(requests, CreateChatCompletionSettings(Models.google.gemini_3_8_flash))
+  val results = router.retrieveChatCompletionBatchResults(batch.id, Models.google.gemini_3_8_flash)
 ```
 
   To register a provider that has **no native batch support** in a batch router, wrap it with
@@ -242,8 +242,8 @@ class MyCompletionService(apiKey: String)(
 
   val router = OpenAIServiceAdapters.forChatCompletionService.chatCompletionBatchRouter(
     serviceModels = Map(
-      geminiService -> Seq(NonOpenAIModelId.gemini_3_8_flash), // native batch
-      sonarBatch    -> Seq(NonOpenAIModelId.sonar)             // emulated fallback
+      geminiService -> Seq(Models.google.gemini_3_8_flash), // native batch
+      sonarBatch    -> Seq(Models.perplexity.sonar)             // emulated fallback
     ),
     anthropicService
   )
@@ -262,35 +262,47 @@ class MyCompletionService(apiKey: String)(
     )
 ```
 
-- **Intercept** success and error calls (stacked adapters)
+- **Observe** chat calls - `chatCompletionObserve(observer)` (since 2.1.0) - for a chat log, metrics or tracing: one
+  [ChatCompletionObservation](../openai-core/src/main/scala/io/cequence/openaiscala/domain/ChatCompletionObservation.scala)
+  per run of `createChatCompletion` / `createChatToolCompletion` (so the JSON and failover helpers too) with the
+  messages, settings, tools and tool choice, the outcome - `Answered` / `ToolAnswered` (tool calls kept), `Failed`, or
+  `Cancelled` (interrupted or timed out) - the start and end times, and an optional per-call context:
 
 ```scala
-  val adapters = OpenAIServiceAdapters.forFullService
+  import io.cequence.openaiscala.domain.ChatCompletionOutcome._
+  import io.cequence.openaiscala.domain.settings.ObservationSettingsOps._
+  import io.cequence.wsclient.stream.AsyncCall
 
-  val service = adapters.chatCompletionIntercept(data =>
-    Future {
-      println(
-        s"Chat completion succeeded in ${data.execTimeMs} ms " +
-          s"(model: ${data.settings.model}, " +
-          s"messages: ${data.messages.size}, " +
-          s"response tokens: ${data.response.usage.map(_.completion_tokens).getOrElse("N/A")})"
-      )
-    }
-  )(
-    adapters.chatCompletionErrorIntercept(data =>
-      Future {
-        println(
-          s"Chat completion FAILED after ${data.execTimeMs} ms " +
-            s"(model: ${data.settings.model}, " +
-            s"messages: ${data.messages.size}, " +
-            s"error: ${data.error.getMessage})"
-        )
+  val service = OpenAIServiceAdapters.forFullService.chatCompletionObserve(observation =>
+    AsyncCall.future(Future {
+      val outcome = observation.outcome match {
+        case Answered(response)     => s"${response.usage.flatMap(_.completion_tokens).getOrElse(0)} tokens"
+        case ToolAnswered(response) => s"${response.assistantToolMessage.tool_calls.size} tool call(s)"
+        case Streamed(reply, _)     => s"${reply.text.length} chars streamed"
+        case Failed(error, _)       => s"failed: ${error.getMessage}"
+        case Cancelled(_)           => "cancelled"
       }
-    )(
-      OpenAIServiceFactory()
-    )
-  )
+      println(s"[${observation.context.getOrElse("-")}] ${observation.settings.model} in ${observation.duration.toMillis} ms: $outcome")
+    })
+  )(OpenAIServiceFactory())
+
+  service.createChatCompletion(messages, settings.setObservationContext("request-7"))
 ```
+
+  - The observer is a call (`AsyncCall`), so a ZIO observer (`task.toAsyncCall(runtime)`, `ZioInterop`) runs natively in
+    the caller's fiber, its FiberRefs included; a Future one is `AsyncCall.future(...)`.
+  - It never fails the observed call: a failing observer is logged. By default the call's outcome goes on once the
+    observer finished; with `waitForObserver = false` the observer is started detached (on ZIO off the caller's fiber -
+    to keep the fiber's context, run `.forkDaemon` inside a ZIO observer instead). A cancelled run (interrupted, timed
+    out, a consumer gone) is observed detached either way: a timeout or an interrupt never waits for the observer.
+  - The context (`setObservationContext(anyValue)`) rides in the settings' `extra_params` and is never sent to a
+    provider - the adapter takes it out, and the OpenAI-shaped request bodies leave it out too.
+  - `chatCompletionObserveWithBatch` keeps a batch-capable service's batch endpoints (e.g. a provider's `asOpenAI`), and
+    `OpenAIServiceAdapters.chatCompletionObserveWithStreaming` observes both streams too: once a run completed (its reply
+    assembled - text, thinking, tool calls, finish reason, usage), failed or was cancelled by its consumer (the reply so
+    far), with the time to its first generated content (`timeToFirstChunk`).
+  - `chatCompletionIntercept` / `chatCompletionErrorIntercept` (a Future callback per outcome, no cancellations, tool
+    calls stripped) are deprecated since 2.1.0 in its favour.
 
 - **Input/output transformation** - `chatCompletionInput()` and `chatCompletionOutput()` adapters
   for transforming messages/settings on input or assistant messages on output.
@@ -331,11 +343,11 @@ class MyCompletionService(apiKey: String)(
   import io.cequence.openaiscala.domain.guardrails.{GuardrailAction, GuardrailCheck, ModelGuardrailSettings}
   import io.cequence.openaiscala.service.guardrails.ModelGuardrail
 
-  // the guard: TypeSafe's Jev (or an LLM, e.g. ModelGuardrail(OpenAIServiceFactory(), ModelId.gpt_5_4_mini))
+  // the guard: TypeSafe's Jev (or an LLM, e.g. ModelGuardrail(OpenAIServiceFactory(), Models.openai.gpt_5_4_mini))
   val guard = ModelGuardrail(
     TypeSafeServiceFactory.asOpenAI(),
     ModelGuardrailSettings(
-      DecisionModelId.jev_latest,
+      Models.typesafe.jev_latest,
       inputChecks = GuardrailCheck.inputDefaults.map(_.withThreshold(0.7)), // decide by probability
       policy = Some("Questions about other companies' products are off-topic.")
     )
@@ -371,7 +383,7 @@ class MyCompletionService(apiKey: String)(
   val streamGuard = ModelGuardrail(
     TypeSafeServiceFactory.asOpenAI(),
     ModelGuardrailSettings(
-      DecisionModelId.jev_latest,
+      Models.typesafe.jev_latest,
       prompts = GuardrailPrompts(
         input = GuardrailPrompts.DefaultInput.replace("an AI assistant", "a bank's support assistant")
       )
