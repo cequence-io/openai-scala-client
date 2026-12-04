@@ -37,7 +37,7 @@ version, which is 1.3.0, the version this library is built on:
 
 ```scala
 libraryDependencies ++= Seq(
-  "io.cequence" %% "openai-scala-client-stream" % "2.0.1",
+  "io.cequence" %% "openai-scala-client-stream" % "2.1.0",
   "io.cequence" %% "ws-client-play-akka-stream" % "1.3.1" // the Akka engine (priority 11) wins over jdk (0)
 )
 ```

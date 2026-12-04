@@ -38,9 +38,9 @@ The 1.x line (1.7.x) stays on Akka, and 1.7.2 is its last release - new models a
 
 The order that works for an application, whether it makes a few streaming calls or uses the library in hundreds of files:
 
-1. **Dependencies.** Move every `openai-scala-*` artifact to 2.0.1 and add the engine you want to run on. For an Akka
+1. **Dependencies.** Move every `openai-scala-*` artifact to 2.1.0 and add the engine you want to run on. For an Akka
    application that is `ws-client-play-akka-stream`, the engine 1.x ran on. Pin every ws-client artifact on the
-   classpath to 1.2.2, including the ones other libraries bring ([Dependencies](#dependencies)).
+   classpath to 1.3.1, including the ones other libraries bring ([Dependencies](#dependencies)).
 2. **Logging.** If logback reached you only through 1.x, add an SLF4J binding ([Logging](#logging)).
 3. **Compile.** The compiler lists what is left:
    - streams: `Source`s become `AsyncStream`s, fixed with `.toSource` or `SourceConversions._` ([Akka](#akka),
@@ -63,15 +63,15 @@ Every engine with its sbt line, what the factories pick and a runnable example: 
 
 ```scala
 libraryDependencies ++= Seq(
-  "io.cequence" %% "openai-scala-client-stream" % "2.0.1", // or openai-scala-client, openai-scala-all, ... as in 1.x
+  "io.cequence" %% "openai-scala-client-stream" % "2.1.0", // or openai-scala-client, openai-scala-all, ... as in 1.x
   "ch.qos.logback" % "logback-classic" % "1.4.14"           // an SLF4J binding of your choice - see Logging
 )
 ```
 
 - 1.x brought Akka 2.6, Play WS and logback through its modules; 2.0.0 brings none of them. openai-core depends on
   ws-client-core, ws-client-jdk (the default engine), json-repair and scala-logging.
-- Every ws-client artifact on a classpath must have the same version - 1.2.2 for 2.0.0 and 2.0.1. A build that declares a ws-client
-  artifact of its own (e.g. `ws-client-play-akka-stream` 1.1.5) moves it to 1.2.2. When other libraries bring ws-client
+- Every ws-client artifact on a classpath must have the same version - 1.2.2 for 2.0.0 and 2.0.1, 1.3.1 for 2.1.0. A build that declares a ws-client
+  artifact of its own (e.g. `ws-client-play-akka-stream` 1.1.5) moves it to that version. When other libraries bring ws-client
   too, pin it, json-repair included:
 
 ```scala
@@ -82,7 +82,7 @@ dependencyOverrides ++= Seq(
   "ws-client-play-akka",
   "ws-client-play-akka-stream",
   "json-repair"
-).map("io.cequence" %% _ % "1.2.2") // the artifacts your classpath has
+).map("io.cequence" %% _ % "1.3.1") // the artifacts your classpath has
 ```
 
 - A library compiled against ws-client 1.1.x keeps working on 1.2.2. The one exception is an explicit call of
@@ -214,7 +214,7 @@ With the Akka engine on the classpath, 2.0.0 runs on Play WS and Akka as 1.x did
 import - except that streams are cold. Add the engine 1.x used:
 
 ```scala
-libraryDependencies += "io.cequence" %% "ws-client-play-akka-stream" % "1.2.2" // Scala 2.12, 2.13 and 3
+libraryDependencies += "io.cequence" %% "ws-client-play-akka-stream" % "1.3.1" // Scala 2.12, 2.13 and 3
 ```
 
 The factories pick it on their own (priority 11; `jdk` has 0). Then `import io.cequence.wsclient.stream.SourceInterop._`
@@ -309,7 +309,7 @@ service
   .flatMap(_.toByteStringSource.runWith(FileIO.toPath(Paths.get("hello.mp3"))))
 ```
 
-- Without the Akka engine - on `jdk` - `.toSource` works the same (it needs `ws-client-core-akka` 1.2.2 on the classpath),
+- Without the Akka engine - on `jdk` - `.toSource` works the same (it needs `ws-client-core-akka` 1.3.1 on the classpath),
   and each HTTP response crosses one bridge (`java.util.concurrent.Flow.Publisher`) into Akka.
 - Embedding the library in an existing `ActorSystem` - an engine on your `Materializer` that closing a service never
   touches - is unchanged: see [Embedding](http-engine.md#embedding-in-an-akka-pekko-or-zio-application).
@@ -325,7 +325,7 @@ More in [Consuming a stream](streaming.md#consuming-a-stream-akka-pekko-fs2-zio)
 ones. 2.0.0 depends on neither flavor, so a Pekko engine is one dependency (Scala 2.13 or 3.3+):
 
 ```scala
-libraryDependencies += "io.cequence" %% "ws-client-play-pekko-stream" % "1.2.2" // or ws-client-pekko-http
+libraryDependencies += "io.cequence" %% "ws-client-play-pekko-stream" % "1.3.1" // or ws-client-pekko-http
 ```
 
 ```scala
@@ -363,7 +363,7 @@ service
 import does it:
 
 ```scala
-libraryDependencies += "io.cequence" %% "ws-client-fs2" % "1.2.2" // Scala 2.12, 2.13 and 3.3+
+libraryDependencies += "io.cequence" %% "ws-client-fs2" % "1.3.1" // Scala 2.12, 2.13 and 3.3+
 ```
 
 ```scala
@@ -397,7 +397,7 @@ val reply: Task[ChatCompletionResponse] =
 After (2.0.0):
 
 ```scala
-libraryDependencies += "io.cequence" %% "openai-scala-zio" % "2.0.1" // Scala 2.12, 2.13 and 3.3+
+libraryDependencies += "io.cequence" %% "openai-scala-zio" % "2.1.0" // Scala 2.12, 2.13 and 3.3+
 ```
 
 ```scala

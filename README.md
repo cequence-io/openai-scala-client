@@ -1,9 +1,11 @@
 # OpenAI Scala Client 🤖
-[![version](https://img.shields.io/badge/version-2.0.1-green.svg)](https://cequence.io) [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](https://opensource.org/licenses/MIT) ![GitHub Stars](https://img.shields.io/github/stars/cequence-io/openai-scala-client?style=social) [![Follow on X](https://img.shields.io/badge/X-%400xbnd-black?logo=x)](https://x.com/0xbnd) ![GitHub CI](https://github.com/cequence-io/openai-scala-client/actions/workflows/continuous-integration.yml/badge.svg)
+[![version](https://img.shields.io/badge/version-2.1.0-green.svg)](https://cequence.io) [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](https://opensource.org/licenses/MIT) ![GitHub Stars](https://img.shields.io/github/stars/cequence-io/openai-scala-client?style=social) [![Follow on X](https://img.shields.io/badge/X-%400xbnd-black?logo=x)](https://x.com/0xbnd) ![GitHub CI](https://github.com/cequence-io/openai-scala-client/actions/workflows/continuous-integration.yml/badge.svg)
 
 This is a no-nonsense async Scala client for OpenAI API and multiple LLM providers supporting all the available endpoints and params **including streaming** (with a provider-neutral typed stream of text / thinking / tool-call / tool-result chunks), **chat completion**, **responses API**, **agents API**, **tools** (including MCP), **graders**, **vision** (with provider-uniform file/image attachments), **batch processing**, and **voice routines** (as defined [here](https://platform.openai.com/docs/api-reference)), provided in a single, convenient service called [OpenAIService](./openai-core/src/main/scala/io/cequence/openaiscala/service/OpenAIService.scala) with adapters for Anthropic (incl. Bedrock and Managed Agents), Google Gemini/Vertex AI, Groq, Perplexity (incl. its decision model), TypeSafe AI (Jev), Liquid AI (d1), Microsoft Foundry (Microsoft-Decision-1), SubQ (SubQ Snap), ScaleDown (Classify), the decision models on OpenRouter and Vercel AI Gateway, and others. The supported calls are:
 
-🔥 **New in 2.0**: the client is decoupled from its HTTP engine - it runs on any of [ws-client](https://github.com/cequence-io/ws-client)'s six engines: the JDK's `java.net.http` (the default, no Akka), Play WS on Akka or Pekko, Pekko HTTP, zio-http and sttp - and its streams run on plain `Future`s or natively in Akka, Pekko, fs2 or ZIO (see [HTTP engines](docs/http-engine.md)).
+🔥 **New in 2.1**: every call is native - each service method is also a lazy call, and on ZIO's zio-http engine a call is the engine's own effect: interrupting the `Task` aborts its HTTP request (see [ZIO services](docs/zio.md)). Plus one catalog of model ids, [`Models`](docs/models.md), and post-quantum TLS on JDK 25.0.5+ (see below).
+
+**New in 2.0**: the client is decoupled from its HTTP engine - it runs on any of [ws-client](https://github.com/cequence-io/ws-client)'s six engines: the JDK's `java.net.http` (the default, no Akka), Play WS on Akka or Pekko, Pekko HTTP, zio-http and sttp - and its streams run on plain `Future`s or natively in Akka, Pekko, fs2 or ZIO (see [HTTP engines](docs/http-engine.md)).
 
 * **Models**: [listModels](https://platform.openai.com/docs/api-reference/models/list), and [retrieveModel](https://platform.openai.com/docs/api-reference/models/retrieve)
 * **Completions**: [createCompletion](https://platform.openai.com/docs/api-reference/completions/create) (deprecated on `OpenAIService` - OpenAI shuts down its last completions models on 2026-09-28; OpenAI-compatible servers keep it via `OpenAICoreService`)
@@ -44,7 +46,7 @@ In addition to OpenAI, this library supports many other LLM providers. For provi
 
 | Provider | Structured output | Tools | Batch | Notes |
 |----------|-------------------|-------|-------|-------|
-| [OpenAI](https://platform.openai.com) | Full | Yes, Responses API too | Yes | Full API support; GPT-6.2 Sol / Astra 🔥 |
+| [OpenAI](https://platform.openai.com) | Full | Yes, Responses API too | Yes | Full API support; GPT-6.2 Sol / Astra |
 | [Azure OpenAI](https://azure.microsoft.com/en-us/products/ai-services/openai-service) | Full | Yes, Responses API too | Yes | OpenAI on Azure |
 | [Anthropic](https://www.anthropic.com/api) | Full | Yes, MCP and Skills too | Yes | Claude models; Fable 5.2 and Mythos 5.2 |
 | [Anthropic Bedrock](https://aws.amazon.com/bedrock/claude/) | Full | Yes, MCP too | Yes ¹ | Claude on AWS |
@@ -54,7 +56,7 @@ In addition to OpenAI, this library supports many other LLM providers. For provi
 | [Deepseek](https://deepseek.com/) | JSON object mode only | – | – | Chinese provider; `deepseek-flash` is V4.1 Flash 1017 |
 | [FastChat](https://github.com/lm-sys/FastChat) | Varies | – | – | Local LLMs |
 | [Fireworks AI](https://fireworks.ai/) | Full | – | – | Cloud provider |
-| [Google Gemini](https://ai.google.dev/) | Full | Yes | Yes | Google's models; Gemini 4 Carbon, Hydrogen and Neon |
+| [Google Gemini](https://ai.google.dev/) | Full | Yes | Yes | Google's models; Gemini 4 Carbon, Hydrogen and Neon 🔥 |
 | [Google Vertex AI](https://cloud.google.com/vertex-ai) | Full | Yes | Yes | Gemini models; the global, EU and US endpoints |
 | [Grok](https://x.ai/) | Full | Yes | – | x.AI models |
 | [Groq](https://groq.com/) | Full ³ | Yes, MCP and server-side tools too | Yes | Fast inference |
@@ -66,7 +68,7 @@ In addition to OpenAI, this library supports many other LLM providers. For provi
 | [Ollama](https://ollama.com/) | Varies | – | – | Local LLMs |
 | [OpenRouter](https://openrouter.ai/) | Model-dependent | Model-dependent | – | `provider/model` ids, e.g. `meta/muse-wonder` |
 | [Perplexity](https://www.perplexity.ai/) | Implied only | – | – | Agent API ⁵ |
-| [SubQ](https://subq.ai/) | Full | Yes | – | SubQ Savant: 4M-token context |
+| [SubQ](https://subq.ai/) | Full | Yes | – | SubQ Savant: 4M-token context 🔥 |
 | [TogetherAI](https://www.together.ai/) | Model-dependent | – | – | Cloud provider |
 | [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) | Model-dependent | Model-dependent | – | `provider/model` ids, e.g. `meta/muse-spark-open` |
 
@@ -76,7 +78,7 @@ In addition to OpenAI, this library supports many other LLM providers. For provi
 ⁴ JSON-object mode: M3 / M3.1-Flash accept strict `json_schema` but do not enforce it (live 2026-11-02).\
 ⁵ Perplexity's Sonar chat completions retired on 2026-09-27 (see [Services and providers](docs/providers.md)).\
 ⁶ `ChatProviderSettings.meta` (`MODEL_API_KEY`); Muse Wonder (2026-10-12) and Muse Spark live-verified with strict `json_schema`, tools and streams (see [Services and providers](docs/providers.md)).\
-🔥 New in 2.0.1.
+🔥 New in 2.1.0.
 
 **Decision models** give typed answers with calibrated probabilities. Two APIs serve them - TypeSafe AI's System One
 (`TypeSafeService.systemOne`: Jev, Liquid's d1, Perplexity's decider, Google's Gemini Decision 1, Microsoft-Decision-1, SubQ Snap, ScaleDown's Classify, Sarvam Prism, Bespoke's Nimble, OpenRouter, Vercel AI Gateway, llama.cpp) and OpenAI's Decisions API
@@ -101,7 +103,7 @@ decisions, re-ranking, the `json_schema`-only chat adapter) on OpenAI's. No tool
 | [ScaleDown](https://docs.scaledown.ai/) | Classify (a constrained decoding model; text plus one document, 1M context) | `asOpenAI(DecisionProviderSettings.scaleDown)` |
 | [Microsoft Foundry](https://ai.azure.com/catalog/models/microsoft-decision-1) | Microsoft-Decision-1 (public preview; your own deployment in a Foundry resource) | `microsoftFoundryAsOpenAI()` |
 
-**Post-quantum TLS**: on JDK 25.0.5+ and 27 every engine offers the hybrid key exchange X25519MLKEM768 - which
+🔥 **Post-quantum TLS**: on JDK 25.0.5+ and 27 every engine offers the hybrid key exchange X25519MLKEM768 - which
 providers take it, and how to refuse the classical fallback: [HTTP engines](docs/http-engine.md#post-quantum-tls).
 
 ---
@@ -123,7 +125,7 @@ on Akka (Play WS, Akka `Source` streams); 2.0.0 needs neither. 1.7.2 is the last
 To install the library, add the following dependency to your *build.sbt*
 
 ```
-"io.cequence" %% "openai-scala-client" % "2.0.1"
+"io.cequence" %% "openai-scala-client" % "2.1.0"
 ```
 
 or to *pom.xml* (if you use maven)
@@ -132,19 +134,19 @@ or to *pom.xml* (if you use maven)
 <dependency>
     <groupId>io.cequence</groupId>
     <artifactId>openai-scala-client_2.12</artifactId>
-    <version>2.0.1</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 
-If you want streaming support, use `"io.cequence" %% "openai-scala-client-stream" % "2.0.1"` instead.
+If you want streaming support, use `"io.cequence" %% "openai-scala-client-stream" % "2.1.0"` instead.
 
 For a single dependency that includes all provider clients (Anthropic, Gemini, Vertex AI, Perplexity, TypeSafe AI, token counting):
 
 ```
-"io.cequence" %% "openai-scala-all" % "2.0.1"
+"io.cequence" %% "openai-scala-all" % "2.1.0"
 ```
 
-For ZIO, `"io.cequence" %% "openai-scala-zio" % "2.0.1"` (Scala 2.12, 2.13 and 3.3+) gives every service as ZIO
+For ZIO, `"io.cequence" %% "openai-scala-zio" % "2.1.0"` (Scala 2.12, 2.13 and 3.3+) gives every service as ZIO
 `Task`s and `ZStream`s, with `ZLayer`s. It brings the OpenAI client and its streaming module; add the provider modules
 you use (Anthropic, Gemini, ...) yourself. See [ZIO services](docs/zio.md).
 
@@ -247,7 +249,7 @@ See [Consuming a stream](docs/streaming.md#consuming-a-stream-akka-pekko-fs2-zio
 | Page | What it covers |
 |------|----------------|
 | [Services and providers](docs/providers.md) | Factories, config and keys; every provider's adapter - Azure, Anthropic and Bedrock, Gemini and Vertex AI, Mistral, Groq, Grok, Cerebras, DeepSeek, Perplexity, Liquid AI, any OpenAI-compatible endpoint |
-| [Model ids](docs/models.md) | `Models`: every model id by maker, host and kind (`Models.anthropic.bedrock.claude_haiku_5_5`), what is known about an id; from `ModelId` / `NonOpenAIModelId` |
+| [Model ids](docs/models.md) 🔥 | `Models`: every model id by maker, host and kind (`Models.anthropic.bedrock.claude_haiku_5_5`), what is known about an id; from `ModelId` / `NonOpenAIModelId` |
 | [Chat completions](docs/chat-completions.md) | Calls, JSON / structured output (schemas from case classes), failover, tools, reasoning effort, files and images |
 | [Responses API](docs/responses-api.md) | Inputs and images, file / web search, function calls, MCP, multi-agent execution |
 | [Agents API](docs/agents-api.md) | Durable cloud agents (beta): sessions, events, the chat adapter |
@@ -255,12 +257,12 @@ See [Consuming a stream](docs/streaming.md#consuming-a-stream-akka-pekko-fs2-zio
 | [Decision models](docs/decision-models.md) | OpenAI's Decisions API, TypeSafe (Jev), Liquid (d1), Perplexity's decider, Google's Gemini Decision 1, Microsoft-Decision-1, SubQ Snap, ScaleDown's Classify, Sarvam Prism, Bespoke's Nimble, OpenRouter, Vercel AI Gateway, llama.cpp; either API on either host, typed decisions, re-ranking, the models' execution time side by side |
 | [Adapters](docs/adapters.md) | Round robin, retry, logging, routing, batch processing, interception, guardrails |
 | [HTTP engines](docs/http-engine.md) | Choosing an engine - JDK by default; Akka, Pekko, ZIO, sttp; one engine for many services and providers; timeouts, proxy and HTTP version; post-quantum TLS per provider; embedding in an Akka, Pekko or ZIO application |
-| [ZIO services](docs/zio.md) | `openai-scala-zio`: every service with ZIO `Task`s and `ZStream`s, and `ZLayer`s |
+| [ZIO services](docs/zio.md) | `openai-scala-zio`: every service with ZIO `Task`s and `ZStream`s, and `ZLayer`s; native calls on zio-http 🔥 |
 | [Graders API](docs/graders-api.md) | Evaluating model outputs |
 | [Anthropic Managed Agents](docs/anthropic-managed-agents.md) | Server-hosted agents with tool-permission pauses |
 | [Claude Agent Client](docs/claude-agent-client.md) | The `claude` CLI as a subprocess transport |
 | [FAQ](docs/faq.md) | Timeouts, errors, the stream frame cap, ... |
-| [Verification](docs/verification.md) | Beyond the tests: TLA+ specs of the concurrent designs, Lean proofs of the parts that guard against untrusted input, and the checks tying both to the code |
+| [Verification](docs/verification.md) 🔥 | Beyond the tests: TLA+ specs of the concurrent designs, Lean proofs of the parts that guard against untrusted input, and the checks tying both to the code |
 | [Migrating to 2.0](docs/migration-2.0.md) | From 1.x: Futures-only, Akka, Pekko, fs2 and ZIO code; cold streams; logging; Materializer and Scheduler arguments; implementing the service traits; the guice module |
 
 
