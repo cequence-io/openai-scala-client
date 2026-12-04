@@ -66,8 +66,13 @@ trait OpenAIResponseServiceImpl extends OpenAIResponsesService with OpenAIServic
   override def deleteModelResponse(
     responseId: String
   ): Future[ResponsesAPIDeleteResponse] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteModelResponseCall(responseId).toFuture
+
+  override def deleteModelResponseCall(
+    responseId: String
+  ): AsyncCall[ResponsesAPIDeleteResponse] =
+    AsyncCall.defer {
+      execDELETECall(
         EndPoint.responses,
         endPointParam = Some(PathSegment(responseId))
       ).map(_.asSafeJson[ResponsesAPIDeleteResponse])
@@ -76,8 +81,13 @@ trait OpenAIResponseServiceImpl extends OpenAIResponsesService with OpenAIServic
   override def cancelModelResponse(
     responseId: String
   ): Future[Response] =
-    PathSegment.inFuture {
-      execPOST(
+    cancelModelResponseCall(responseId).toFuture
+
+  override def cancelModelResponseCall(
+    responseId: String
+  ): AsyncCall[Response] =
+    AsyncCall.defer {
+      execPOSTCall(
         EndPoint.responses,
         Some(s"${PathSegment(responseId)}/cancel")
       ).map(_.asSafeJson[Response])
@@ -86,16 +96,25 @@ trait OpenAIResponseServiceImpl extends OpenAIResponsesService with OpenAIServic
   override def getModelResponseInputTokenCounts(
     inputs: Inputs,
     settings: GetInputTokensCountSettings
-  ): Future[InputTokensCount] = {
-    val input = inputsWrites.writes(inputs)
-    val body = Json.toJsObject(settings)(getInputTokensCountSettingsFormat)
+  ): Future[InputTokensCount] =
+    getModelResponseInputTokenCountsCall(inputs, settings).toFuture
 
-    execPOSTBody(
-      EndPoint.responses,
-      endPointParam = Some("input_tokens"),
-      body = body ++ Json.obj("input" -> input)
-    ).map(_.asSafeJson[InputTokensCount])
-  }
+  override def getModelResponseInputTokenCountsCall(
+    inputs: Inputs,
+    settings: GetInputTokensCountSettings
+  ): AsyncCall[InputTokensCount] =
+    AsyncCall.defer {
+      {
+        val input = inputsWrites.writes(inputs)
+        val body = Json.toJsObject(settings)(getInputTokensCountSettingsFormat)
+
+        execPOSTBodyCall(
+          EndPoint.responses,
+          endPointParam = Some("input_tokens"),
+          body = body ++ Json.obj("input" -> input)
+        ).map(_.asSafeJson[InputTokensCount])
+      }
+    }
 
   override def listModelResponseInputItems(
     responseId: String,
@@ -105,8 +124,18 @@ trait OpenAIResponseServiceImpl extends OpenAIResponsesService with OpenAIServic
     limit: Option[Int] = None,
     order: Option[SortOrder] = None
   ): Future[InputItemsResponse] =
-    PathSegment.inFuture {
-      execGET(
+    listModelResponseInputItemsCall(responseId, after, before, include, limit, order).toFuture
+
+  override def listModelResponseInputItemsCall(
+    responseId: String,
+    after: Option[String],
+    before: Option[String],
+    include: Seq[String],
+    limit: Option[Int],
+    order: Option[SortOrder]
+  ): AsyncCall[InputItemsResponse] =
+    AsyncCall.defer {
+      execGETCall(
         EndPoint.responses,
         endPointParam = Some(s"${PathSegment(responseId)}/input_items"),
         params = Seq(

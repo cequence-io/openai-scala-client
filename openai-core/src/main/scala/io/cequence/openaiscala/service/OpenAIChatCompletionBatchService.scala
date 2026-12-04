@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.{
   ChatCompletionBatchInfo,
   ChatCompletionBatchRequest,
@@ -54,6 +56,16 @@ trait OpenAIChatCompletionBatchService extends OpenAIServiceConsts {
   ): Future[ChatCompletionBatchInfo]
 
   /**
+   * `createChatCompletionBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings = DefaultSettings.CreateChatCompletion
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.future(createChatCompletionBatch(requests, settings))
+
+  /**
    * Retrieves the current status of a chat-completion batch.
    *
    * @param batchId
@@ -65,6 +77,16 @@ trait OpenAIChatCompletionBatchService extends OpenAIServiceConsts {
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo]
+
+  /**
+   * `getChatCompletionBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.future(getChatCompletionBatch(batchId, model))
 
   /**
    * Retrieves the results of a finished chat-completion batch. Results are not guaranteed to
@@ -83,6 +105,16 @@ trait OpenAIChatCompletionBatchService extends OpenAIServiceConsts {
   ): Future[Seq[ChatCompletionBatchResultItem]]
 
   /**
+   * `retrieveChatCompletionBatchResults` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.future(retrieveChatCompletionBatchResults(batchId, model))
+
+  /**
    * Cancels an in-progress chat-completion batch. Cancellation may take a moment to finalize -
    * poll [[getChatCompletionBatch]] until done; the batch may contain partial results.
    *
@@ -95,6 +127,16 @@ trait OpenAIChatCompletionBatchService extends OpenAIServiceConsts {
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo]
+
+  /**
+   * `cancelChatCompletionBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.future(cancelChatCompletionBatch(batchId, model))
 
   /**
    * Deletes a finished chat-completion batch including all the files it created or staged
@@ -113,4 +155,14 @@ trait OpenAIChatCompletionBatchService extends OpenAIServiceConsts {
     batchId: String,
     model: String
   ): Future[Unit]
+
+  /**
+   * `deleteChatCompletionBatch` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.future(deleteChatCompletionBatch(batchId, model))
 }

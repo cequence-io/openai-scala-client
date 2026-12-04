@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.guardrails
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.BaseMessage
 import io.cequence.openaiscala.domain.guardrails.GuardrailVerdict
 
@@ -19,6 +21,13 @@ trait InputGuardrail {
   def name: String
 
   def checkInput(messages: Seq[BaseMessage]): Future[GuardrailVerdict]
+
+  /**
+   * [[checkInput]] as a lazy call (since 2.1.0): the check runs per run of the guarded call -
+   * on ZIO natively when the guardrail overrides it (as [[ModelGuardrail]] does).
+   */
+  def checkInputCall(messages: Seq[BaseMessage]): AsyncCall[GuardrailVerdict] =
+    AsyncCall.future(checkInput(messages))
 }
 
 /**
@@ -39,4 +48,11 @@ trait OutputGuardrail {
     messages: Seq[BaseMessage],
     reply: String
   ): Future[GuardrailVerdict]
+
+  /** [[checkOutput]] as a lazy call (since 2.1.0) - see [[InputGuardrail.checkInputCall]]. */
+  def checkOutputCall(
+    messages: Seq[BaseMessage],
+    reply: String
+  ): AsyncCall[GuardrailVerdict] =
+    AsyncCall.future(checkOutput(messages, reply))
 }

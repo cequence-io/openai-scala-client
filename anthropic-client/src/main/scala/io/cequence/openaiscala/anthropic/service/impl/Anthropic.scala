@@ -6,7 +6,8 @@ import io.cequence.openaiscala.anthropic.domain.Message.{SystemMessage, SystemMe
 import io.cequence.openaiscala.anthropic.domain.response.MessageStreamEvent
 import io.cequence.openaiscala.anthropic.domain.settings.AnthropicCreateMessageSettings
 import io.cequence.openaiscala.anthropic.service.{AnthropicService, HandleAnthropicErrorCodes}
-import io.cequence.openaiscala.service.ClassifiedStreamingWSClient
+import io.cequence.openaiscala.service.{ClassifiedStreamingWSClient, DownloadCalls}
+import io.cequence.wsclient.service.{WSClientEngine, WSClientOutputStreamCore}
 import org.slf4j.LoggerFactory
 import play.api.libs.json.{JsString, JsValue, Json, Writes}
 import com.typesafe.scalalogging.Logger
@@ -17,8 +18,14 @@ import io.cequence.wsclient.JsonUtil.JsonOps
 trait Anthropic
     extends AnthropicService
     with ClassifiedStreamingWSClient
+    with DownloadCalls[WSClientEngine with WSClientOutputStreamCore]
     with HandleAnthropicErrorCodes
     with JsonFormats {
+
+  // the calls go to the engine's own calls - native on zio-http (since 2.1.0). Safe: no
+  // Anthropic service overrides an `execXRich` the calls would bypass (Bedrock signs its
+  // requests itself, per run, inside its calls)
+  override protected def nativeCalls: Boolean = true
 
   protected val logger: Logger = Logger(LoggerFactory.getLogger(this.getClass))
 

@@ -188,13 +188,15 @@ class StreamedWrappersDelegationSpec
       val guarded = adapter.OpenAIServiceAdapters.guardrailsWithStreaming(
         input = Seq(new guardrails.InputGuardrail {
           override val name = "pass"
+          private val verdict = io.cequence.openaiscala.domain.guardrails.GuardrailVerdict(
+            name,
+            io.cequence.openaiscala.domain.guardrails.GuardrailStage.Input
+          )
           override def checkInput(messages: Seq[BaseMessage]) =
-            scala.concurrent.Future.successful(
-              io.cequence.openaiscala.domain.guardrails.GuardrailVerdict(
-                name,
-                io.cequence.openaiscala.domain.guardrails.GuardrailStage.Input
-              )
-            )
+            scala.concurrent.Future.successful(verdict)
+          // the check the streamed adapter runs - a call (native on every consumer)
+          override def checkInputCall(messages: Seq[BaseMessage]) =
+            io.cequence.wsclient.stream.AsyncCall.successful(verdict)
         })
       )(stub)
 
@@ -233,6 +235,9 @@ class StreamedWrappersDelegationSpec
         }
         full.createModelResponseCall(Inputs.Text("hi")).describe should startWith("defer")
         full.getModelResponseCall("resp_1").describe should startWith("defer")
+        // every other call too (the wrappers forward the twins through wrapCall)
+        full.retrieveModelCall("gpt-5.4").describe should startWith("defer")
+        core.listModelsCall.describe should startWith("defer")
       } finally {
         full.close()
         chatOnly.close()

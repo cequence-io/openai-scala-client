@@ -1,5 +1,9 @@
 package io.cequence.openaiscala.claudeagent.service.impl
 
+import io.cequence.openaiscala.service.CancellableCalls
+import io.cequence.wsclient.stream.AsyncCall
+import java.util.concurrent.CancellationException
+
 import io.cequence.openaiscala.claudeagent.JsonFormats
 import io.cequence.openaiscala.claudeagent.domain.{
   ClaudeAgentEvent,
@@ -140,6 +144,40 @@ private[claudeagent] class ClaudeAgentServiceImpl(
     )
   }
 
+  // the control requests as cancellable calls (since 2.1.0): every run sends a new request;
+  // cancelling the run stops waiting for its control_response (the CLI may still act on a
+  // request already written) - and a request not yet written (the CLI not ready) is never sent
+  override def interruptCall(): AsyncCall[InterruptResult] =
+    controlRequestCall(JsonFormats.controlRequestJson(_, "interrupt")).map(json =>
+      InterruptResult((json \ "still_queued").asOpt[Seq[String]].getOrElse(Nil))
+    )
+
+  override def sendControlRequestCall(
+    subtype: String,
+    payload: JsObject
+  ): AsyncCall[JsValue] =
+    controlRequestCall(JsonFormats.controlRequestJson(_, subtype, payload))
+
+  private def controlRequestCall(wireJson: String => JsValue): AsyncCall[JsValue] =
+    CancellableCalls("claude-cli") { () =>
+      val requestId = UUID.randomUUID().toString
+      val cancelled = new AtomicBoolean(false)
+      val outcome = sendControlRequestAndAwait(requestId, wireJson(requestId), cancelled)
+      val cancel = () => {
+        // under the lock the registration checks the flag in: it either sees the cancel, or
+        // registered the request, which is then failed here
+        val pending = pendingLock.synchronized {
+          cancelled.set(true)
+          pendingControlRequests.remove(requestId)
+        }
+        pending.foreach(
+          _.tryFailure(new CancellationException(s"Control request $requestId cancelled"))
+        )
+        ()
+      }
+      (outcome, cancel)
+    }
+
   override def close(): Unit = {
     val pendingToFail = pendingLock.synchronized {
       if (closed.compareAndSet(false, true)) {
@@ -214,38 +252,45 @@ private[claudeagent] class ClaudeAgentServiceImpl(
    * Registers a pending promise for `requestId` BEFORE writing (so a response that arrives
    * fast can never race ahead of the registration), sends `wireJson`, then races the matching
    * `control_response` against the configured timeout. The pending-map entry is removed in
-   * every case (success, error response, write failure, or timeout) so it never leaks.
+   * every case (success, error response, write failure, or timeout) so it never leaks. A
+   * request whose call was `cancelled` before it was registered is neither registered nor
+   * written.
    */
   private def sendControlRequestAndAwait(
     requestId: String,
-    wireJson: JsValue
+    wireJson: JsValue,
+    cancelled: AtomicBoolean = new AtomicBoolean(false)
   ): Future[JsValue] = ready.flatMap { _ =>
     val promise = Promise[JsValue]()
-    val registered = pendingLock.synchronized {
+    val refusal = pendingLock.synchronized {
       if (closed.get())
-        false
+        Some(new ClaudeAgentProcessException("Claude agent session is closed"))
+      else if (cancelled.get())
+        Some(new CancellationException(s"Control request $requestId cancelled"))
       else {
         pendingControlRequests.put(requestId, promise)
-        true
+        None
       }
     }
 
-    if (!registered)
-      Future.failed(new ClaudeAgentProcessException("Claude agent session is closed"))
-    else {
-      transport.writeLine(wireJson).failed.foreach(promise.tryFailure)
+    refusal match {
+      case Some(error) =>
+        Future.failed(error)
 
-      Futures
-        .timeout(
-          promise.future,
-          controlResponseTimeout,
-          new TimeoutException(
-            s"No control_response for request $requestId within $controlResponseTimeout"
+      case None =>
+        transport.writeLine(wireJson).failed.foreach(promise.tryFailure)
+
+        Futures
+          .timeout(
+            promise.future,
+            controlResponseTimeout,
+            new TimeoutException(
+              s"No control_response for request $requestId within $controlResponseTimeout"
+            )
           )
-        )
-        .andThen { case _ =>
-          pendingControlRequests.remove(requestId)
-        }
+          .andThen { case _ =>
+            pendingControlRequests.remove(requestId)
+          }
     }
   }
 

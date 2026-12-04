@@ -131,6 +131,15 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   ): Future[ResponsesAPIDeleteResponse]
 
   /**
+   * `deleteModelResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteModelResponseCall(
+    responseId: String
+  ): AsyncCall[ResponsesAPIDeleteResponse] =
+    AsyncCall.future(deleteModelResponse(responseId))
+
+  /**
    * Cancels a model response with the given ID. Only responses created with the background
    * parameter set to true can be cancelled.
    *
@@ -145,6 +154,15 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
   def cancelModelResponse(
     responseId: String
   ): Future[Response]
+
+  /**
+   * `cancelModelResponse` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def cancelModelResponseCall(
+    responseId: String
+  ): AsyncCall[Response] =
+    AsyncCall.future(cancelModelResponse(responseId))
 
   /**
    * Get input token counts for a model response.
@@ -165,6 +183,16 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
     inputs: Inputs,
     settings: GetInputTokensCountSettings = DefaultSettings.CreateModelResponseInputTokensCount
   ): Future[InputTokensCount]
+
+  /**
+   * `getModelResponseInputTokenCounts` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getModelResponseInputTokenCountsCall(
+    inputs: Inputs,
+    settings: GetInputTokensCountSettings = DefaultSettings.CreateModelResponseInputTokensCount
+  ): AsyncCall[InputTokensCount] =
+    AsyncCall.future(getModelResponseInputTokenCounts(inputs, settings))
 
   /**
    * List input items for a model response.
@@ -197,6 +225,22 @@ trait OpenAIResponsesService extends OpenAIServiceConsts {
     limit: Option[Int] = None,
     order: Option[SortOrder] = None
   ): Future[InputItemsResponse]
+
+  /**
+   * `listModelResponseInputItems` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listModelResponseInputItemsCall(
+    responseId: String,
+    after: Option[String] = None,
+    before: Option[String] = None,
+    include: Seq[String] = Nil,
+    limit: Option[Int] = None,
+    order: Option[SortOrder] = None
+  ): AsyncCall[InputItemsResponse] =
+    AsyncCall.future(
+      listModelResponseInputItems(responseId, after, before, include, limit, order)
+    )
 }
 
 /**

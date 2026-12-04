@@ -4,12 +4,11 @@ import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.response.{ChatChunk, ToolApprovalDecision, UsageInfo}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps._
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import io.cequence.wsclient.stream.AsyncStream.Step
 import org.slf4j.LoggerFactory
 
 import scala.concurrent.{ExecutionContext, Future}
-import scala.util.Try
 
 /**
  * Human approval by callback: runs a typed chat stream that may pause for approval
@@ -32,10 +31,11 @@ import scala.util.Try
  * (`ChatChunk.Retry`) is passed through in the first round but fails the joined stream in a
  * resumed one (a retried resume may re-send answers that were already applied).
  *
- * Each run runs its own loop; nothing is sent before it is run. `decide` runs on `ec` and may
- * take as long as a human needs (return a Future, do not block); a failed Future, or a
- * decision answering another request, fails the stream - the run stays paused (an Anthropic
- * managed-agent session is kept: resume it or `deleteSession(runId)`).
+ * Each run runs its own loop; nothing is sent before it is run. `decide` may take as long as a
+ * human needs (return a Future or a call, do not block); a failed one, or a decision answering
+ * another request, fails the stream - the run stays paused (an Anthropic managed-agent session
+ * is kept: resume it or `deleteSession(runId)`). A call callback ([[withCalls]]) runs inside
+ * the stream: on ZIO in the stream's fiber, interrupted with it.
  */
 object ToolApprovalLoop {
 
@@ -63,6 +63,25 @@ object ToolApprovalLoop {
     stream: CreateChatCompletionSettings => AsyncStream[ChatChunk]
   )(
     implicit ec: ExecutionContext
+  ): AsyncStream[ChatChunk] =
+    withCalls(
+      settings,
+      (request: ChatChunk.ToolApprovalRequest) => AsyncCall.future(decide(request)),
+      maxRounds
+    )(
+      stream
+    )
+
+  /**
+   * [[apply]] with a callback returning a lazy call (since 2.1.0): `decide`'s call is run per
+   * paused request, inside the joined stream - natively on ZIO (in the stream's fiber).
+   */
+  def withCalls(
+    settings: CreateChatCompletionSettings,
+    decide: ChatChunk.ToolApprovalRequest => AsyncCall[ToolApprovalDecision],
+    maxRounds: Int
+  )(
+    stream: CreateChatCompletionSettings => AsyncStream[ChatChunk]
   ): AsyncStream[ChatChunk] = {
     require(maxRounds >= 0, s"maxRounds must not be negative, got $maxRounds.")
 
@@ -91,7 +110,7 @@ object ToolApprovalLoop {
         chunks.concat(
           state.resume match {
             case Some(Resume(requests, nextIndexBase, usage)) =>
-              AsyncStream.futureStream(
+              AsyncStream.unwrapCall(
                 decideAll(requests, decide).map(decisions =>
                   round(
                     number + 1,
@@ -147,24 +166,23 @@ object ToolApprovalLoop {
   // checked to answer its request and bound to it as the provider sent it
   private def decideAll(
     requests: Seq[ChatChunk.ToolApprovalRequest],
-    decide: ChatChunk.ToolApprovalRequest => Future[ToolApprovalDecision]
-  )(
-    implicit ec: ExecutionContext
-  ): Future[Seq[ToolApprovalDecision]] =
-    requests.foldLeft(Future.successful(Vector.empty[ToolApprovalDecision])) {
+    decide: ChatChunk.ToolApprovalRequest => AsyncCall[ToolApprovalDecision]
+  ): AsyncCall[Seq[ToolApprovalDecision]] =
+    requests.foldLeft(AsyncCall.successful(Vector.empty[ToolApprovalDecision])) {
       (
         decided,
         request
       ) =>
         decided.flatMap { decisions =>
-          Future.fromTry(Try(decide(request))).flatten.flatMap { decision =>
+          // a throwing callback fails the call
+          AsyncCall.defer(decide(request)).flatMap { decision =>
             if (
               decision.request.requestId == request.requestId &&
               decision.request.runId == request.runId
             )
-              Future.successful(decisions :+ decision.copy(request = request))
+              AsyncCall.successful(decisions :+ decision.copy(request = request))
             else
-              Future.failed(
+              AsyncCall.failed(
                 new OpenAIScalaClientException(
                   s"The tool approval callback answered request '${request.requestId}' with a decision for '${decision.request.requestId}' - answer it with request.approve / request.deny(...)."
                 )

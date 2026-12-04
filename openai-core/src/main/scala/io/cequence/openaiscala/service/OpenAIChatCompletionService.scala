@@ -80,6 +80,12 @@ trait OpenAIChatCompletionService extends OpenAIServiceConsts with CloseableServ
    * OpenAI implementations (chat completions, the Responses route, the OpenAI-compatible
    * providers, Azure, Bedrock) override it natively and derive [[createChatCompletion]] from
    * it.
+   *
+   * Implementers (of this and of every `xCall` twin of the service traits): derive the Future
+   * method from the twin (`createChatCompletionCall(...).toFuture`) only together with an
+   * override of the twin - with the default twin the two call each other forever. And a
+   * subclass that changes a request (a wrapper, an inference profile) overrides the twin,
+   * which the adapters and the ZIO views call, not only the Future method.
    */
   def createChatCompletionCall(
     messages: Seq[BaseMessage],

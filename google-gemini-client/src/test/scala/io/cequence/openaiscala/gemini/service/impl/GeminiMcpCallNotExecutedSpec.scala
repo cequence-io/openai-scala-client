@@ -2,12 +2,7 @@ package io.cequence.openaiscala.gemini.service.impl
 
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
-import io.cequence.openaiscala.domain.{
-  FunctionCallSpec,
-  JsonSchema,
-  NonOpenAIModelId,
-  UserMessage
-}
+import io.cequence.openaiscala.domain.{FunctionCallSpec, JsonSchema, UserMessage}
 import io.cequence.openaiscala.gemini.domain.ChatRole.Model
 import io.cequence.openaiscala.gemini.domain.response.{
   Candidate,
@@ -28,8 +23,9 @@ import io.cequence.openaiscala.gemini.service.{
   GeminiService
 }
 import io.cequence.openaiscala.{OpenAIScalaServerErrorException, Retryable}
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.time.{Millis, Seconds, Span}
@@ -49,7 +45,7 @@ class GeminiMcpCallNotExecutedSpec extends AnyWordSpec with Matchers with ScalaF
     PatienceConfig(timeout = Span(10, Seconds), interval = Span(50, Millis))
 
   private val settings =
-    CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash).setGeminiTools(
+    CreateChatCompletionSettings("gemini-2.5-flash").setGeminiTools(
       Seq(
         Tool.McpServers(
           Seq(
@@ -74,7 +70,7 @@ class GeminiMcpCallNotExecutedSpec extends AnyWordSpec with Matchers with ScalaF
 
   private def adapterReturning(r: GenerateContentResponse)
     : OpenAIGeminiChatCompletionService = {
-    val underlying = mock(classOf[GeminiService])
+    val underlying = CallTwinMocks.mockService(classOf[GeminiService])
     when(underlying.generateContent(any(), any())).thenReturn(Future.successful(r))
     new OpenAIGeminiChatCompletionService(underlying)
   }
@@ -136,7 +132,7 @@ class GeminiMcpCallNotExecutedSpec extends AnyWordSpec with Matchers with ScalaF
         Seq(UserMessage("weather?")),
         Seq(weather),
         None,
-        CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+        CreateChatCompletionSettings("gemini-2.5-flash")
       ).futureValue
 
       out.choices.head.message.tool_calls
@@ -149,7 +145,7 @@ class GeminiMcpCallNotExecutedSpec extends AnyWordSpec with Matchers with ScalaF
         response(Seq(Part.FunctionCall(Some("c1"), "get_weather", Map("location" -> "Oslo"))))
       ).createChatCompletion(
         Seq(UserMessage("weather?")),
-        CreateChatCompletionSettings(NonOpenAIModelId.gemini_2_5_flash)
+        CreateChatCompletionSettings("gemini-2.5-flash")
       ).futureValue
 
       out.contentHead shouldBe ""

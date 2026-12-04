@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.typesafe.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.concurrent.AsyncScheduler
 import io.cequence.openaiscala.RetryHelpers
 import io.cequence.openaiscala.RetryHelpers.RetrySettings
@@ -56,6 +58,20 @@ object TypeSafeServiceAdapters {
                 log,
                 includeExceptionMessage = includeExceptionMessage
               )
+
+          // native: the wrapped call, retried per run
+          override def createDecisionCall(
+            input: DecisionInput,
+            questions: Seq[DecisionQuestion],
+            settings: CreateDecisionSettings
+          ): AsyncCall[Decision] =
+            decisions
+              .createDecisionCall(input, questions, settings)
+              .retryOnFailure(
+                Some("CreateDecision call failed"),
+                log,
+                includeExceptionMessage = includeExceptionMessage
+              )
         }
 
       case _ =>
@@ -94,6 +110,29 @@ private class RetryTypeSafeService(
 
   override def listModels: Future[Seq[ModelMetadata]] =
     underlying.listModels.retryOnFailure(
+      Some("ListModels call failed"),
+      log,
+      isRetryable = retryable,
+      includeExceptionMessage = includeExceptionMessage
+    )
+
+  // native: the wrapped calls, retried per run
+  override def systemOneCall(
+    state: JsValue,
+    questions: Map[String, Question],
+    model: String
+  ): AsyncCall[SystemOneResponse] =
+    underlying
+      .systemOneCall(state, questions, model)
+      .retryOnFailure(
+        Some("SystemOne call failed"),
+        log,
+        isRetryable = retryable,
+        includeExceptionMessage = includeExceptionMessage
+      )
+
+  override def listModelsCall: AsyncCall[Seq[ModelMetadata]] =
+    underlying.listModelsCall.retryOnFailure(
       Some("ListModels call failed"),
       log,
       isRetryable = retryable,

@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.anthropic.domain.{
   BatchInferenceJob,
   BatchInferenceJobStatus,
@@ -44,7 +46,23 @@ trait AnthropicBedrockBatchInferenceService extends CloseableService {
     settings: CreateBatchInferenceJobSettings
   ): Future[BatchInferenceJob]
 
+  /**
+   * `createBatchInferenceJob` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createBatchInferenceJobCall(
+    settings: CreateBatchInferenceJobSettings
+  ): AsyncCall[BatchInferenceJob] =
+    AsyncCall.future(createBatchInferenceJob(settings))
+
   def getBatchInferenceJob(jobIdentifier: String): Future[BatchInferenceJob]
+
+  /**
+   * `getBatchInferenceJob` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getBatchInferenceJobCall(jobIdentifier: String): AsyncCall[BatchInferenceJob] =
+    AsyncCall.future(getBatchInferenceJob(jobIdentifier))
 
   def listBatchInferenceJobs(
     maxResults: Option[Int] = None,
@@ -53,5 +71,24 @@ trait AnthropicBedrockBatchInferenceService extends CloseableService {
     nameContains: Option[String] = None
   ): Future[ListBatchInferenceJobsResponse]
 
+  /**
+   * `listBatchInferenceJobs` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listBatchInferenceJobsCall(
+    maxResults: Option[Int] = None,
+    nextToken: Option[String] = None,
+    statusEquals: Option[BatchInferenceJobStatus] = None,
+    nameContains: Option[String] = None
+  ): AsyncCall[ListBatchInferenceJobsResponse] =
+    AsyncCall.future(listBatchInferenceJobs(maxResults, nextToken, statusEquals, nameContains))
+
   def stopBatchInferenceJob(jobIdentifier: String): Future[Unit]
+
+  /**
+   * `stopBatchInferenceJob` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def stopBatchInferenceJobCall(jobIdentifier: String): AsyncCall[Unit] =
+    AsyncCall.future(stopBatchInferenceJob(jobIdentifier))
 }

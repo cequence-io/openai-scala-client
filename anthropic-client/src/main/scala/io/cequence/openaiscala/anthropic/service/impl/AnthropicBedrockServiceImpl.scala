@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.service.{PathSegment, StreamingConsts}
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import io.cequence.openaiscala.anthropic.domain.{
@@ -115,40 +117,47 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
   override def createMessage(
     messages: Seq[Message],
     settings: AnthropicCreateMessageSettings
-  ): Future[CreateMessageResponse] = PathSegment.inFuture {
-    val bedrockSettings = relocateOutputFormatToOutputConfig(settings)
-    val coreBodyParams =
-      createBodyParamsForMessageCreation(
-        messages,
-        bedrockSettings,
-        stream = None,
-        ignoreModel = true,
-        ignoreOutputFormat = true
+  ): Future[CreateMessageResponse] =
+    createMessageCall(messages, settings).toFuture
+
+  override def createMessageCall(
+    messages: Seq[Message],
+    settings: AnthropicCreateMessageSettings
+  ): AsyncCall[CreateMessageResponse] =
+    AsyncCall.defer {
+      val bedrockSettings = relocateOutputFormatToOutputConfig(settings)
+      val coreBodyParams =
+        createBodyParamsForMessageCreation(
+          messages,
+          bedrockSettings,
+          stream = None,
+          ignoreModel = true,
+          ignoreOutputFormat = true
+        )
+      val bodyParams =
+        coreBodyParams :+ (Param.anthropic_version -> Some(JsString(bedrockAnthropicVersion)))
+
+      val jsBodyObject = toJsBodyObject(paramTuplesToStrings(bodyParams))
+      val endpoint = invokeEndpoint(settings.model)
+      val signingEndpoint = invokeSigningEndpoint(settings.model)
+
+      val extraSignatureHeaders = createSignatureHeaders(
+        "POST",
+        createURL(Some(signingEndpoint)),
+        headers = requestContext.authHeaders,
+        jsBodyObject
       )
-    val bodyParams =
-      coreBodyParams :+ (Param.anthropic_version -> Some(JsString(bedrockAnthropicVersion)))
 
-    val jsBodyObject = toJsBodyObject(paramTuplesToStrings(bodyParams))
-    val endpoint = invokeEndpoint(settings.model)
-    val signingEndpoint = invokeSigningEndpoint(settings.model)
+      val extraSkillsHeaders = if (settings.container.isDefined) skillHeaders else Nil
 
-    val extraSignatureHeaders = createSignatureHeaders(
-      "POST",
-      createURL(Some(signingEndpoint)),
-      headers = requestContext.authHeaders,
-      jsBodyObject
-    )
-
-    val extraSkillsHeaders = if (settings.container.isDefined) skillHeaders else Nil
-
-    execPOST(
-      endpoint,
-      bodyParams = bodyParams,
-      extraHeaders = extraSignatureHeaders ++ extraSkillsHeaders
-    ).map(
-      _.asSafeJson[CreateMessageResponse]
-    )
-  }
+      execPOSTCall(
+        endpoint,
+        bodyParams = bodyParams,
+        extraHeaders = extraSignatureHeaders ++ extraSkillsHeaders
+      ).map(
+        _.asSafeJson[CreateMessageResponse]
+      )
+    }
 
   private def streamMessageEvents(
     messages: Seq[Message],
@@ -265,98 +274,200 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     displayTitle: Option[String],
     files: Seq[(File, String)]
   ): Future[Skill] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    createSkillCall(displayTitle, files).toFuture
+
+  override def createSkillCall(
+    displayTitle: Option[String],
+    files: Seq[(File, String)]
+  ): AsyncCall[Skill] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def listSkills(
     page: Option[String],
     limit: Option[Int],
     source: Option[SkillSource]
   ): Future[ListSkillsResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    listSkillsCall(page, limit, source).toFuture
+
+  override def listSkillsCall(
+    page: Option[String],
+    limit: Option[Int],
+    source: Option[SkillSource]
+  ): AsyncCall[ListSkillsResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def getSkill(skillId: String): Future[Skill] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    getSkillCall(skillId).toFuture
+
+  override def getSkillCall(
+    skillId: String
+  ): AsyncCall[Skill] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def deleteSkill(skillId: String): Future[DeleteSkillResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    deleteSkillCall(skillId).toFuture
+
+  override def deleteSkillCall(
+    skillId: String
+  ): AsyncCall[DeleteSkillResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def createSkillVersion(
     skillId: String,
     files: Seq[(File, String)]
   ): Future[SkillVersion] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    createSkillVersionCall(skillId, files).toFuture
+
+  override def createSkillVersionCall(
+    skillId: String,
+    files: Seq[(File, String)]
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def listSkillVersions(
     skillId: String,
     page: Option[String],
     limit: Option[Int]
   ): Future[ListSkillVersionsResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    listSkillVersionsCall(skillId, page, limit).toFuture
+
+  override def listSkillVersionsCall(
+    skillId: String,
+    page: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[ListSkillVersionsResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def getSkillVersion(
     skillId: String,
     version: String
   ): Future[SkillVersion] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    getSkillVersionCall(skillId, version).toFuture
+
+  override def getSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[SkillVersion] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def deleteSkillVersion(
     skillId: String,
     version: String
   ): Future[DeleteSkillVersionResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
-    )
+    deleteSkillVersionCall(skillId, version).toFuture
+
+  override def deleteSkillVersionCall(
+    skillId: String,
+    version: String
+  ): AsyncCall[DeleteSkillVersionResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Skills API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def createFile(
     file: File,
     filename: Option[String] = None
   ): Future[FileMetadata] =
-    Future.failed(
-      new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
-    )
+    createFileCall(file, filename).toFuture
+
+  override def createFileCall(
+    file: File,
+    filename: Option[String]
+  ): AsyncCall[FileMetadata] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def listFiles(
     beforeId: Option[String] = None,
     afterId: Option[String] = None,
     limit: Option[Int] = None
   ): Future[FileListResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
-    )
+    listFilesCall(beforeId, afterId, limit).toFuture
+
+  override def listFilesCall(
+    beforeId: Option[String],
+    afterId: Option[String],
+    limit: Option[Int]
+  ): AsyncCall[FileListResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def getFileMetadata(fileId: String): Future[Option[FileMetadata]] =
-    Future.failed(
-      new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
-    )
+    getFileMetadataCall(fileId).toFuture
+
+  override def getFileMetadataCall(
+    fileId: String
+  ): AsyncCall[Option[FileMetadata]] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def downloadFile(fileId: String): Future[Option[AsyncStream[Bytes]]] =
-    Future.failed(
-      new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
-    )
+    downloadFileCall(fileId).toFuture
+
+  override def downloadFileCall(
+    fileId: String
+  ): AsyncCall[Option[AsyncStream[Bytes]]] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
+      )
+    }
 
   override def deleteFile(fileId: String): Future[FileDeleteResponse] =
-    Future.failed(
-      new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
-    )
+    deleteFileCall(fileId).toFuture
+
+  override def deleteFileCall(
+    fileId: String
+  ): AsyncCall[FileDeleteResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new UnsupportedOperationException("Files API is not supported in Anthropic Bedrock")
+      )
+    }
 
   // Message Batches — not available on Bedrock (use Bedrock's own batch inference instead)
 
-  private def messageBatchesUnsupported[T]: Future[T] =
-    Future.failed(
+  private def messageBatchesUnsupported[T]: AsyncCall[T] =
+    AsyncCall.failed(
       new UnsupportedOperationException(
         "Message Batches API is not supported in Anthropic Bedrock"
       )
@@ -364,16 +475,41 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
 
   override def createMessageBatch(
     requests: Seq[MessageBatchRequest]
-  ): Future[MessageBatch] = messageBatchesUnsupported
+  ): Future[MessageBatch] =
+    createMessageBatchCall(requests).toFuture
+
+  override def createMessageBatchCall(
+    requests: Seq[MessageBatchRequest]
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   override def getMessageBatch(batchId: String): Future[MessageBatch] =
-    messageBatchesUnsupported
+    getMessageBatchCall(batchId).toFuture
+
+  override def getMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   override def listMessageBatches(
     limit: Option[Int],
     beforeId: Option[String],
     afterId: Option[String]
-  ): Future[ListMessageBatchesResponse] = messageBatchesUnsupported
+  ): Future[ListMessageBatchesResponse] =
+    listMessageBatchesCall(limit, beforeId, afterId).toFuture
+
+  override def listMessageBatchesCall(
+    limit: Option[Int],
+    beforeId: Option[String],
+    afterId: Option[String]
+  ): AsyncCall[ListMessageBatchesResponse] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   override def streamMessageBatchResults(
     batchId: String
@@ -386,19 +522,42 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
 
   override def retrieveMessageBatchResults(
     batchId: String
-  ): Future[Seq[MessageBatchIndividualResponse]] = messageBatchesUnsupported
+  ): Future[Seq[MessageBatchIndividualResponse]] =
+    retrieveMessageBatchResultsCall(batchId).toFuture
+
+  override def retrieveMessageBatchResultsCall(
+    batchId: String
+  ): AsyncCall[Seq[MessageBatchIndividualResponse]] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   override def cancelMessageBatch(batchId: String): Future[MessageBatch] =
-    messageBatchesUnsupported
+    cancelMessageBatchCall(batchId).toFuture
+
+  override def cancelMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatch] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   override def deleteMessageBatch(
     batchId: String
-  ): Future[MessageBatchDeleteResponse] = messageBatchesUnsupported
+  ): Future[MessageBatchDeleteResponse] =
+    deleteMessageBatchCall(batchId).toFuture
+
+  override def deleteMessageBatchCall(
+    batchId: String
+  ): AsyncCall[MessageBatchDeleteResponse] =
+    AsyncCall.defer {
+      messageBatchesUnsupported
+    }
 
   // Managed Agents — not available on Bedrock
 
-  private def managedAgentsUnsupported[T]: Future[T] =
-    Future.failed(
+  private def managedAgentsUnsupported[T]: AsyncCall[T] =
+    AsyncCall.failed(
       new UnsupportedOperationException(
         "Managed Agents API is not supported in Anthropic Bedrock"
       )
@@ -406,7 +565,15 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
 
   override def createAgent(
     settings: AnthropicCreateAgentSettings
-  ): Future[Agent] = managedAgentsUnsupported
+  ): Future[Agent] =
+    createAgentCall(settings).toFuture
+
+  override def createAgentCall(
+    settings: AnthropicCreateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listAgents(
     limit: Option[Int],
@@ -414,102 +581,286 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     createdAtGte: Option[String],
     createdAtLte: Option[String],
     includeArchived: Option[Boolean]
-  ): Future[PagedResponse[Agent]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Agent]] =
+    listAgentsCall(limit, page, createdAtGte, createdAtLte, includeArchived).toFuture
+
+  override def listAgentsCall(
+    limit: Option[Int],
+    page: Option[String],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    includeArchived: Option[Boolean]
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getAgent(
     agentId: String,
     version: Option[Int]
-  ): Future[Agent] = managedAgentsUnsupported
+  ): Future[Agent] =
+    getAgentCall(agentId, version).toFuture
+
+  override def getAgentCall(
+    agentId: String,
+    version: Option[Int]
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateAgent(
     agentId: String,
     settings: AnthropicUpdateAgentSettings
-  ): Future[Agent] = managedAgentsUnsupported
+  ): Future[Agent] =
+    updateAgentCall(agentId, settings).toFuture
 
-  override def archiveAgent(agentId: String): Future[Agent] = managedAgentsUnsupported
+  override def updateAgentCall(
+    agentId: String,
+    settings: AnthropicUpdateAgentSettings
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
+
+  override def archiveAgent(agentId: String): Future[Agent] =
+    archiveAgentCall(agentId).toFuture
+
+  override def archiveAgentCall(
+    agentId: String
+  ): AsyncCall[Agent] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listAgentVersions(
     agentId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Agent]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Agent]] =
+    listAgentVersionsCall(agentId, limit, page).toFuture
+
+  override def listAgentVersionsCall(
+    agentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Agent]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createEnvironment(
     settings: AnthropicCreateEnvironmentSettings
-  ): Future[Environment] = managedAgentsUnsupported
+  ): Future[Environment] =
+    createEnvironmentCall(settings).toFuture
+
+  override def createEnvironmentCall(
+    settings: AnthropicCreateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listEnvironments(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Environment]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Environment]] =
+    listEnvironmentsCall(includeArchived, limit, page).toFuture
+
+  override def listEnvironmentsCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Environment]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getEnvironment(environmentId: String): Future[Environment] =
-    managedAgentsUnsupported
+    getEnvironmentCall(environmentId).toFuture
+
+  override def getEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateEnvironment(
     environmentId: String,
     settings: AnthropicUpdateEnvironmentSettings
-  ): Future[Environment] = managedAgentsUnsupported
+  ): Future[Environment] =
+    updateEnvironmentCall(environmentId, settings).toFuture
+
+  override def updateEnvironmentCall(
+    environmentId: String,
+    settings: AnthropicUpdateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteEnvironment(
     environmentId: String
-  ): Future[EnvironmentDeleteResponse] = managedAgentsUnsupported
+  ): Future[EnvironmentDeleteResponse] =
+    deleteEnvironmentCall(environmentId).toFuture
+
+  override def deleteEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[EnvironmentDeleteResponse] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def archiveEnvironment(environmentId: String): Future[Environment] =
-    managedAgentsUnsupported
+    archiveEnvironmentCall(environmentId).toFuture
+
+  override def archiveEnvironmentCall(
+    environmentId: String
+  ): AsyncCall[Environment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listWork(
     environmentId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[SelfHostedWork]] = managedAgentsUnsupported
+  ): Future[PagedResponse[SelfHostedWork]] =
+    listWorkCall(environmentId, limit, page).toFuture
+
+  override def listWorkCall(
+    environmentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SelfHostedWork]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getWork(
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork] =
-    managedAgentsUnsupported
+    getWorkCall(environmentId, workId).toFuture
+
+  override def getWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def pollWork(
     environmentId: String,
     blockMs: Option[Int],
     reclaimOlderThanMs: Option[Int],
     workerId: Option[String]
-  ): Future[SelfHostedWork] = managedAgentsUnsupported
+  ): Future[SelfHostedWork] =
+    pollWorkCall(environmentId, blockMs, reclaimOlderThanMs, workerId).toFuture
+
+  override def pollWorkCall(
+    environmentId: String,
+    blockMs: Option[Int],
+    reclaimOlderThanMs: Option[Int],
+    workerId: Option[String]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def acknowledgeWork(
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork] =
-    managedAgentsUnsupported
+    acknowledgeWorkCall(environmentId, workId).toFuture
+
+  override def acknowledgeWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def recordWorkHeartbeat(
     environmentId: String,
     workId: String,
     desiredTtlSeconds: Option[Int],
     expectedLastHeartbeat: Option[String]
-  ): Future[WorkHeartbeatResponse] = managedAgentsUnsupported
+  ): Future[WorkHeartbeatResponse] =
+    recordWorkHeartbeatCall(
+      environmentId,
+      workId,
+      desiredTtlSeconds,
+      expectedLastHeartbeat
+    ).toFuture
+
+  override def recordWorkHeartbeatCall(
+    environmentId: String,
+    workId: String,
+    desiredTtlSeconds: Option[Int],
+    expectedLastHeartbeat: Option[String]
+  ): AsyncCall[WorkHeartbeatResponse] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def stopWork(
     environmentId: String,
     workId: String,
     force: Option[Boolean]
   ): Future[SelfHostedWork] =
-    managedAgentsUnsupported
+    stopWorkCall(environmentId, workId, force).toFuture
+
+  override def stopWorkCall(
+    environmentId: String,
+    workId: String,
+    force: Option[Boolean]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateWork(
     environmentId: String,
     workId: String,
     metadata: Map[String, Option[String]]
-  ): Future[SelfHostedWork] = managedAgentsUnsupported
+  ): Future[SelfHostedWork] =
+    updateWorkCall(environmentId, workId, metadata).toFuture
+
+  override def updateWorkCall(
+    environmentId: String,
+    workId: String,
+    metadata: Map[String, Option[String]]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getWorkQueueStats(environmentId: String): Future[WorkQueueStats] =
-    managedAgentsUnsupported
+    getWorkQueueStatsCall(environmentId).toFuture
+
+  override def getWorkQueueStatsCall(
+    environmentId: String
+  ): AsyncCall[WorkQueueStats] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createSession(
     settings: AnthropicCreateSessionSettings
-  ): Future[Session] = managedAgentsUnsupported
+  ): Future[Session] =
+    createSessionCall(settings).toFuture
+
+  override def createSessionCall(
+    settings: AnthropicCreateSessionSettings
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listSessions(
     agentId: Option[String],
@@ -523,30 +874,111 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Session]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Session]] =
+    listSessionsCall(
+      agentId,
+      agentVersion,
+      deploymentId,
+      memoryStoreId,
+      statuses,
+      createdAtGte,
+      createdAtLte,
+      order,
+      includeArchived,
+      limit,
+      page
+    ).toFuture
 
-  override def getSession(sessionId: String): Future[Session] = managedAgentsUnsupported
+  override def listSessionsCall(
+    agentId: Option[String],
+    agentVersion: Option[Int],
+    deploymentId: Option[String],
+    memoryStoreId: Option[String],
+    statuses: Seq[SessionStatus],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    order: Option[String],
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Session]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
+
+  override def getSession(sessionId: String): Future[Session] =
+    getSessionCall(sessionId).toFuture
+
+  override def getSessionCall(
+    sessionId: String
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateSession(
     sessionId: String,
     settings: AnthropicUpdateSessionSettings
-  ): Future[Session] = managedAgentsUnsupported
+  ): Future[Session] =
+    updateSessionCall(sessionId, settings).toFuture
+
+  override def updateSessionCall(
+    sessionId: String,
+    settings: AnthropicUpdateSessionSettings
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteSession(sessionId: String): Future[SessionDeleteResponse] =
-    managedAgentsUnsupported
+    deleteSessionCall(sessionId).toFuture
 
-  override def archiveSession(sessionId: String): Future[Session] = managedAgentsUnsupported
+  override def deleteSessionCall(
+    sessionId: String
+  ): AsyncCall[SessionDeleteResponse] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
+
+  override def archiveSession(sessionId: String): Future[Session] =
+    archiveSessionCall(sessionId).toFuture
+
+  override def archiveSessionCall(
+    sessionId: String
+  ): AsyncCall[Session] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def sendSessionEvents(
     sessionId: String,
     events: Seq[SessionEvent]
-  ): Future[Unit] = managedAgentsUnsupported
+  ): Future[Unit] =
+    sendSessionEventsCall(sessionId, events).toFuture
+
+  override def sendSessionEventsCall(
+    sessionId: String,
+    events: Seq[SessionEvent]
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listSessionEvents(
     sessionId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[SessionEventEnvelope]] = managedAgentsUnsupported
+  ): Future[PagedResponse[SessionEventEnvelope]] =
+    listSessionEventsCall(sessionId, limit, page).toFuture
+
+  override def listSessionEventsCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionEventEnvelope]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def streamSessionEvents(
     sessionId: String
@@ -559,54 +991,145 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
 
   override def subscribeSessionEvents(
     sessionId: String
-  ): Future[AsyncStream[SessionEventEnvelope]] = managedAgentsUnsupported
+  ): Future[AsyncStream[SessionEventEnvelope]] =
+    subscribeSessionEventsCall(sessionId).toFuture
+
+  override def subscribeSessionEventsCall(
+    sessionId: String
+  ): AsyncCall[AsyncStream[SessionEventEnvelope]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def addSessionResource(
     sessionId: String,
     resource: SessionResource
-  ): Future[SessionResource] = managedAgentsUnsupported
+  ): Future[SessionResource] =
+    addSessionResourceCall(sessionId, resource).toFuture
+
+  override def addSessionResourceCall(
+    sessionId: String,
+    resource: SessionResource
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listSessionResources(
     sessionId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[SessionResource]] = managedAgentsUnsupported
+  ): Future[PagedResponse[SessionResource]] =
+    listSessionResourcesCall(sessionId, limit, page).toFuture
+
+  override def listSessionResourcesCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionResource]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getSessionResource(
     sessionId: String,
     resourceId: String
-  ): Future[SessionResource] = managedAgentsUnsupported
+  ): Future[SessionResource] =
+    getSessionResourceCall(sessionId, resourceId).toFuture
+
+  override def getSessionResourceCall(
+    sessionId: String,
+    resourceId: String
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateSessionResource(
     sessionId: String,
     resourceId: String,
     authorizationToken: String
-  ): Future[SessionResource] = managedAgentsUnsupported
+  ): Future[SessionResource] =
+    updateSessionResourceCall(sessionId, resourceId, authorizationToken).toFuture
+
+  override def updateSessionResourceCall(
+    sessionId: String,
+    resourceId: String,
+    authorizationToken: String
+  ): AsyncCall[SessionResource] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteSessionResource(
     sessionId: String,
     resourceId: String
-  ): Future[Unit] = managedAgentsUnsupported
+  ): Future[Unit] =
+    deleteSessionResourceCall(sessionId, resourceId).toFuture
+
+  override def deleteSessionResourceCall(
+    sessionId: String,
+    resourceId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listSessionThreads(
     sessionId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[SessionThread]] = managedAgentsUnsupported
+  ): Future[PagedResponse[SessionThread]] =
+    listSessionThreadsCall(sessionId, limit, page).toFuture
+
+  override def listSessionThreadsCall(
+    sessionId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[SessionThread]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getSessionThread(
     sessionId: String,
     threadId: String
-  ): Future[SessionThread] = managedAgentsUnsupported
+  ): Future[SessionThread] =
+    getSessionThreadCall(sessionId, threadId).toFuture
+
+  override def getSessionThreadCall(
+    sessionId: String,
+    threadId: String
+  ): AsyncCall[SessionThread] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def archiveSessionThread(
     sessionId: String,
     threadId: String
-  ): Future[SessionThread] = managedAgentsUnsupported
+  ): Future[SessionThread] =
+    archiveSessionThreadCall(sessionId, threadId).toFuture
+
+  override def archiveSessionThreadCall(
+    sessionId: String,
+    threadId: String
+  ): AsyncCall[SessionThread] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createDeployment(
     settings: AnthropicCreateDeploymentSettings
-  ): Future[Deployment] = managedAgentsUnsupported
+  ): Future[Deployment] =
+    createDeploymentCall(settings).toFuture
+
+  override def createDeploymentCall(
+    settings: AnthropicCreateDeploymentSettings
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listDeployments(
     agentId: Option[String],
@@ -616,121 +1139,371 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Deployment]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Deployment]] =
+    listDeploymentsCall(
+      agentId,
+      status,
+      createdAtGte,
+      createdAtLte,
+      includeArchived,
+      limit,
+      page
+    ).toFuture
+
+  override def listDeploymentsCall(
+    agentId: Option[String],
+    status: Option[String],
+    createdAtGte: Option[String],
+    createdAtLte: Option[String],
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Deployment]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getDeployment(deploymentId: String): Future[Deployment] =
-    managedAgentsUnsupported
+    getDeploymentCall(deploymentId).toFuture
+
+  override def getDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateDeployment(
     deploymentId: String,
     settings: AnthropicUpdateDeploymentSettings
-  ): Future[Deployment] = managedAgentsUnsupported
+  ): Future[Deployment] =
+    updateDeploymentCall(deploymentId, settings).toFuture
+
+  override def updateDeploymentCall(
+    deploymentId: String,
+    settings: AnthropicUpdateDeploymentSettings
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def archiveDeployment(deploymentId: String): Future[Deployment] =
-    managedAgentsUnsupported
+    archiveDeploymentCall(deploymentId).toFuture
+
+  override def archiveDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def pauseDeployment(deploymentId: String): Future[Deployment] =
-    managedAgentsUnsupported
+    pauseDeploymentCall(deploymentId).toFuture
+
+  override def pauseDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def unpauseDeployment(deploymentId: String): Future[Deployment] =
-    managedAgentsUnsupported
+    unpauseDeploymentCall(deploymentId).toFuture
+
+  override def unpauseDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[Deployment] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def runDeployment(deploymentId: String): Future[DeploymentRun] =
-    managedAgentsUnsupported
+    runDeploymentCall(deploymentId).toFuture
+
+  override def runDeploymentCall(
+    deploymentId: String
+  ): AsyncCall[DeploymentRun] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listDeploymentRuns(
     deploymentId: String,
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[DeploymentRun]] = managedAgentsUnsupported
+  ): Future[PagedResponse[DeploymentRun]] =
+    listDeploymentRunsCall(deploymentId, limit, page).toFuture
+
+  override def listDeploymentRunsCall(
+    deploymentId: String,
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[DeploymentRun]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createVault(settings: AnthropicCreateVaultSettings): Future[Vault] =
-    managedAgentsUnsupported
+    createVaultCall(settings).toFuture
+
+  override def createVaultCall(
+    settings: AnthropicCreateVaultSettings
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listVaults(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Vault]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Vault]] =
+    listVaultsCall(includeArchived, limit, page).toFuture
 
-  override def getVault(vaultId: String): Future[Vault] = managedAgentsUnsupported
+  override def listVaultsCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Vault]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
+
+  override def getVault(vaultId: String): Future[Vault] =
+    getVaultCall(vaultId).toFuture
+
+  override def getVaultCall(
+    vaultId: String
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateVault(
     vaultId: String,
     settings: AnthropicUpdateVaultSettings
-  ): Future[Vault] = managedAgentsUnsupported
+  ): Future[Vault] =
+    updateVaultCall(vaultId, settings).toFuture
 
-  override def deleteVault(vaultId: String): Future[Unit] = managedAgentsUnsupported
+  override def updateVaultCall(
+    vaultId: String,
+    settings: AnthropicUpdateVaultSettings
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
-  override def archiveVault(vaultId: String): Future[Vault] = managedAgentsUnsupported
+  override def deleteVault(vaultId: String): Future[Unit] =
+    deleteVaultCall(vaultId).toFuture
+
+  override def deleteVaultCall(
+    vaultId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
+
+  override def archiveVault(vaultId: String): Future[Vault] =
+    archiveVaultCall(vaultId).toFuture
+
+  override def archiveVaultCall(
+    vaultId: String
+  ): AsyncCall[Vault] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createCredential(
     vaultId: String,
     settings: AnthropicCreateCredentialSettings
-  ): Future[Credential] = managedAgentsUnsupported
+  ): Future[Credential] =
+    createCredentialCall(vaultId, settings).toFuture
+
+  override def createCredentialCall(
+    vaultId: String,
+    settings: AnthropicCreateCredentialSettings
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listCredentials(
     vaultId: String,
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[Credential]] = managedAgentsUnsupported
+  ): Future[PagedResponse[Credential]] =
+    listCredentialsCall(vaultId, includeArchived, limit, page).toFuture
+
+  override def listCredentialsCall(
+    vaultId: String,
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[Credential]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getCredential(
     vaultId: String,
     credentialId: String
-  ): Future[Credential] = managedAgentsUnsupported
+  ): Future[Credential] =
+    getCredentialCall(vaultId, credentialId).toFuture
+
+  override def getCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateCredential(
     vaultId: String,
     credentialId: String,
     settings: AnthropicUpdateCredentialSettings
-  ): Future[Credential] = managedAgentsUnsupported
+  ): Future[Credential] =
+    updateCredentialCall(vaultId, credentialId, settings).toFuture
+
+  override def updateCredentialCall(
+    vaultId: String,
+    credentialId: String,
+    settings: AnthropicUpdateCredentialSettings
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteCredential(
     vaultId: String,
     credentialId: String
-  ): Future[Unit] = managedAgentsUnsupported
+  ): Future[Unit] =
+    deleteCredentialCall(vaultId, credentialId).toFuture
+
+  override def deleteCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def archiveCredential(
     vaultId: String,
     credentialId: String
-  ): Future[Credential] = managedAgentsUnsupported
+  ): Future[Credential] =
+    archiveCredentialCall(vaultId, credentialId).toFuture
+
+  override def archiveCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[Credential] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def mcpOAuthValidateCredential(
     vaultId: String,
     credentialId: String
-  ): Future[JsObject] = managedAgentsUnsupported
+  ): Future[JsObject] =
+    mcpOAuthValidateCredentialCall(vaultId, credentialId).toFuture
+
+  override def mcpOAuthValidateCredentialCall(
+    vaultId: String,
+    credentialId: String
+  ): AsyncCall[JsObject] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createMemoryStore(
     settings: AnthropicCreateMemoryStoreSettings
-  ): Future[MemoryStore] = managedAgentsUnsupported
+  ): Future[MemoryStore] =
+    createMemoryStoreCall(settings).toFuture
+
+  override def createMemoryStoreCall(
+    settings: AnthropicCreateMemoryStoreSettings
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listMemoryStores(
     includeArchived: Option[Boolean],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[MemoryStore]] = managedAgentsUnsupported
+  ): Future[PagedResponse[MemoryStore]] =
+    listMemoryStoresCall(includeArchived, limit, page).toFuture
+
+  override def listMemoryStoresCall(
+    includeArchived: Option[Boolean],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryStore]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getMemoryStore(memoryStoreId: String): Future[MemoryStore] =
-    managedAgentsUnsupported
+    getMemoryStoreCall(memoryStoreId).toFuture
+
+  override def getMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateMemoryStore(
     memoryStoreId: String,
     settings: AnthropicUpdateMemoryStoreSettings
-  ): Future[MemoryStore] = managedAgentsUnsupported
+  ): Future[MemoryStore] =
+    updateMemoryStoreCall(memoryStoreId, settings).toFuture
+
+  override def updateMemoryStoreCall(
+    memoryStoreId: String,
+    settings: AnthropicUpdateMemoryStoreSettings
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteMemoryStore(memoryStoreId: String): Future[Unit] =
-    managedAgentsUnsupported
+    deleteMemoryStoreCall(memoryStoreId).toFuture
+
+  override def deleteMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def archiveMemoryStore(memoryStoreId: String): Future[MemoryStore] =
-    managedAgentsUnsupported
+    archiveMemoryStoreCall(memoryStoreId).toFuture
+
+  override def archiveMemoryStoreCall(
+    memoryStoreId: String
+  ): AsyncCall[MemoryStore] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def createMemory(
     memoryStoreId: String,
     path: String,
     content: String
-  ): Future[Memory] = managedAgentsUnsupported
+  ): Future[Memory] =
+    createMemoryCall(memoryStoreId, path, content).toFuture
+
+  override def createMemoryCall(
+    memoryStoreId: String,
+    path: String,
+    content: String
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listMemories(
     memoryStoreId: String,
@@ -741,13 +1514,47 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     order: Option[String],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[MemoryEntry]] = managedAgentsUnsupported
+  ): Future[PagedResponse[MemoryEntry]] =
+    listMemoriesCall(
+      memoryStoreId,
+      pathPrefix,
+      depth,
+      view,
+      orderBy,
+      order,
+      limit,
+      page
+    ).toFuture
+
+  override def listMemoriesCall(
+    memoryStoreId: String,
+    pathPrefix: Option[String],
+    depth: Option[Int],
+    view: Option[MemoryView],
+    orderBy: Option[String],
+    order: Option[String],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryEntry]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getMemory(
     memoryStoreId: String,
     memoryId: String,
     view: Option[MemoryView]
-  ): Future[Memory] = managedAgentsUnsupported
+  ): Future[Memory] =
+    getMemoryCall(memoryStoreId, memoryId, view).toFuture
+
+  override def getMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    view: Option[MemoryView]
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def updateMemory(
     memoryStoreId: String,
@@ -755,13 +1562,35 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     content: Option[String],
     path: Option[String],
     expectedContentSha256: Option[String]
-  ): Future[Memory] = managedAgentsUnsupported
+  ): Future[Memory] =
+    updateMemoryCall(memoryStoreId, memoryId, content, path, expectedContentSha256).toFuture
+
+  override def updateMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    content: Option[String],
+    path: Option[String],
+    expectedContentSha256: Option[String]
+  ): AsyncCall[Memory] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def deleteMemory(
     memoryStoreId: String,
     memoryId: String,
     expectedContentSha256: Option[String]
-  ): Future[Unit] = managedAgentsUnsupported
+  ): Future[Unit] =
+    deleteMemoryCall(memoryStoreId, memoryId, expectedContentSha256).toFuture
+
+  override def deleteMemoryCall(
+    memoryStoreId: String,
+    memoryId: String,
+    expectedContentSha256: Option[String]
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def listMemoryVersions(
     memoryStoreId: String,
@@ -769,17 +1598,47 @@ private[service] trait AnthropicBedrockServiceImpl extends Anthropic with Bedroc
     operation: Option[MemoryVersionOperation],
     limit: Option[Int],
     page: Option[String]
-  ): Future[PagedResponse[MemoryVersion]] = managedAgentsUnsupported
+  ): Future[PagedResponse[MemoryVersion]] =
+    listMemoryVersionsCall(memoryStoreId, memoryId, operation, limit, page).toFuture
+
+  override def listMemoryVersionsCall(
+    memoryStoreId: String,
+    memoryId: Option[String],
+    operation: Option[MemoryVersionOperation],
+    limit: Option[Int],
+    page: Option[String]
+  ): AsyncCall[PagedResponse[MemoryVersion]] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def getMemoryVersion(
     memoryStoreId: String,
     memoryVersionId: String
-  ): Future[MemoryVersion] = managedAgentsUnsupported
+  ): Future[MemoryVersion] =
+    getMemoryVersionCall(memoryStoreId, memoryVersionId).toFuture
+
+  override def getMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   override def redactMemoryVersion(
     memoryStoreId: String,
     memoryVersionId: String
-  ): Future[MemoryVersion] = managedAgentsUnsupported
+  ): Future[MemoryVersion] =
+    redactMemoryVersionCall(memoryStoreId, memoryVersionId).toFuture
+
+  override def redactMemoryVersionCall(
+    memoryStoreId: String,
+    memoryVersionId: String
+  ): AsyncCall[MemoryVersion] =
+    AsyncCall.defer {
+      managedAgentsUnsupported
+    }
 
   def connectionInfo: BedrockConnectionSettings
 }

@@ -1,7 +1,10 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.wsclient.stream.AsyncStream.Step
+import io.cequence.wsclient.stream.Termination
 import com.typesafe.scalalogging.Logger
 import io.cequence.openaiscala.{
   OpenAIScalaClientException,
@@ -62,12 +65,12 @@ import io.cequence.openaiscala.service.{
 import org.slf4j.LoggerFactory
 import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 
-import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicReference}
 import java.{util => ju}
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future, Promise}
-import scala.util.Try
 
 /**
  * OpenAI-compatible chat-completion adapter backed by the Anthropic Managed Agents API.
@@ -145,19 +148,26 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    if (settings.toolApprovalDecisions.nonEmpty)
-      Future.failed(decisionsNeedTypedStream)
-    else {
-      val kickoffEvents = toKickoffEvents(messages)
+    createChatCompletionCall(messages, settings).toFuture
 
-      (
-        for {
-          sessionId <- createTurnSession(messages, settings)
-          accum <- turnEventSource(sessionId, kickoffEvents)
-            .runFold(SessionTurnAccum())(accumulate)
-            .transformWith(result => cleanupSession(sessionId).transform(_ => result))
-        } yield toChatCompletionResponse(sessionId, settings.model, accum)
-      ).recoverWith(repackAsOpenAIException)
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      if (settings.toolApprovalDecisions.nonEmpty)
+        AsyncCall.failed(decisionsNeedTypedStream)
+      else {
+        val kickoffEvents = toKickoffEvents(messages)
+
+        withTurnSession(messages, settings) { sessionId =>
+          // the stream's own fold (on ZIO the ZStream's - interrupting the call ends the turn's
+          // stream, whose termination cancels a subscription still on its way)
+          turnEventSource(sessionId, kickoffEvents)
+            .runFoldCall(SessionTurnAccum())(accumulate)
+            .map(accum => toChatCompletionResponse(sessionId, settings.model, accum))
+        }.mapError(toOpenAIException)
+      }
     }
 
   override def createChatCompletionStreamed(
@@ -167,16 +177,17 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
     if (settings.toolApprovalDecisions.nonEmpty)
       AsyncStream.failed(decisionsNeedTypedStream)
     else
-      // a session per run
-      AsyncStream.futureStream {
-        Future.fromTry(Try(toKickoffEvents(messages))).flatMap { kickoffEvents =>
-          createTurnSession(messages, settings).map { sessionId =>
+      // a session per run - its creation a call ahead of the stream (native on ZIO)
+      AsyncStream.unwrapCall(
+        AsyncCall.defer {
+          val kickoffEvents = toKickoffEvents(messages)
+          createTurnSessionCall(messages, settings).map { sessionId =>
             turnEventSource(sessionId, kickoffEvents)
               .mapConcat(toChunks(sessionId, settings.model, _))
               .onTerminate(_ => cleanupSession(sessionId))
           }
         }
-      }
+      )
 
   private def decisionsNeedTypedStream =
     new OpenAIScalaClientException(
@@ -206,16 +217,17 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
     else {
       val decisions = settings.toolApprovalDecisions
 
-      // (session, events to send, approved/denied calls to report first) - per run
-      def turn: Future[(String, Seq[SessionEvent], Seq[ChatChunk.ToolApprovalRequest])] =
-        if (decisions.nonEmpty)
-          Future.fromTry(Try(resumeTurn(decisions)))
-        else
-          Future
-            .fromTry(Try(toKickoffEvents(messages)))
-            .flatMap(kickoff =>
-              createTurnSession(messages, settings).map(id => (id, kickoff, Nil))
-            )
+      // (session, events to send, approved/denied calls to report first) - per run (a call -
+      // a throw fails it; the session's creation native on ZIO)
+      def turn: AsyncCall[(String, Seq[SessionEvent], Seq[ChatChunk.ToolApprovalRequest])] =
+        AsyncCall.defer {
+          if (decisions.nonEmpty)
+            AsyncCall.successful(resumeTurn(decisions))
+          else {
+            val kickoff = toKickoffEvents(messages)
+            createTurnSessionCall(messages, settings).map(id => (id, kickoff, Nil))
+          }
+        }
 
       def turnStream = turn.map { case (sessionId, events, answered) =>
         // paused: the turn ended waiting for confirmations (set once they are resolved);
@@ -304,7 +316,7 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
         }
       }
 
-      AsyncStream.futureStream(turnStream).mapError(toOpenAIException)
+      AsyncStream.unwrapCall(turnStream).mapError(toOpenAIException)
     }
 
   // the session a set of decisions resumes, their user.tool_confirmation events and the calls
@@ -551,14 +563,16 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
   // Session setup
   // ---------------------------------------------------------------------------
 
-  private def createTurnSession(
+  // a turn's session as calls (since 2.1.0): the session is the service's own call; the
+  // environment and the agent are created once and shared (a cache hit is a plain value)
+  private def createTurnSessionCall(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
-  ): Future[String] =
+  ): AsyncCall[String] =
     for {
-      envId <- resolveEnvironmentId()
-      agentId <- resolveAgentId(settings.model, systemPromptOf(messages))
-      session <- underlying.createSession(
+      envId <- sharedCall(resolveEnvironmentId())
+      agentId <- sharedCall(resolveAgentId(settings.model, systemPromptOf(messages)))
+      session <- underlying.createSessionCall(
         AnthropicCreateSessionSettings(
           agentId = agentId,
           environmentId = envId,
@@ -567,6 +581,50 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
         )
       )
     } yield session.id
+
+  /**
+   * `use` of a new turn session, which is deleted whatever the outcome - a cancelled run too.
+   * The session's creation runs to the end even when the run is cancelled meanwhile (a
+   * `Future`, not interrupted - an aborted creation request could leave a session behind
+   * unseen), and a session the run did not take over is deleted once it exists.
+   */
+  private def withTurnSession[A](
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  )(
+    use: String => AsyncCall[A]
+  ): AsyncCall[A] =
+    AsyncCall.defer {
+      val creation = new AtomicReference[Option[Future[String]]](None)
+      // set by whoever owns the session: the continuation, or the cancelled run's hook
+      val owned = new AtomicBoolean(false)
+
+      AsyncCall.defer {
+        val created = createTurnSessionCall(messages, settings).toFuture
+        creation.set(Some(created))
+        AsyncCall.future(created)
+      }.flatMap { sessionId =>
+        if (owned.compareAndSet(false, true))
+          use(sessionId).guaranteeCase(_ => cleanupSessionCall(sessionId))
+        else
+          AsyncCall.failed(new CancellationException("The call was cancelled."))
+      }.onTerminate {
+        case Termination.Cancelled if owned.compareAndSet(false, true) =>
+          creation.get.foreach(_.foreach(sessionId => cleanupSession(sessionId)))
+        case _ =>
+          ()
+      }
+    }
+
+  // a shared creation (cached across calls) as a call: a completed one is its value
+  private def sharedCall[V](shared: => Future[V]): AsyncCall[V] =
+    AsyncCall.defer {
+      val future = shared
+      future.value match {
+        case Some(scala.util.Success(value)) => AsyncCall.successful(value)
+        case _                               => AsyncCall.future(future)
+      }
+    }
 
   private def resolveEnvironmentId(): Future[String] =
     environmentId
@@ -720,7 +778,7 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
       case TextContent(text) =>
         SessionContentBlock.Text(text)
 
-      case ImageURLContent(url) =>
+      case ImageURLContent(url, _) =>
         if (url.startsWith("data:")) {
           val (mediaType, data) = parseDataUrl(url)
           SessionContentBlock.Image(SessionImageSource.Base64(data, mediaType))
@@ -761,11 +819,7 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
   // Turn execution - session event stream
   // ---------------------------------------------------------------------------
 
-  // the states of a turn's subscription (see turnEventSource)
-  private val SubscriptionWaiting = 0
-  private val SubscriptionOpened = 1
-  private val SubscriptionEnded = 2
-
+  // the failure `sent` gets when a run ended before its subscription opened
   private def notSent(sessionId: String): OpenAIScalaClientException =
     new OpenAIScalaClientException(
       s"The events of managed-agent session '$sessionId' were not sent: the run ended before its event stream was subscribed."
@@ -787,38 +841,29 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
     sent: Promise[Unit] = Promise[Unit](),
     claimed: AtomicBoolean = new AtomicBoolean(false)
   ): AsyncStream[SessionEventEnvelope] =
-    AsyncStream.defer {
-      // the subscription is preflighted - it holds its connection until it is run or
-      // cancelled: one this run never opened (the run ended first) is cancelled on arrival
-      val subscription = new AtomicInteger(SubscriptionWaiting)
-      val subscribed = underlying.subscribeSessionEvents(sessionId)
-
-      AsyncStream
-        .futureStream(
-          subscribed.map { events =>
-            AsyncStream.defer {
-              if (subscription.compareAndSet(SubscriptionWaiting, SubscriptionOpened))
-                events.concurrently { () =>
-                  if (claimed.compareAndSet(false, true)) {
-                    val posted = underlying.sendSessionEvents(sessionId, kickoffEvents)
-                    posted.onComplete(result => sent.tryComplete(result.map(_ => ())))
-                    posted
-                  } else
-                    Future.successful(())
-                }
-              else
-                AsyncStream.empty
-            }
+    // the subscription is preflighted - a call ahead of the stream (native on zio-http, where
+    // interrupting it before it opened aborts it; ws-client cancels one that opens after the
+    // run ended); the kickoff POST goes out once it is open
+    AsyncStream
+      .unwrapCall(
+        underlying.subscribeSessionEventsCall(sessionId).map { events =>
+          events.concurrently { () =>
+            if (claimed.compareAndSet(false, true)) {
+              val posted = underlying.sendSessionEvents(sessionId, kickoffEvents)
+              posted.onComplete(result => sent.tryComplete(result.map(_ => ())))
+              posted
+            } else
+              Future.successful(())
           }
-        )
-        .onTerminate { _ =>
-          if (subscription.getAndSet(SubscriptionEnded) == SubscriptionWaiting)
-            subscribed.foreach(_.run(_ => ()).cancel())
-          if (claimed.compareAndSet(false, true))
-            sent.tryFailure(notSent(sessionId))
-          ()
         }
-    }.takeWhile(envelope => !isTerminal(envelope, confirmed), inclusive = true)
+      )
+      .onTerminate { _ =>
+        // a run that ended before its subscription opened sent nothing
+        if (claimed.compareAndSet(false, true))
+          sent.tryFailure(notSent(sessionId))
+        ()
+      }
+      .takeWhile(envelope => !isTerminal(envelope, confirmed), inclusive = true)
       .stateful(() => false)(
         (
           ended,
@@ -857,6 +902,14 @@ private[service] class OpenAIAnthropicManagedAgentChatCompletionService(
       val eventIds = (raw \ "stop_reason" \ "event_ids").asOpt[Seq[String]].getOrElse(Nil)
       eventIds.nonEmpty && eventIds.forall(confirmed.contains)
     }
+
+  private def cleanupSessionCall(sessionId: String): AsyncCall[Unit] =
+    if (deleteSessionsAfterUse)
+      underlying.deleteSessionCall(sessionId).map(_ => ()).recover { case e =>
+        logger.warn(s"Failed to delete managed-agent session '$sessionId': ${e.getMessage}")
+      }
+    else
+      AsyncCall.successful(())
 
   private def cleanupSession(sessionId: String): Future[Unit] =
     if (deleteSessionsAfterUse)

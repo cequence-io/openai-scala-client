@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.gemini.service.impl
 
+import io.cequence.openaiscala.domain.Models
+
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
@@ -7,7 +9,6 @@ import io.cequence.openaiscala.domain.{
   AssistantToolMessage,
   FunctionCallSpec,
   JsonSchema,
-  NonOpenAIModelId,
   ToolMessage,
   UserMessage
 }
@@ -21,8 +22,9 @@ import io.cequence.openaiscala.gemini.domain.response.{
 import io.cequence.openaiscala.gemini.domain.{Content, Part}
 import io.cequence.openaiscala.gemini.service.GeminiService
 import io.cequence.openaiscala.testkit.StreamSpecSupport
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.mockito.invocation.InvocationOnMock
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -90,7 +92,7 @@ class GeminiThoughtSignaturesSpec
   // a Gemini service answering every request with `first`, then a text, recording the contents
   private class Recording(first: GenerateContentResponse) {
     val requests = mutable.ArrayBuffer.empty[Seq[Content]]
-    val underlying: GeminiService = mock(classOf[GeminiService])
+    val underlying: GeminiService = CallTwinMocks.mockService(classOf[GeminiService])
 
     when(underlying.generateContent(any(), any())).thenAnswer {
       (invocation: InvocationOnMock) =>
@@ -127,7 +129,7 @@ class GeminiThoughtSignaturesSpec
 
     "send a call's own signature back in the next turn - the sync tool path" in {
       val recording = new Recording(response(calls))
-      val settings = CreateChatCompletionSettings(NonOpenAIModelId.gemini_4_argon)
+      val settings = CreateChatCompletionSettings(Models.google.gemini_4_argon)
 
       val first = recording.adapter
         .createChatToolCompletion(Seq(ask), Seq(weather), settings = settings)
@@ -151,7 +153,7 @@ class GeminiThoughtSignaturesSpec
 
     "send a call's own signature back in the next turn - the typed stream" in {
       val recording = new Recording(response(calls))
-      val settings = CreateChatCompletionSettings(NonOpenAIModelId.gemini_3_8_flash)
+      val settings = CreateChatCompletionSettings(Models.google.gemini_3_8_flash)
 
       val chunks = runStream(
         recording.adapter
@@ -186,13 +188,17 @@ class GeminiThoughtSignaturesSpec
 
       for (
         (model, expected) <- Seq(
-          NonOpenAIModelId.gemini_4_argon -> Some(
+          Models.google.gemini_4_argon -> Some(
             OpenAIGeminiChatCompletionService.SkipThoughtSignatureValidator
           ),
-          NonOpenAIModelId.gemini_flash_latest -> Some(
+          Models.google.gemini_flash_latest -> Some(
             OpenAIGeminiChatCompletionService.SkipThoughtSignatureValidator
           ),
-          NonOpenAIModelId.gemini_2_5_flash -> None
+          // Google serves gemini-2.5-flash with gemini-3.5-flash-lite since 2026-12-01
+          "gemini-2.5-flash" -> Some(
+            OpenAIGeminiChatCompletionService.SkipThoughtSignatureValidator
+          ),
+          Models.google.gemini_2_5_flash_lite -> None
         )
       ) withClue(model) {
         val recording = new Recording(response(Seq(Part.Text("ok"))))

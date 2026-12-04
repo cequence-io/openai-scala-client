@@ -48,6 +48,18 @@ private[openaiscala] object ZIOConversions {
   ): A => Future[B] =
     a => Unsafe.unsafe(implicit unsafe => runtime.unsafe.runToFuture(f(a)))
 
+  /**
+   * A ZIO callback as the call callback a call twin takes (since 2.1.0) - native: compiled
+   * with the call, it runs in the calling fiber and is interrupted with it (`runtime` serves a
+   * run outside ZIO only).
+   */
+  def callCallback[A, B](
+    f: A => Task[B]
+  )(
+    runtime: Runtime[Any]
+  ): A => AsyncCall[B] =
+    a => f(a).toAsyncCall(runtime)
+
   /** A stream built with the executing fiber's ExecutionContext (per run). */
   def streamWithEc[A](
     build: ExecutionContext => ZStream[Any, Throwable, A]

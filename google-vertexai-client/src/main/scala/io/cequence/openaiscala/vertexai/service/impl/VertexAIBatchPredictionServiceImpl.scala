@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.vertexai.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import com.google.auth.oauth2.GoogleCredentials
 import io.cequence.openaiscala.vertexai.JsonFormats
 import io.cequence.openaiscala.vertexai.domain.{
@@ -122,6 +124,10 @@ private[service] class VertexAIBatchPredictionServiceImpl(
     with WSClientWithEngine
     with JsonFormats {
 
+  // the calls go to the engine's own calls - native on zio-http (since 2.1.0). Safe: this
+  // service overrides no `execXRich` the calls would bypass
+  override protected def nativeCalls: Boolean = true
+
   override protected type PEP = BatchEndPoint
   override protected type PT = BatchParam
 
@@ -151,56 +157,69 @@ private[service] class VertexAIBatchPredictionServiceImpl(
 
   override def createBatchPredictionJob(
     settings: CreateBatchPredictionJobSettings
-  ): Future[BatchPredictionJob] = {
-    val inputConfigJson = settings.input match {
-      case input: BatchJobInput.Gcs =>
-        Json.obj(
-          "instancesFormat" -> input.instancesFormat,
-          "gcsSource" -> Json.obj("uris" -> JsArray(input.uris.map(JsString)))
+  ): Future[BatchPredictionJob] =
+    createBatchPredictionJobCall(settings).toFuture
+
+  override def createBatchPredictionJobCall(
+    settings: CreateBatchPredictionJobSettings
+  ): AsyncCall[BatchPredictionJob] =
+    AsyncCall.defer {
+      {
+        val inputConfigJson = settings.input match {
+          case input: BatchJobInput.Gcs =>
+            Json.obj(
+              "instancesFormat" -> input.instancesFormat,
+              "gcsSource" -> Json.obj("uris" -> JsArray(input.uris.map(JsString)))
+            )
+          case input: BatchJobInput.BigQuery =>
+            Json.obj(
+              "instancesFormat" -> input.instancesFormat,
+              "bigquerySource" -> Json.obj("inputUri" -> input.inputUri)
+            )
+        }
+
+        val outputConfigJson = settings.output match {
+          case output: BatchJobOutput.Gcs =>
+            Json.obj(
+              "predictionsFormat" -> output.predictionsFormat,
+              "gcsDestination" -> Json.obj("outputUriPrefix" -> output.outputUriPrefix)
+            )
+          case output: BatchJobOutput.BigQuery =>
+            Json.obj(
+              "predictionsFormat" -> output.predictionsFormat,
+              "bigqueryDestination" -> Json.obj("outputUri" -> output.outputUri)
+            )
+        }
+
+        val body = Json.obj(
+          "displayName" -> settings.displayName,
+          "model" -> normalizeModel(settings.model),
+          "inputConfig" -> inputConfigJson,
+          "outputConfig" -> outputConfigJson
+        ) ++ (
+          if (settings.labels.nonEmpty) Json.obj("labels" -> settings.labels)
+          else Json.obj()
         )
-      case input: BatchJobInput.BigQuery =>
-        Json.obj(
-          "instancesFormat" -> input.instancesFormat,
-          "bigquerySource" -> Json.obj("inputUri" -> input.inputUri)
-        )
+
+        execPOSTBodyCall(
+          BatchEndPoint.batchPredictionJobs,
+          body = body
+        ).map(_.asSafeJson[BatchPredictionJob])
+      }
     }
-
-    val outputConfigJson = settings.output match {
-      case output: BatchJobOutput.Gcs =>
-        Json.obj(
-          "predictionsFormat" -> output.predictionsFormat,
-          "gcsDestination" -> Json.obj("outputUriPrefix" -> output.outputUriPrefix)
-        )
-      case output: BatchJobOutput.BigQuery =>
-        Json.obj(
-          "predictionsFormat" -> output.predictionsFormat,
-          "bigqueryDestination" -> Json.obj("outputUri" -> output.outputUri)
-        )
-    }
-
-    val body = Json.obj(
-      "displayName" -> settings.displayName,
-      "model" -> normalizeModel(settings.model),
-      "inputConfig" -> inputConfigJson,
-      "outputConfig" -> outputConfigJson
-    ) ++ (
-      if (settings.labels.nonEmpty) Json.obj("labels" -> settings.labels)
-      else Json.obj()
-    )
-
-    execPOSTBody(
-      BatchEndPoint.batchPredictionJobs,
-      body = body
-    ).map(_.asSafeJson[BatchPredictionJob])
-  }
 
   // a bare model id is expanded to the Google publisher model resource name
   private def normalizeModel(model: String): String =
     if (model.contains("/")) model else s"publishers/google/models/$model"
 
   override def getBatchPredictionJob(jobId: String): Future[BatchPredictionJob] =
-    PathSegment.inFuture {
-      execGET(
+    getBatchPredictionJobCall(jobId).toFuture
+
+  override def getBatchPredictionJobCall(
+    jobId: String
+  ): AsyncCall[BatchPredictionJob] =
+    AsyncCall.defer {
+      execGETCall(
         BatchEndPoint.batchPredictionJob(jobId)
       ).map(_.asSafeJson[BatchPredictionJob])
     }
@@ -210,25 +229,44 @@ private[service] class VertexAIBatchPredictionServiceImpl(
     pageToken: Option[String],
     filter: Option[String]
   ): Future[ListBatchPredictionJobsResponse] =
-    execGET(
-      BatchEndPoint.batchPredictionJobs,
-      params = Seq(
-        BatchParam.pageSize -> pageSize,
-        BatchParam.pageToken -> pageToken,
-        BatchParam.filter -> filter
-      )
-    ).map(_.asSafeJson[ListBatchPredictionJobsResponse])
+    listBatchPredictionJobsCall(pageSize, pageToken, filter).toFuture
+
+  override def listBatchPredictionJobsCall(
+    pageSize: Option[Int],
+    pageToken: Option[String],
+    filter: Option[String]
+  ): AsyncCall[ListBatchPredictionJobsResponse] =
+    AsyncCall.defer {
+      execGETCall(
+        BatchEndPoint.batchPredictionJobs,
+        params = Seq(
+          BatchParam.pageSize -> pageSize,
+          BatchParam.pageToken -> pageToken,
+          BatchParam.filter -> filter
+        )
+      ).map(_.asSafeJson[ListBatchPredictionJobsResponse])
+    }
 
   override def cancelBatchPredictionJob(jobId: String): Future[Unit] =
-    PathSegment.inFuture {
-      execPOST(
+    cancelBatchPredictionJobCall(jobId).toFuture
+
+  override def cancelBatchPredictionJobCall(
+    jobId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execPOSTCall(
         BatchEndPoint.cancelBatchPredictionJob(jobId)
       ).map(_ => ())
     }
 
   override def deleteBatchPredictionJob(jobId: String): Future[Unit] =
-    PathSegment.inFuture {
-      execDELETE(
+    deleteBatchPredictionJobCall(jobId).toFuture
+
+  override def deleteBatchPredictionJobCall(
+    jobId: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      execDELETECall(
         BatchEndPoint.batchPredictionJob(jobId)
       ).map(_ => ())
     }

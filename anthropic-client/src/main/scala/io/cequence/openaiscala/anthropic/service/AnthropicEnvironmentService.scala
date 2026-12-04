@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.anthropic.domain.managedagents.{
   Environment,
   EnvironmentDeleteResponse,
@@ -38,6 +40,15 @@ trait AnthropicEnvironmentService {
   ): Future[Environment]
 
   /**
+   * `createEnvironment` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createEnvironmentCall(
+    settings: AnthropicCreateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.future(createEnvironment(settings))
+
+  /**
    * Lists environments (`GET /v1/environments`).
    *
    * @param includeArchived
@@ -57,6 +68,17 @@ trait AnthropicEnvironmentService {
   ): Future[PagedResponse[Environment]]
 
   /**
+   * `listEnvironments` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listEnvironmentsCall(
+    includeArchived: Option[Boolean] = None,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[Environment]] =
+    AsyncCall.future(listEnvironments(includeArchived, limit, page))
+
+  /**
    * Retrieves an environment (`GET /v1/environments/{id}`).
    *
    * @see
@@ -64,6 +86,13 @@ trait AnthropicEnvironmentService {
    *   Environments API</a>
    */
   def getEnvironment(environmentId: String): Future[Environment]
+
+  /**
+   * `getEnvironment` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getEnvironmentCall(environmentId: String): AsyncCall[Environment] =
+    AsyncCall.future(getEnvironment(environmentId))
 
   /**
    * Updates an environment (`POST /v1/environments/{id}`).
@@ -78,6 +107,16 @@ trait AnthropicEnvironmentService {
   ): Future[Environment]
 
   /**
+   * `updateEnvironment` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateEnvironmentCall(
+    environmentId: String,
+    settings: AnthropicUpdateEnvironmentSettings
+  ): AsyncCall[Environment] =
+    AsyncCall.future(updateEnvironment(environmentId, settings))
+
+  /**
    * Deletes an environment (`DELETE /v1/environments/{id}`).
    *
    * @see
@@ -85,6 +124,13 @@ trait AnthropicEnvironmentService {
    *   Environments API</a>
    */
   def deleteEnvironment(environmentId: String): Future[EnvironmentDeleteResponse]
+
+  /**
+   * `deleteEnvironment` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def deleteEnvironmentCall(environmentId: String): AsyncCall[EnvironmentDeleteResponse] =
+    AsyncCall.future(deleteEnvironment(environmentId))
 
   /**
    * Archives an environment (`POST /v1/environments/{id}/archive`). Archived environments
@@ -95,6 +141,13 @@ trait AnthropicEnvironmentService {
    *   Environments API</a>
    */
   def archiveEnvironment(environmentId: String): Future[Environment]
+
+  /**
+   * `archiveEnvironment` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def archiveEnvironmentCall(environmentId: String): AsyncCall[Environment] =
+    AsyncCall.future(archiveEnvironment(environmentId))
 
   // -- Self-hosted work queue --
   // These endpoints are normally driven automatically by the SDK/CLI environment worker; they
@@ -114,6 +167,17 @@ trait AnthropicEnvironmentService {
   ): Future[PagedResponse[SelfHostedWork]]
 
   /**
+   * `listWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listWorkCall(
+    environmentId: String,
+    limit: Option[Int] = None,
+    page: Option[String] = None
+  ): AsyncCall[PagedResponse[SelfHostedWork]] =
+    AsyncCall.future(listWork(environmentId, limit, page))
+
+  /**
    * Retrieves a work item (`GET /v1/environments/{id}/work/{workId}`).
    *
    * @see
@@ -124,6 +188,16 @@ trait AnthropicEnvironmentService {
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork]
+
+  /**
+   * `getWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.future(getWork(environmentId, workId))
 
   /**
    * Long-polls for a work item (`GET /v1/environments/{id}/work/poll`).
@@ -146,6 +220,18 @@ trait AnthropicEnvironmentService {
   ): Future[SelfHostedWork]
 
   /**
+   * `pollWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def pollWorkCall(
+    environmentId: String,
+    blockMs: Option[Int] = None,
+    reclaimOlderThanMs: Option[Int] = None,
+    workerId: Option[String] = None
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.future(pollWork(environmentId, blockMs, reclaimOlderThanMs, workerId))
+
+  /**
    * Acknowledges a work item (`POST /v1/environments/{id}/work/{workId}/ack`).
    *
    * @see
@@ -156,6 +242,16 @@ trait AnthropicEnvironmentService {
     environmentId: String,
     workId: String
   ): Future[SelfHostedWork]
+
+  /**
+   * `acknowledgeWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def acknowledgeWorkCall(
+    environmentId: String,
+    workId: String
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.future(acknowledgeWork(environmentId, workId))
 
   /**
    * Records a heartbeat (`POST /v1/environments/{id}/work/{workId}/heartbeat`).
@@ -170,6 +266,20 @@ trait AnthropicEnvironmentService {
     desiredTtlSeconds: Option[Int] = None,
     expectedLastHeartbeat: Option[String] = None
   ): Future[WorkHeartbeatResponse]
+
+  /**
+   * `recordWorkHeartbeat` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def recordWorkHeartbeatCall(
+    environmentId: String,
+    workId: String,
+    desiredTtlSeconds: Option[Int] = None,
+    expectedLastHeartbeat: Option[String] = None
+  ): AsyncCall[WorkHeartbeatResponse] =
+    AsyncCall.future(
+      recordWorkHeartbeat(environmentId, workId, desiredTtlSeconds, expectedLastHeartbeat)
+    )
 
   /**
    * Stops a work item (`POST /v1/environments/{id}/work/{workId}/stop`).
@@ -187,6 +297,17 @@ trait AnthropicEnvironmentService {
   ): Future[SelfHostedWork]
 
   /**
+   * `stopWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def stopWorkCall(
+    environmentId: String,
+    workId: String,
+    force: Option[Boolean] = None
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.future(stopWork(environmentId, workId, force))
+
+  /**
    * Updates a work item's metadata with merge semantics (`POST
    * /v1/environments/{id}/work/{workId}`). A `None` value deletes the key.
    *
@@ -201,6 +322,17 @@ trait AnthropicEnvironmentService {
   ): Future[SelfHostedWork]
 
   /**
+   * `updateWork` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def updateWorkCall(
+    environmentId: String,
+    workId: String,
+    metadata: Map[String, Option[String]]
+  ): AsyncCall[SelfHostedWork] =
+    AsyncCall.future(updateWork(environmentId, workId, metadata))
+
+  /**
    * Work-queue statistics (`GET /v1/environments/{id}/work/stats`).
    *
    * @see
@@ -208,4 +340,11 @@ trait AnthropicEnvironmentService {
    *   Environment Work API</a>
    */
   def getWorkQueueStats(environmentId: String): Future[WorkQueueStats]
+
+  /**
+   * `getWorkQueueStats` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def getWorkQueueStatsCall(environmentId: String): AsyncCall[WorkQueueStats] =
+    AsyncCall.future(getWorkQueueStats(environmentId))
 }

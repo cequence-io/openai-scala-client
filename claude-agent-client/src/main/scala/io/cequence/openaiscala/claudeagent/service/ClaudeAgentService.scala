@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.claudeagent.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.claudeagent.domain.{
   ClaudeAgentEvent,
   ClaudeAgentProcessExit,
@@ -25,10 +27,24 @@ trait ClaudeAgentService extends CloseableService {
   def completion: Future[ClaudeAgentProcessExit]
 
   /**
+   * `completion` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def completionCall: AsyncCall[ClaudeAgentProcessExit] =
+    AsyncCall.future(completion)
+
+  /**
    * Completes after the CLI has emitted its `system`/`init` handshake. `send` and
    * `sendControlRequest` wait for this automatically.
    */
   def ready: Future[ClaudeAgentEvent.SystemInit]
+
+  /**
+   * `ready` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def readyCall: AsyncCall[ClaudeAgentEvent.SystemInit] =
+    AsyncCall.future(ready)
 
   /**
    * The full event stream: system/assistant/user/result/stream_event messages plus
@@ -43,6 +59,13 @@ trait ClaudeAgentService extends CloseableService {
   def send(text: String): Future[Unit]
 
   /**
+   * `send` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def sendCall(text: String): AsyncCall[Unit] =
+    AsyncCall.future(send(text))
+
+  /**
    * Replies to a tool_use with its result (folded into a user-turn message on the wire - there
    * is no separate wire type for this).
    */
@@ -52,8 +75,26 @@ trait ClaudeAgentService extends CloseableService {
     isError: Boolean = false
   ): Future[Unit]
 
+  /**
+   * `sendToolResult` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def sendToolResultCall(
+    toolUseId: String,
+    content: String,
+    isError: Boolean = false
+  ): AsyncCall[Unit] =
+    AsyncCall.future(sendToolResult(toolUseId, content, isError))
+
   /** Interrupts the current turn. */
   def interrupt(): Future[InterruptResult]
+
+  /**
+   * `interrupt` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def interruptCall(): AsyncCall[InterruptResult] =
+    AsyncCall.future(interrupt())
 
   /**
    * Answers a [[ClaudeAgentEvent.ToolPermissionRequest]] (match `requestId` to the event's
@@ -65,6 +106,16 @@ trait ClaudeAgentService extends CloseableService {
   ): Future[Unit]
 
   /**
+   * `respondToolPermission` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def respondToolPermissionCall(
+    requestId: String,
+    decision: PermissionDecision
+  ): AsyncCall[Unit] =
+    AsyncCall.future(respondToolPermission(requestId, decision))
+
+  /**
    * Escape hatch: issues an arbitrary `control_request` (subtype + payload) and returns the
    * matching `control_response`'s `response` field. Covers CLI operations not modeled as a
    * dedicated method (e.g. `set_permission_mode`, `get_context_usage`, ...).
@@ -73,6 +124,16 @@ trait ClaudeAgentService extends CloseableService {
     subtype: String,
     payload: JsObject = Json.obj()
   ): Future[JsValue]
+
+  /**
+   * `sendControlRequest` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def sendControlRequestCall(
+    subtype: String,
+    payload: JsObject = Json.obj()
+  ): AsyncCall[JsValue] =
+    AsyncCall.future(sendControlRequest(subtype, payload))
 
   /**
    * The session id, once observed from the CLI's `system`/`init` message (`None` before that).

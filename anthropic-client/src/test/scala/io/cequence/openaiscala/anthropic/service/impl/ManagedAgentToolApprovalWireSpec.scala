@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.anthropic.service.AnthropicServiceFactory
@@ -29,6 +31,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.{
+  CancellationException,
   CopyOnWriteArrayList,
   CountDownLatch,
   Executors,
@@ -76,6 +79,8 @@ class ManagedAgentToolApprovalWireSpec
   @volatile private var connectDelayMs = 0L
   @volatile private var heartbeats = false
   @volatile private var clientGone = new CountDownLatch(1)
+  // a session creation held until released (the cancelled-creation case)
+  @volatile private var creationHeld: Option[(CountDownLatch, CountDownLatch)] = None
 
   private val server = HttpServer.create(new InetSocketAddress("localhost", 0), 0)
   private lazy val coreUrl = s"http://localhost:${server.getAddress.getPort}/"
@@ -123,6 +128,10 @@ class ManagedAgentToolApprovalWireSpec
           (method, path) match {
             case ("POST", "/sessions") =>
               sessionsCreated += 1
+              creationHeld.foreach { case (received, release) =>
+                received.countDown()
+                release.await(10, TimeUnit.SECONDS)
+              }
               respond(exchange, 200, sessionJson)
 
             case ("GET", p) if p.endsWith("/events/stream") =>
@@ -239,6 +248,7 @@ class ManagedAgentToolApprovalWireSpec
     postedWithoutSubscriber = false
     failConfirmations = false
     failHistory = false
+    creationHeld = None
   }
 
   // -- event shapes as recorded live --
@@ -443,10 +453,14 @@ class ManagedAgentToolApprovalWireSpec
       val asked = new CopyOnWriteArrayList[ChatChunk.ToolApprovalRequest]()
 
       val chunks = collect(
-        service.createChatToolCompletionStreamedWithApprovals(messages, settings = settings) {
-          request =>
+        service.createChatToolCompletionStreamedWithApprovalsCall(
+          messages,
+          settings = settings
+        ) { request =>
+          AsyncCall.defer {
             asked.add(request)
-            Future.successful(request.deny("not allowed"))
+            AsyncCall.successful(request.deny("not allowed"))
+          }
         }
       )
 
@@ -504,10 +518,14 @@ class ManagedAgentToolApprovalWireSpec
 
       val asked = new CopyOnWriteArrayList[ChatChunk.ToolApprovalRequest]()
       val assembled = assemble(
-        service.createChatToolCompletionStreamedWithApprovals(messages, settings = settings) {
-          request =>
+        service.createChatToolCompletionStreamedWithApprovalsCall(
+          messages,
+          settings = settings
+        ) { request =>
+          AsyncCall.defer {
             asked.add(request)
-            Future.successful(request.approve)
+            AsyncCall.successful(request.approve)
+          }
         }
       )
 
@@ -815,6 +833,24 @@ class ManagedAgentToolApprovalWireSpec
       intercept[io.cequence.openaiscala.OpenAIScalaServerErrorException](
         await(service.createChatCompletion(messages, settings))
       )
+    }
+
+    "delete the session of a sync call cancelled while the session was being created" in {
+      reset()
+      script = _ => Seq(agentMessage("never sent"), idleEndTurn)
+      val received = new CountDownLatch(1)
+      val release = new CountDownLatch(1)
+      creationHeld = Some((received, release))
+
+      val run = service.createChatCompletionCall(messages, settings).run()
+      received.await(10, TimeUnit.SECONDS) shouldBe true
+      run.cancel()
+      release.countDown()
+
+      intercept[CancellationException](await(run.result))
+      // created after the cancel, never used - deleted once it exists, no kickoff sent
+      eventually(deleted shouldBe Seq(sessionId))
+      posted shouldBe Nil
     }
 
     "refuse decisions it cannot send" in {

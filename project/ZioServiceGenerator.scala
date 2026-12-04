@@ -16,7 +16,9 @@ import scala.meta._
  *     `toZIO`, so a zio-http call stays the engine's own effect), else `ZIO.fromFuture`; the
  *     twins themselves are not part of the views
  *   - `AsyncStream[A]` -> `ZStream[Any, Throwable, A]`, `AsyncStream[Bytes]` -> `ZStream[Any,
- *     Throwable, Byte]` (via ws-client-zio - a native ZIO leaf stays native)
+ *     Throwable, Byte]` (via ws-client-zio - a native ZIO leaf stays native); a stream method
+ *     taking a `Future` callback runs through its twin taking a call callback when it has one
+ *     (`xCall`, the same stream - the view's `Task` callback then runs in the stream's fiber)
  *   - `Future[AsyncStream[A]]` / `Future[Option[AsyncStream[A]]]` -> `Task[...]` of the above
  *   - anything else: unchanged
  *
@@ -87,46 +89,88 @@ object ZioServiceGenerator {
           ancestors(parent, seen + name + parent) + parent
         }
 
-    parsed.map { case (input, text, source) =>
-      val (pkg, imports) = packageAndImports(source)
+    // no gaps (since 2.1.0): every Future method of a service trait has a lazy call twin, so
+    // its view runs natively; only @deprecated methods (endpoints that are gone) may lack one
+    val missing = parsed.collect { case (ServiceTrait(file, name), _, source) =>
+      val members = publicDefs(serviceTrait(source, name, file).templ.stats)
+      val candidates =
+        members.filter(isCallTwin) ++
+          ancestors(name, Set.empty).toList.flatMap(twinsByTrait.getOrElse(_, Nil))
+      members
+        .filterNot(isCallTwin)
+        .filter(m => isFuture(m.resultType) && !isDeprecated(m.mods))
+        .filterNot(m => candidates.exists(t => t.name == m.name + "Call" && sameParams(t, m)))
+        .map(m => s"$name.${m.name}")
+    }.flatten
+    if (missing.nonEmpty)
+      sys.error(
+        "Methods without a lazy call twin (add `<name>Call` returning AsyncCall - see " +
+          "OpenAIChatCompletionService.createChatCompletionCall - or deprecate a dead " +
+          s"endpoint): ${missing.mkString(", ")}"
+      )
 
-      val generated = input match {
-        case ServiceTrait(file, name) =>
-          serviceTraitFile(
-            pkg,
-            imports,
-            serviceTrait(source, name, file),
-            text,
-            serviceNames,
-            closeable(name),
-            ancestors(name, Set.empty).toList.flatMap(twinsByTrait.getOrElse(_, Nil))
-          )
-
-        case Extension(_, objectName, className) =>
-          val obj = source.collect {
-            case o: Defn.Object if o.name.value == objectName => o
-          }.headOption.getOrElse(sys.error(s"object $objectName not found in ${input.file}"))
-          val cls = obj.templ.stats.collect {
-            case c: Defn.Class if c.name.value == className => c
-          }.headOption
-            .getOrElse(sys.error(s"class $objectName.$className not found in ${input.file}"))
-          extensionFile(pkg, imports, objectName, cls, text, serviceNames)
-      }
-
-      val name = input match {
-        case ServiceTrait(_, n)          => n + "ZIO"
-        case Extension(_, objectName, _) => objectName + "ZIO"
-      }
+    def write(
+      pkg: String,
+      name: String,
+      sourceFile: File,
+      generated: String
+    ): File = {
       val dir = new File(outDir, pkg.replace('.', '/'))
       dir.mkdirs()
       val out = new File(dir, name + ".scala")
-      val content = Header + s"// source: ${input.file.getName}\n" + generated
+      val content = Header + s"// source: ${sourceFile.getName}\n" + generated
       val bytes = content.getBytes(StandardCharsets.UTF_8)
       // rewrite only on change, so incremental compilation stays incremental
       if (!out.exists() || !java.util.Arrays.equals(Files.readAllBytes(out.toPath), bytes))
         Files.write(out.toPath, bytes)
       out
     }
+
+    val traitFiles = parsed.collect { case (input: ServiceTrait, text, source) =>
+      val (pkg, imports) = packageAndImports(source)
+      val name = input.name
+      write(
+        pkg,
+        name + "ZIO",
+        input.file,
+        serviceTraitFile(
+          pkg,
+          imports,
+          serviceTrait(source, name, input.file),
+          text,
+          serviceNames,
+          closeable(name),
+          ancestors(name, Set.empty).toList.flatMap(twinsByTrait.getOrElse(_, Nil))
+        )
+      )
+    }
+
+    // the implicit classes of one object go into one generated object (`<Object>ZIO`)
+    val extensionFiles = parsed.collect { case (input: Extension, text, source) =>
+      (input, text, source)
+    }.groupBy { case (input, _, _) => (input.file, input.objectName) }.toSeq.sortBy {
+      case ((file, objectName), _) => (file.getPath, objectName)
+    }.map { case ((file, objectName), group) =>
+      val (_, text, source) = group.head
+      val (pkg, imports) = packageAndImports(source)
+      val obj = source.collect {
+        case o: Defn.Object if o.name.value == objectName => o
+      }.headOption.getOrElse(sys.error(s"object $objectName not found in $file"))
+      val classes = group.map { case (input, _, _) =>
+        obj.templ.stats.collect {
+          case c: Defn.Class if c.name.value == input.className => c
+        }.headOption
+          .getOrElse(sys.error(s"class $objectName.${input.className} not found in $file"))
+      }
+      write(
+        pkg,
+        objectName + "ZIO",
+        file,
+        extensionFile(pkg, imports, objectName, classes, text, serviceNames)
+      )
+    }
+
+    traitFiles ++ extensionFiles
   }
 
   // ------------------------------------------------------------------------ service traits
@@ -270,27 +314,35 @@ $layer}
     pkg: String,
     imports: Seq[String],
     objectName: String,
-    cls: Defn.Class,
+    classes: Seq[Defn.Class],
     text: String,
     serviceNames: Set[String]
   ): String = {
-    val className = cls.name.value
-    val param = cls.ctor.paramss.flatten.headOption.getOrElse(
-      sys.error(s"$objectName.$className takes no service")
-    )
-    val serviceType = param.decltpe.map(_.syntax).getOrElse(sys.error("untyped service"))
-    require(
-      serviceNames.contains(serviceType),
-      s"$objectName.$className extends $serviceType, which is not a generated service"
-    )
+    val implicitClasses = classes.map { cls =>
+      val className = cls.name.value
+      val param = cls.ctor.paramss.flatten.headOption.getOrElse(
+        sys.error(s"$objectName.$className takes no service")
+      )
+      val serviceType = param.decltpe.map(_.syntax).getOrElse(sys.error("untyped service"))
+      require(
+        serviceNames.contains(serviceType),
+        s"$objectName.$className extends $serviceType, which is not a generated service"
+      )
 
-    val methods = withTwins(publicDefs(cls.templ.stats))
-    val target = s"new $objectName.$className(service.asFuture)"
+      val methods = withTwins(publicDefs(cls.templ.stats))
+      val target = s"new $objectName.$className(service.asFuture)"
 
-    val body = methods.map { case (m, g) =>
-      doc(m.tree, text) + annotations(m.mods) +
-        s"    def ${g.signature(true)}: ${g.resultType} =\n      ${g.body(target, "service.zioRuntime")}\n"
-    }.mkString("\n")
+      val body = methods.map { case (m, g) =>
+        doc(m.tree, text) + annotations(m.mods) +
+          s"    def ${g.signature(true)}: ${g.resultType} =\n      ${g.body(target, "service.zioRuntime")}\n"
+      }.mkString("\n")
+
+      s"""  /** [[$objectName.$className]] over a [[${serviceType}ZIO]]. */
+  implicit class ${className}ZIO(private val service: ${serviceType}ZIO) {
+
+$body  }
+"""
+    }
 
     s"""package $pkg
 
@@ -299,11 +351,7 @@ ${(imports ++ Seq(s"import $objectName._", SupportImport)).mkString("\n")}
 /** The ZIO-native [[$objectName]] helpers - generated from it. */
 object ${objectName}ZIO {
 
-  /** [[$objectName.$className]] over a [[${serviceType}ZIO]]. */
-  implicit class ${className}ZIO(private val service: ${serviceType}ZIO) {
-
-$body  }
-}
+${implicitClasses.mkString("\n")}}
 """
   }
 
@@ -341,10 +389,30 @@ $body  }
     }
   }
 
+  private def isFuture(tpe: Type): Boolean =
+    tpe match {
+      case Type.Apply(Type.Name("Future"), List(_)) => true
+      case _                                        => false
+    }
+
+  private def isDeprecated(mods: List[Mod]): Boolean =
+    mods.exists {
+      case Mod.Annot(init) => init.tpe.syntax == "deprecated"
+      case _               => false
+    }
+
+  // a lazy call twin (`xCall` returning `AsyncCall`), or a stream method's twin taking call
+  // callbacks where it takes Future ones (`xCall` returning the same stream)
   private def isCallTwin(m: Member): Boolean =
     m.name.endsWith("Call") && (m.resultType match {
       case Type.Apply(Type.Name("AsyncCall"), List(_)) => true
-      case _                                           => false
+      case other =>
+        stream(other).isDefined && m.paramss.flatten.exists(p =>
+          p.decltpe.exists {
+            case Type.Apply(Type.Name("Option"), List(t)) => callCallback(t)
+            case t                                        => callCallback(t)
+          }
+        )
     })
 
   // the same explicit parameter lists (names and types); implicits may differ (a twin takes
@@ -353,10 +421,15 @@ $body  }
     a: Member,
     b: Member
   ): Boolean = {
+    // a call callback (`A => AsyncCall[B]`, a twin's) stands for a Future one
     def explicit(m: Member) =
       m.paramss
         .filterNot(_.exists(_.mods.exists(_.isInstanceOf[Mod.Implicit])))
-        .map(_.map(p => (p.name.value, p.decltpe.map(_.syntax))))
+        .map(
+          _.map(p =>
+            (p.name.value, p.decltpe.map(_.syntax.replace("=> AsyncCall[", "=> Future[")))
+          )
+        )
 
     explicit(a) == explicit(b) && a.tparams.map(_.name.value) == b.tparams.map(_.name.value)
   }
@@ -415,14 +488,55 @@ $body  }
       runtime: String
     ) => s"$target.${m.name}$typeArgs${callArgs(runtime)}"
     val droppedEc = clauses.exists { case (_, clause, kept) => clause.size != kept.size }
+    def twinArgs(
+      t: Member,
+      runtime: String
+    ) = t.paramss
+      .filterNot(_.exists(_.mods.exists(_.isInstanceOf[Mod.Implicit])))
+      .map { clause =>
+        clause.map(p => twinArgSyntax(p, runtime)).mkString("(", ", ", ")")
+      }
+      .mkString
+
     val (resultType, body) = (twin, m.resultType) match {
       case (Some(t), Type.Apply(Type.Name("Future"), List(inner))) =>
-        (
-          s"_root_.zio.Task[${inner.syntax}]",
+        val twinCall = (
+          target: String,
+          runtime: String
+        ) => s"ZIOConversions.call($target.${t.name}$typeArgs${twinArgs(t, runtime)})"
+        // a download's body stream as ZIO's, like the Future path
+        stream(inner) match {
+          case Some((zioType, conversion)) =>
+            (
+              s"_root_.zio.Task[$zioType]",
+              (
+                target: String,
+                runtime: String
+              ) => s"${twinCall(target, runtime)}.map($conversion)"
+            )
+          case None =>
+            optionStream(inner) match {
+              case Some((zioType, conversion)) =>
+                (
+                  s"_root_.zio.Task[Option[$zioType]]",
+                  (
+                    target: String,
+                    runtime: String
+                  ) => s"${twinCall(target, runtime)}.map(_.map($conversion))"
+                )
+              case None =>
+                (s"_root_.zio.Task[${inner.syntax}]", twinCall)
+            }
+        }
+      case (Some(t), other) =>
+        // a stream method's twin: the view's ZIO callbacks run natively inside the stream
+        result(
+          other,
           (
             target: String,
             runtime: String
-          ) => s"ZIOConversions.call($target.${t.name}$typeArgs${callArgs(runtime)})"
+          ) => s"$target.${t.name}$typeArgs${twinArgs(t, runtime)}",
+          droppedEc = false
         )
       case _ =>
         result(m.resultType, call, droppedEc)
@@ -459,6 +573,26 @@ $body  }
         s"ZIOConversions.callback(${p.name.value})($runtime)"
       case _ =>
         p.name.value
+    }
+
+  // a twin's argument: a call callback gets the view's ZIO callback as a native call
+  private def twinArgSyntax(
+    p: Term.Param,
+    runtime: String
+  ): String =
+    p.decltpe match {
+      case Some(Type.Apply(Type.Name("Option"), List(t))) if callCallback(t) =>
+        s"${p.name.value}.map(ZIOConversions.callCallback(_)($runtime))"
+      case Some(t) if callCallback(t) =>
+        s"ZIOConversions.callCallback(${p.name.value})($runtime)"
+      case _ =>
+        argSyntax(p, runtime)
+    }
+
+  private def callCallback(t: Type): Boolean =
+    t match {
+      case Type.Function(List(_), Type.Apply(Type.Name("AsyncCall"), List(_))) => true
+      case _                                                                   => false
     }
 
   // `A => Future[B]` -> the ZIO type `A => Task[B]` (also as an Option)

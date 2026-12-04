@@ -1,5 +1,8 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.openaiscala.domain.settings.ToolChoiceSettingsOps
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.openaiscala.anthropic.domain.Content.ContentBlock.{
@@ -119,13 +122,24 @@ private[service] class OpenAIAnthropicChatCompletionService(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The Anthropic Messages API adapter") {
-      createMessageWithContinuation(
-        toAnthropicSystemMessages(messages.filter(_.isSystem), settings) ++
-          toAnthropicConversation(messages, settings),
-        toAnthropicSettings(settings),
-        maxContinuations(settings)
-      ).map(toOpenAI).map(rememberingReasoning).recoverWith(repackAsOpenAIException)
+    createChatCompletionCall(messages, settings).toFuture
+
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(
+        settings,
+        "The Anthropic Messages API adapter"
+      ) {
+        createMessageWithContinuation(
+          toAnthropicSystemMessages(messages.filter(_.isSystem), settings) ++
+            toAnthropicConversation(messages, settings),
+          toAnthropicSettings(settings),
+          maxContinuations(settings)
+        ).map(toOpenAI).map(rememberingReasoning).mapError(toOpenAIException)
+      }
     }
 
   /**
@@ -181,15 +195,28 @@ private[service] class OpenAIAnthropicChatCompletionService(
     responseToolChoice: Option[String] = None,
     settings: CreateChatCompletionSettings = DefaultSettings.CreateChatToolCompletion
   ): Future[ChatToolCompletionResponse] =
-    ToolApprovalSettingsOps.refusingDecisions(settings, "The Anthropic Messages API adapter") {
-      val (anthropicMessages, anthropicSettings) =
-        toAnthropicToolRequest(messages, tools, responseToolChoice, settings)
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
 
-      createMessageWithContinuation(
-        anthropicMessages,
-        anthropicSettings,
-        maxContinuations(settings)
-      ).map(toOpenAIToolResponse).recoverWith(repackAsOpenAIException)
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(
+        settings,
+        "The Anthropic Messages API adapter"
+      ) {
+        val (anthropicMessages, anthropicSettings) =
+          toAnthropicToolRequest(messages, tools, responseToolChoice, settings)
+
+        createMessageWithContinuation(
+          anthropicMessages,
+          anthropicSettings,
+          maxContinuations(settings)
+        ).map(toOpenAIToolResponse).mapError(toOpenAIException)
+      }
     }
 
   /**
@@ -273,14 +300,14 @@ private[service] class OpenAIAnthropicChatCompletionService(
     messages: Seq[Message],
     settings: AnthropicCreateMessageSettings,
     maxContinuations: Int
-  ): Future[CreateMessageResponse] = {
+  ): AsyncCall[CreateMessageResponse] = {
     def loop(
       current: Seq[Message],
       continuation: Int,
       priorBlocks: Seq[ContentBlockBase],
       priorUsage: Option[UsageInfo]
-    ): Future[CreateMessageResponse] =
-      underlying.createMessage(current, settings).flatMap { response =>
+    ): AsyncCall[CreateMessageResponse] =
+      underlying.createMessageCall(current, settings).flatMap { response =>
         val blocks = response.content.blocks
         val usage = priorUsage.fold(response.usage)(sumUsage(_, response.usage))
         val continueRequested = shouldContinue(response.stop_reason, blocks)
@@ -302,7 +329,7 @@ private[service] class OpenAIAnthropicChatCompletionService(
               s"Anthropic adapter: stop_reason ${response.stop_reason.getOrElse("-")} but the " +
                 s"continuation cap ($maxContinuations) is reached - returning the turn as is"
             )
-          Future.successful(
+          AsyncCall.successful(
             response.copy(content = ContentBlocks(priorBlocks ++ blocks), usage = usage)
           )
         }
@@ -508,7 +535,12 @@ private[service] class OpenAIAnthropicChatCompletionService(
       if (allTools.nonEmpty || responseToolChoice.isDefined) {
         val disableParallel = settings.parallel_tool_calls.map(!_)
         val (toolChoice, extra) =
-          toAnthropicToolChoice(settings.model, responseToolChoice, disableParallel)
+          toAnthropicToolChoice(
+            settings.model,
+            responseToolChoice,
+            disableParallel,
+            ToolChoiceSettingsOps.ToolChoiceSettingsExt(settings).toolChoiceMode
+          )
         (Some(toolChoice), extra)
       } else
         (None, Nil)
@@ -536,79 +568,118 @@ private[service] class OpenAIAnthropicChatCompletionService(
   override def createChatCompletionBatch(
     requests: Seq[ChatCompletionBatchRequest],
     settings: CreateChatCompletionSettings
-  ): Future[ChatCompletionBatchInfo] = {
-    val anthropicSettings = toAnthropicSettings(settings)
+  ): Future[ChatCompletionBatchInfo] =
+    createChatCompletionBatchCall(requests, settings).toFuture
 
-    val anthropicRequests = requests.map { request =>
-      MessageBatchRequest(
-        customId = request.customId,
-        messages = toAnthropicSystemMessages(request.messages.filter(_.isSystem), settings) ++
-          toAnthropicConversation(request.messages, settings),
-        settings = anthropicSettings
-      )
+  override def createChatCompletionBatchCall(
+    requests: Seq[ChatCompletionBatchRequest],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      {
+        val anthropicSettings = toAnthropicSettings(settings)
+
+        val anthropicRequests = requests.map { request =>
+          MessageBatchRequest(
+            customId = request.customId,
+            messages =
+              toAnthropicSystemMessages(request.messages.filter(_.isSystem), settings) ++
+                toAnthropicConversation(request.messages, settings),
+            settings = anthropicSettings
+          )
+        }
+
+        underlying
+          .createMessageBatchCall(anthropicRequests)
+          .map(toBatchInfo)
+          .mapError(toOpenAIException)
+      }
     }
-
-    underlying
-      .createMessageBatch(anthropicRequests)
-      .map(toBatchInfo)
-      .recoverWith(repackAsOpenAIException)
-  }
 
   override def getChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    underlying.getMessageBatch(batchId).map(toBatchInfo).recoverWith(repackAsOpenAIException)
+    getChatCompletionBatchCall(batchId, model).toFuture
+
+  override def getChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.getMessageBatchCall(batchId).map(toBatchInfo).mapError(toOpenAIException)
+    }
 
   override def retrieveChatCompletionBatchResults(
     batchId: String,
     model: String
   ): Future[Seq[ChatCompletionBatchResultItem]] =
-    underlying
-      .retrieveMessageBatchResults(batchId)
-      .map(_.map { item =>
-        val result = item.result match {
-          case MessageBatchResult.Succeeded(message) =>
-            Right(toOpenAI(message))
+    retrieveChatCompletionBatchResultsCall(batchId, model).toFuture
 
-          case MessageBatchResult.Errored(error, _) =>
-            Left(ChatCompletionBatchError(error.message, Some(error.`type`)))
+  override def retrieveChatCompletionBatchResultsCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+    AsyncCall.defer {
+      underlying
+        .retrieveMessageBatchResultsCall(batchId)
+        .map(_.map { item =>
+          val result = item.result match {
+            case MessageBatchResult.Succeeded(message) =>
+              Right(toOpenAI(message))
 
-          case MessageBatchResult.Canceled =>
-            Left(
-              ChatCompletionBatchError(
-                "The request was canceled before it could be processed.",
-                Some("canceled")
+            case MessageBatchResult.Errored(error, _) =>
+              Left(ChatCompletionBatchError(error.message, Some(error.`type`)))
+
+            case MessageBatchResult.Canceled =>
+              Left(
+                ChatCompletionBatchError(
+                  "The request was canceled before it could be processed.",
+                  Some("canceled")
+                )
               )
-            )
 
-          case MessageBatchResult.Expired =>
-            Left(
-              ChatCompletionBatchError(
-                "The batch expired before the request could be processed.",
-                Some("expired")
+            case MessageBatchResult.Expired =>
+              Left(
+                ChatCompletionBatchError(
+                  "The batch expired before the request could be processed.",
+                  Some("expired")
+                )
               )
-            )
-        }
+          }
 
-        ChatCompletionBatchResultItem(item.customId, result)
-      })
-      .recoverWith(repackAsOpenAIException)
+          ChatCompletionBatchResultItem(item.customId, result)
+        })
+        .mapError(toOpenAIException)
+    }
 
   override def cancelChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[ChatCompletionBatchInfo] =
-    underlying
-      .cancelMessageBatch(batchId)
-      .map(toBatchInfo)
-      .recoverWith(repackAsOpenAIException)
+    cancelChatCompletionBatchCall(batchId, model).toFuture
+
+  override def cancelChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[ChatCompletionBatchInfo] =
+    AsyncCall.defer {
+      underlying.cancelMessageBatchCall(batchId).map(toBatchInfo).mapError(toOpenAIException)
+    }
 
   override def deleteChatCompletionBatch(
     batchId: String,
     model: String
   ): Future[Unit] =
-    underlying.deleteMessageBatch(batchId).map(_ => ()).recoverWith(repackAsOpenAIException)
+    deleteChatCompletionBatchCall(batchId, model).toFuture
+
+  override def deleteChatCompletionBatchCall(
+    batchId: String,
+    model: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
+      underlying.deleteMessageBatchCall(batchId).map(_ => ()).mapError(toOpenAIException)
+    }
 
   private def toBatchInfo(batch: MessageBatch): ChatCompletionBatchInfo = {
     val status = batch.processingStatus match {

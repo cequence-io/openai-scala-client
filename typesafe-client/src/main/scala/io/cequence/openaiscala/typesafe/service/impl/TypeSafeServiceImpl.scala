@@ -205,12 +205,21 @@ private[service] class TypeSafeServiceImpl(
     questions: Seq[DecisionQuestion],
     settings: CreateDecisionSettings
   ): Future[Decision] =
-    (provider.protocolFor(settings.model.getOrElse(defaultModel)) match {
-      case DecisionProtocol.OpenAI =>
-        Future.unit.flatMap { _ =>
+    createDecisionCall(input, questions, settings).toFuture
+
+  // native: the engine's own call (OpenAI's protocol) or systemOne's (a System One host); the
+  // checks fail the call, per run
+  override def createDecisionCall(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings
+  ): AsyncCall[Decision] =
+    AsyncCall
+      .defer(provider.protocolFor(settings.model.getOrElse(defaultModel)) match {
+        case DecisionProtocol.OpenAI =>
           checkQuestionCount(questions.size)
           checkImages(imageUrls(input), "input")
-          execPOSTBodyRich(
+          execPOSTBodyRichCall(
             EndPoint.custom(provider.decisionsPath),
             body = createDecisionBody(
               input,
@@ -220,15 +229,16 @@ private[service] class TypeSafeServiceImpl(
             extraHeaders = provider.extraHeaders
           ).map(rich =>
             responseOrError(rich).json.asSafe[Decision].copy(requestId = requestId(rich))
-          ).recoverWith(transportErrors)
-        }
+          ).mapError(transportError)
 
-      case DecisionProtocol.SystemOne | DecisionProtocol.ScaleDown | DecisionProtocol.Gemini =>
-        val imageRefusal =
-          if (provider.readsImages) None
-          else Some(s"${provider.label} reads no images - send them to a host that does.")
-        OpenAIToSystemOne.createDecision(this, imageRefusal)(input, questions, settings)
-    }).recoverWith(repackAsOpenAIException)
+        case DecisionProtocol.SystemOne | DecisionProtocol.ScaleDown |
+            DecisionProtocol.Gemini =>
+          val imageRefusal =
+            if (provider.readsImages) None
+            else Some(s"${provider.label} reads no images - send them to a host that does.")
+          OpenAIToSystemOne.createDecisionCall(this, imageRefusal)(input, questions, settings)
+      })
+      .mapError(toOpenAIException)
 
   // the image checks - the format, a host's tile cap, TypeSafe's size bounds - before any I/O,
   // on both entry points
@@ -268,14 +278,18 @@ private[service] class TypeSafeServiceImpl(
     }
 
   override def listModels: Future[Seq[ModelMetadata]] =
-    provider.models match {
+    listModelsCall.toFuture
+
+  // native: the engine's own call
+  override def listModelsCall: AsyncCall[Seq[ModelMetadata]] =
+    AsyncCall.defer(provider.models match {
       case DecisionModelListing.TypeSafe =>
-        execGETRich(EndPoint.models, extraHeaders = provider.extraHeaders).map { rich =>
+        execGETRichCall(EndPoint.models, extraHeaders = provider.extraHeaders).map { rich =>
           (responseOrError(rich).json \ "models").get.asSafe[Seq[ModelMetadata]]
-        }.recoverWith(transportErrors)
+        }.mapError(transportError)
 
       case DecisionModelListing.OpenAIStyle(query) =>
-        execGETRich(
+        execGETRichCall(
           EndPoint.models,
           params = query.map { case (name, value) => Param.query(name) -> Some(value) },
           extraHeaders = provider.extraHeaders
@@ -284,13 +298,13 @@ private[service] class TypeSafeServiceImpl(
             .asOpt[Seq[JsObject]]
             .getOrElse(Nil)
             .flatMap(TypeSafeServiceImpl.openAIStyleModel)
-        }.recoverWith(transportErrors)
+        }.mapError(transportError)
 
       case DecisionModelListing.Fixed(models) =>
-        Future.successful(models)
+        AsyncCall.successful(models)
 
       case DecisionModelListing.AzureDeployments(modelPrefix) =>
-        execGETRich(
+        execGETRichCall(
           EndPoint.custom(TypeSafeServiceImpl.AzureDeploymentsPath),
           params = Seq(
             Param.query("api-version") -> Some(TypeSafeServiceImpl.AzureDeploymentsApiVersion)
@@ -301,8 +315,8 @@ private[service] class TypeSafeServiceImpl(
             .asOpt[Seq[JsObject]]
             .getOrElse(Nil)
             .flatMap(TypeSafeServiceImpl.azureDeployment(_, modelPrefix))
-        }.recoverWith(transportErrors)
-    }
+        }.mapError(transportError)
+    })
 
   // like ws-client's getResponseOrError, but the exception also carries the request id
   private def responseOrError(rich: RichResponse): Response =
@@ -317,9 +331,6 @@ private[service] class TypeSafeServiceImpl(
   // the host's request id headers by priority, not by their order in the response
   private def requestId(rich: RichResponse): Option[String] =
     TypeSafeServiceImpl.requestId(rich, provider.requestIdHeaders)
-
-  private def transportErrors[T]: PartialFunction[Throwable, Future[T]] =
-    transportError.andThen(Future.failed[T](_))
 
   private val transportError: PartialFunction[Throwable, Throwable] = {
     case e @ (_: CequenceWSTimeoutException | _: TimeoutException) =>

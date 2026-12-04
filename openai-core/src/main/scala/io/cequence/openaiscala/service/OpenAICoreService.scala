@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.response._
 import io.cequence.openaiscala.domain.settings._
 import io.cequence.openaiscala.domain.BaseMessage
@@ -34,6 +36,13 @@ trait OpenAICoreService extends OpenAIChatCompletionService with OpenAICompletio
    *   <a href="https://platform.openai.com/docs/api-reference/models/list">OpenAI Doc</a>
    */
   def listModels: Future[Seq[ModelInfo]]
+
+  /**
+   * `listModels` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listModelsCall: AsyncCall[Seq[ModelInfo]] =
+    AsyncCall.future(listModels)
 
   /**
    * Creates a completion for the provided prompt and parameters. Note that this is defined *
@@ -92,4 +101,14 @@ trait OpenAICoreService extends OpenAIChatCompletionService with OpenAICompletio
     input: Seq[String],
     settings: CreateEmbeddingsSettings = DefaultSettings.CreateEmbeddings
   ): Future[EmbeddingResponse]
+
+  /**
+   * `createEmbeddings` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def createEmbeddingsCall(
+    input: Seq[String],
+    settings: CreateEmbeddingsSettings = DefaultSettings.CreateEmbeddings
+  ): AsyncCall[EmbeddingResponse] =
+    AsyncCall.future(createEmbeddings(input, settings))
 }

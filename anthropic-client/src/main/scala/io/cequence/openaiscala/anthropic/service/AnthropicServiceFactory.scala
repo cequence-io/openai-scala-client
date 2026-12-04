@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.anthropic.service
 
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import io.cequence.openaiscala.EnvHelper
 import io.cequence.openaiscala.anthropic.domain.Message
 import io.cequence.openaiscala.anthropic.domain.response.{
@@ -41,7 +41,7 @@ import io.cequence.wsclient.service.{WSClientEngine, WSClientOutputStreamCore}
 import java.net.UnknownHostException
 import java.nio.file.Path
 import java.util.concurrent.TimeoutException
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.ExecutionContext
 
 /**
  * Factory for creating [[AnthropicService]] instances (direct Anthropic API or
@@ -1020,8 +1020,7 @@ object AnthropicServiceFactory extends AnthropicServiceConsts with EnvHelper {
    * Unlike [[forBedrock]] / [[forBedrockWithBearerToken]] (the `bedrock-runtime` host with
    * dated model ids such as `anthropic.claude-haiku-4-5-20251001-v1:0` and optional
    * cross-region inference profile prefixes), `bedrock-mantle` uses the short-form model ids
-   * the endpoint advertises via `/v1/models`, e.g.
-   * [[io.cequence.openaiscala.domain.NonOpenAIModelId.bedrock_claude_haiku_4_5]]
+   * the endpoint advertises via `/v1/models`, e.g. `Models.bedrock.claude_haiku_4_5`
    * (`anthropic.claude-haiku-4-5`). The standard `anthropic-version` header is accepted, so
    * the native request shape applies unmodified - no SigV4 signing, no `anthropic_version`
    * body field needed.
@@ -1155,11 +1154,13 @@ object AnthropicServiceFactory extends AnthropicServiceConsts with EnvHelper {
     ): AnthropicCreateMessageSettings =
       settings.copy(model = connectionInfo.withInferenceProfile(settings.model))
 
-    override def createMessage(
+    // the call twin, not the Future method: the impl's createMessage is
+    // createMessageCall(...).toFuture, and the OpenAI adapter and the ZIO view call the twin
+    override def createMessageCall(
       messages: Seq[Message],
       settings: AnthropicCreateMessageSettings
-    ): Future[CreateMessageResponse] =
-      super.createMessage(messages, withInferenceProfile(settings))
+    ): AsyncCall[CreateMessageResponse] =
+      super.createMessageCall(messages, withInferenceProfile(settings))
 
     override def createMessageStreamed(
       messages: Seq[Message],

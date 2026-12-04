@@ -106,4 +106,11 @@ trait TypeSafeService extends CloseableService {
 
   /** The models and aliases available to the account. */
   def listModels: Future[Seq[ModelMetadata]]
+
+  /**
+   * `listModels` as a lazy call (since 2.1.0) - see
+   * `OpenAIChatCompletionService.createChatCompletionCall`.
+   */
+  def listModelsCall: AsyncCall[Seq[ModelMetadata]] =
+    AsyncCall.future(listModels)
 }

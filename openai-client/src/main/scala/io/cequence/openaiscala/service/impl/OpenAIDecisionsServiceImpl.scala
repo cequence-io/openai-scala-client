@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.ResponseHeaders
 import io.cequence.openaiscala.domain.decisions.JsonFormats._
 import io.cequence.openaiscala.domain.decisions.{
@@ -21,12 +23,21 @@ trait OpenAIDecisionsServiceImpl extends OpenAIDecisionsService with OpenAIServi
     questions: Seq[DecisionQuestion],
     settings: CreateDecisionSettings
   ): Future[Decision] =
-    execPOSTBodyRich(
-      EndPoint.decisions,
-      body = createDecisionBody(input, questions, settings)
-    ).map { rich =>
-      // the response body carries no id - the request id is the `x-request-id` header
-      val requestId = ResponseHeaders.first(rich.headers, Seq("x-request-id"))
-      getResponseOrError(rich).asSafeJson[Decision].copy(requestId = requestId)
+    createDecisionCall(input, questions, settings).toFuture
+
+  override def createDecisionCall(
+    input: DecisionInput,
+    questions: Seq[DecisionQuestion],
+    settings: CreateDecisionSettings
+  ): AsyncCall[Decision] =
+    AsyncCall.defer {
+      execPOSTBodyRichCall(
+        EndPoint.decisions,
+        body = createDecisionBody(input, questions, settings)
+      ).map { rich =>
+        // the response body carries no id - the request id is the `x-request-id` header
+        val requestId = ResponseHeaders.first(rich.headers, Seq("x-request-id"))
+        getResponseOrError(rich).asSafeJson[Decision].copy(requestId = requestId)
+      }
     }
 }

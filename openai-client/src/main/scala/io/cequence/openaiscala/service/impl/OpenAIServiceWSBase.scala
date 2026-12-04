@@ -1,13 +1,17 @@
 package io.cequence.openaiscala.service.impl
 
-import io.cequence.openaiscala.service.OpenAIServiceConsts
+import io.cequence.openaiscala.service.{DownloadCalls, OpenAIServiceConsts}
 import io.cequence.wsclient.service.WSClientWithEngineTypes.WSClientWithEngine
+import io.cequence.wsclient.service.WSClientEngine
 import io.cequence.wsclient.stream.{AsyncStream, Bytes}
 import play.api.libs.json.JsValue
 
 import scala.concurrent.Future
 
-trait OpenAIServiceWSBase extends WSClientWithEngine with OpenAIServiceConsts {
+trait OpenAIServiceWSBase
+    extends WSClientWithEngine
+    with DownloadCalls[WSClientEngine]
+    with OpenAIServiceConsts {
 
   override protected type PEP = EndPoint
   override protected type PT = Param
@@ -29,4 +33,5 @@ trait OpenAIServiceWSBase extends WSClientWithEngine with OpenAIServiceConsts {
     execStreamDownload(endPoint, method, endPointParam, params, bodyParams, extraHeaders).map(
       _.getOrElse(handleErrorCodes(404, s"'$endPoint' not found."))
     )
+
 }

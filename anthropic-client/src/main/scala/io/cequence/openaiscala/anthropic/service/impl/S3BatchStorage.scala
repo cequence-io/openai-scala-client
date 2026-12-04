@@ -1,6 +1,8 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
 import io.cequence.openaiscala.OpenAIScalaClientException
+import io.cequence.openaiscala.service.CancellableCalls
+import io.cequence.wsclient.stream.AsyncCall
 import io.cequence.wsclient.EncryptionUtil.sha256Hash
 
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
@@ -8,7 +10,7 @@ import java.net.{HttpURLConnection, URL}
 import java.nio.charset.StandardCharsets
 import javax.xml.parsers.DocumentBuilderFactory
 import scala.annotation.tailrec
-import scala.concurrent.{ExecutionContext, Future, blocking}
+import scala.concurrent.ExecutionContext
 
 /**
  * Minimal S3 REST client used for staging Bedrock batch-inference inputs and reading batch
@@ -28,88 +30,96 @@ private[service] class S3BatchStorage(
     bucket: String,
     key: String,
     content: String
-  ): Future[Unit] = Future {
-    blocking {
-      val body = content.getBytes(StandardCharsets.UTF_8)
-      val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
+  ): AsyncCall[Unit] =
+    CancellableCalls.blocking("s3") { hook =>
+      {
+        val body = content.getBytes(StandardCharsets.UTF_8)
+        val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
 
-      val connection = url.openConnection().asInstanceOf[HttpURLConnection]
-      connection.setRequestMethod("PUT")
-      connection.setDoOutput(true)
-      connection.setFixedLengthStreamingMode(body.length)
-      connection.setRequestProperty("Content-Type", "application/octet-stream")
-      sign("PUT", url, content, connection)
+        val connection = url.openConnection().asInstanceOf[HttpURLConnection]
+        hook.onCancel(connection.disconnect()) // a cancelled run stops its transfer
+        connection.setRequestMethod("PUT")
+        connection.setDoOutput(true)
+        connection.setFixedLengthStreamingMode(body.length)
+        connection.setRequestProperty("Content-Type", "application/octet-stream")
+        sign("PUT", url, content, connection)
 
-      val out = connection.getOutputStream
-      try out.write(body)
-      finally out.close()
+        val out = connection.getOutputStream
+        try out.write(body)
+        finally out.close()
 
-      handleResponse(connection, s"upload of s3://$bucket/$key")
-      ()
+        handleResponse(connection, s"upload of s3://$bucket/$key")
+        ()
+      }
     }
-  }
 
   def download(
     bucket: String,
     key: String
-  ): Future[String] = Future {
-    blocking {
-      val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
-      val connection = url.openConnection().asInstanceOf[HttpURLConnection]
-      connection.setRequestMethod("GET")
-      sign("GET", url, "", connection)
+  ): AsyncCall[String] =
+    CancellableCalls.blocking("s3") { hook =>
+      {
+        val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
+        val connection = url.openConnection().asInstanceOf[HttpURLConnection]
+        hook.onCancel(connection.disconnect()) // a cancelled run stops its transfer
+        connection.setRequestMethod("GET")
+        sign("GET", url, "", connection)
 
-      handleResponse(connection, s"download of s3://$bucket/$key")
+        handleResponse(connection, s"download of s3://$bucket/$key")
+      }
     }
-  }
 
   def delete(
     bucket: String,
     key: String
-  ): Future[Unit] = Future {
-    blocking {
-      val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
-      val connection = url.openConnection().asInstanceOf[HttpURLConnection]
-      connection.setRequestMethod("DELETE")
-      sign("DELETE", url, "", connection)
+  ): AsyncCall[Unit] =
+    CancellableCalls.blocking("s3") { hook =>
+      {
+        val url = new URL(s"https://${host(bucket)}/${encodePath(key)}")
+        val connection = url.openConnection().asInstanceOf[HttpURLConnection]
+        hook.onCancel(connection.disconnect()) // a cancelled run stops its transfer
+        connection.setRequestMethod("DELETE")
+        sign("DELETE", url, "", connection)
 
-      handleResponse(connection, s"deletion of s3://$bucket/$key")
-      ()
+        handleResponse(connection, s"deletion of s3://$bucket/$key")
+        ()
+      }
     }
-  }
 
   def listObjects(
     bucket: String,
     prefix: String
-  ): Future[Seq[String]] = Future {
-    blocking {
-      @tailrec
-      def listPages(
-        continuationToken: Option[String],
-        acc: Seq[String]
-      ): Seq[String] = {
-        val tokenParam = continuationToken
-          .map(token => s"&continuation-token=${rfc3986Encode(token)}")
-          .getOrElse("")
-        val query = s"?list-type=2&prefix=${rfc3986Encode(prefix)}$tokenParam"
-        val url = new URL(s"https://${host(bucket)}/$query")
+  ): AsyncCall[Seq[String]] =
+    CancellableCalls.blocking("s3") { hook =>
+      {
+        @tailrec
+        def listPages(
+          continuationToken: Option[String],
+          acc: Seq[String]
+        ): Seq[String] = {
+          val tokenParam = continuationToken
+            .map(token => s"&continuation-token=${rfc3986Encode(token)}")
+            .getOrElse("")
+          val query = s"?list-type=2&prefix=${rfc3986Encode(prefix)}$tokenParam"
+          val url = new URL(s"https://${host(bucket)}/$query")
 
-        val connection = url.openConnection().asInstanceOf[HttpURLConnection]
-        connection.setRequestMethod("GET")
-        sign("GET", url, "", connection)
+          val connection = url.openConnection().asInstanceOf[HttpURLConnection]
+          hook.onCancel(connection.disconnect()) // a cancelled run stops its transfer
+          connection.setRequestMethod("GET")
+          sign("GET", url, "", connection)
 
-        val xml = handleResponse(connection, s"listing of s3://$bucket/$prefix")
-        val (keys, nextToken) = parseListObjectsResponse(xml)
+          val xml = handleResponse(connection, s"listing of s3://$bucket/$prefix")
+          val (keys, nextToken) = parseListObjectsResponse(xml)
 
-        nextToken match {
-          case Some(token) => listPages(Some(token), acc ++ keys)
-          case None        => acc ++ keys
+          nextToken match {
+            case Some(token) => listPages(Some(token), acc ++ keys)
+            case None        => acc ++ keys
+          }
         }
-      }
 
-      listPages(None, Nil)
+        listPages(None, Nil)
+      }
     }
-  }
 
   private def sign(
     method: String,

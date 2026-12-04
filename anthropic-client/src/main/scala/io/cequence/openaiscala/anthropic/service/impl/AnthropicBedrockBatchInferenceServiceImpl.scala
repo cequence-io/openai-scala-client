@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.anthropic.service.impl
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.anthropic.domain.{
   BatchInferenceJob,
   BatchInferenceJobStatus,
@@ -96,42 +98,53 @@ private[service] class AnthropicBedrockBatchInferenceServiceImpl(
 
   override def createBatchInferenceJob(
     settings: CreateBatchInferenceJobSettings
-  ): Future[BatchInferenceJob] = {
-    val body = Json.obj(
-      "jobName" -> settings.jobName,
-      "modelId" -> settings.modelId,
-      "roleArn" -> settings.roleArn,
-      "inputDataConfig" -> Json.obj(
-        "s3InputDataConfig" -> Json.obj("s3Uri" -> settings.inputS3Uri)
-      ),
-      "outputDataConfig" -> Json.obj(
-        "s3OutputDataConfig" -> Json.obj("s3Uri" -> settings.outputS3Uri)
-      )
-    ) ++ settings.timeoutDurationInHours
-      .map(hours => Json.obj("timeoutDurationInHours" -> hours))
-      .getOrElse(Json.obj())
+  ): Future[BatchInferenceJob] =
+    createBatchInferenceJobCall(settings).toFuture
 
-    val endpoint = BedrockBatchEndPoint.create
-    val extraHeaders =
-      signedHeaders("POST", endpoint.toString, engine.renderJsonBody(body))
+  override def createBatchInferenceJobCall(
+    settings: CreateBatchInferenceJobSettings
+  ): AsyncCall[BatchInferenceJob] =
+    AsyncCall.defer {
+      val body = Json.obj(
+        "jobName" -> settings.jobName,
+        "modelId" -> settings.modelId,
+        "roleArn" -> settings.roleArn,
+        "inputDataConfig" -> Json.obj(
+          "s3InputDataConfig" -> Json.obj("s3Uri" -> settings.inputS3Uri)
+        ),
+        "outputDataConfig" -> Json.obj(
+          "s3OutputDataConfig" -> Json.obj("s3Uri" -> settings.outputS3Uri)
+        )
+      ) ++ settings.timeoutDurationInHours
+        .map(hours => Json.obj("timeoutDurationInHours" -> hours))
+        .getOrElse(Json.obj())
 
-    execPOSTBody(endpoint, body = body, extraHeaders = extraHeaders).map { response =>
-      val jobArn = (response.asSafeJson[JsValue] \ "jobArn").as[String]
+      val endpoint = BedrockBatchEndPoint.create
+      val extraHeaders =
+        signedHeaders("POST", endpoint.toString, engine.renderJsonBody(body))
 
-      BatchInferenceJob(
-        jobArn = jobArn,
-        jobName = Some(settings.jobName),
-        modelId = Some(settings.modelId),
-        status = Some(BatchInferenceJobStatus.Submitted),
-        inputS3Uri = Some(settings.inputS3Uri),
-        outputS3Uri = Some(settings.outputS3Uri),
-        roleArn = Some(settings.roleArn)
-      )
+      execPOSTBodyCall(endpoint, body = body, extraHeaders = extraHeaders).map { response =>
+        val jobArn = (response.asSafeJson[JsValue] \ "jobArn").as[String]
+
+        BatchInferenceJob(
+          jobArn = jobArn,
+          jobName = Some(settings.jobName),
+          modelId = Some(settings.modelId),
+          status = Some(BatchInferenceJobStatus.Submitted),
+          inputS3Uri = Some(settings.inputS3Uri),
+          outputS3Uri = Some(settings.outputS3Uri),
+          roleArn = Some(settings.roleArn)
+        )
+      }
     }
-  }
 
   override def getBatchInferenceJob(jobIdentifier: String): Future[BatchInferenceJob] =
-    PathSegment.inFuture {
+    getBatchInferenceJobCall(jobIdentifier).toFuture
+
+  override def getBatchInferenceJobCall(
+    jobIdentifier: String
+  ): AsyncCall[BatchInferenceJob] =
+    AsyncCall.defer {
       val encodedId = encodeOnce(PathSegment.validate(jobIdentifier))
       val endpoint = BedrockBatchEndPoint.get(encodedId)
       // the canonical request signed for SigV4 needs the path segment doubly URI-encoded - see
@@ -139,7 +152,7 @@ private[service] class AnthropicBedrockBatchInferenceServiceImpl(
       val extraHeaders =
         signedHeaders("GET", s"model-invocation-job/${encodeOnce(encodedId)}", "")
 
-      execGET(endpoint, extraHeaders = extraHeaders).map(_.asSafeJson[BatchInferenceJob])
+      execGETCall(endpoint, extraHeaders = extraHeaders).map(_.asSafeJson[BatchInferenceJob])
     }
 
   override def listBatchInferenceJobs(
@@ -147,31 +160,47 @@ private[service] class AnthropicBedrockBatchInferenceServiceImpl(
     nextToken: Option[String],
     statusEquals: Option[BatchInferenceJobStatus],
     nameContains: Option[String]
-  ): Future[ListBatchInferenceJobsResponse] = {
-    val queryParams = Seq(
-      "maxResults" -> maxResults.map(_.toString),
-      "nextToken" -> nextToken,
-      "statusEquals" -> statusEquals.map(_.toString),
-      "nameContains" -> nameContains
-    ).collect { case (key, Some(v)) => s"$key=${rfc3986Encode(v)}" }
+  ): Future[ListBatchInferenceJobsResponse] =
+    listBatchInferenceJobsCall(maxResults, nextToken, statusEquals, nameContains).toFuture
 
-    val query = if (queryParams.nonEmpty) s"?${queryParams.mkString("&")}" else ""
+  override def listBatchInferenceJobsCall(
+    maxResults: Option[Int],
+    nextToken: Option[String],
+    statusEquals: Option[BatchInferenceJobStatus],
+    nameContains: Option[String]
+  ): AsyncCall[ListBatchInferenceJobsResponse] =
+    AsyncCall.defer {
+      {
+        val queryParams = Seq(
+          "maxResults" -> maxResults.map(_.toString),
+          "nextToken" -> nextToken,
+          "statusEquals" -> statusEquals.map(_.toString),
+          "nameContains" -> nameContains
+        ).collect { case (key, Some(v)) => s"$key=${rfc3986Encode(v)}" }
 
-    val endpoint = BedrockBatchEndPoint.list(query)
-    val extraHeaders = signedHeaders("GET", endpoint.toString, "")
+        val query = if (queryParams.nonEmpty) s"?${queryParams.mkString("&")}" else ""
 
-    execGET(endpoint, extraHeaders = extraHeaders)
-      .map(_.asSafeJson[ListBatchInferenceJobsResponse])
-  }
+        val endpoint = BedrockBatchEndPoint.list(query)
+        val extraHeaders = signedHeaders("GET", endpoint.toString, "")
+
+        execGETCall(endpoint, extraHeaders = extraHeaders)
+          .map(_.asSafeJson[ListBatchInferenceJobsResponse])
+      }
+    }
 
   override def stopBatchInferenceJob(jobIdentifier: String): Future[Unit] =
-    PathSegment.inFuture {
+    stopBatchInferenceJobCall(jobIdentifier).toFuture
+
+  override def stopBatchInferenceJobCall(
+    jobIdentifier: String
+  ): AsyncCall[Unit] =
+    AsyncCall.defer {
       val encodedId = encodeOnce(PathSegment.validate(jobIdentifier))
       val endpoint = BedrockBatchEndPoint.stop(encodedId)
       val extraHeaders =
         signedHeaders("POST", s"model-invocation-job/${encodeOnce(encodedId)}/stop", "")
 
-      execPOST(endpoint, extraHeaders = extraHeaders).map(_ => ())
+      execPOSTCall(endpoint, extraHeaders = extraHeaders).map(_ => ())
     }
 
   // Get/Stop's jobIdentifier pattern documents that a bare 12-char id is accepted alongside the

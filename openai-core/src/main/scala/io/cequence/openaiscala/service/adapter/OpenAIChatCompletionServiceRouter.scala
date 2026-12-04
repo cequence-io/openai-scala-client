@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
   BaseMessage,
@@ -146,6 +148,20 @@ object OpenAIChatCompletionServiceRouter {
           default.createChatCompletion(messages, settings)
       }
 
+    override def createChatCompletionCall(
+      messages: Seq[BaseMessage],
+      settings: CreateChatCompletionSettings
+    ): AsyncCall[ChatCompletionResponse] =
+      AsyncCall.defer {
+        modelServiceMap.get(settings.model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.createChatCompletionCall(messages, settings.copy(model = modelToUse))
+
+          case None =>
+            default.createChatCompletionCall(messages, settings)
+        }
+      }
+
     override def createChatToolCompletion(
       messages: Seq[BaseMessage],
       tools: Seq[ChatCompletionTool],
@@ -163,6 +179,27 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           default.createChatToolCompletion(messages, tools, responseToolChoice, settings)
+      }
+
+    override def createChatToolCompletionCall(
+      messages: Seq[BaseMessage],
+      tools: Seq[ChatCompletionTool],
+      responseToolChoice: Option[String],
+      settings: CreateChatCompletionSettings
+    ): AsyncCall[ChatToolCompletionResponse] =
+      AsyncCall.defer {
+        modelServiceMap.get(settings.model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.createChatToolCompletionCall(
+              messages,
+              tools,
+              responseToolChoice,
+              settings.copy(model = modelToUse)
+            )
+
+          case None =>
+            default.createChatToolCompletionCall(messages, tools, responseToolChoice, settings)
+        }
       }
 
     // closes only the registered services (deduplicated) - not the default, see the note on
@@ -194,6 +231,23 @@ object OpenAIChatCompletionServiceRouter {
           default.createChatCompletionBatch(requests, settings)
       }
 
+    override def createChatCompletionBatchCall(
+      requests: Seq[ChatCompletionBatchRequest],
+      settings: CreateChatCompletionSettings
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(settings.model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.createChatCompletionBatchCall(
+              requests,
+              settings.copy(model = modelToUse)
+            )
+
+          case None =>
+            default.createChatCompletionBatchCall(requests, settings)
+        }
+      }
+
     // batch status/results/cancel/delete calls carry no settings - just a batch id - so `model`
     // is passed alongside it explicitly, and dispatched exactly like the calls above: a model
     // match picks the right registered service, deterministically, with no trial and error.
@@ -209,6 +263,20 @@ object OpenAIChatCompletionServiceRouter {
           default.getChatCompletionBatch(batchId, model)
       }
 
+    override def getChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.getChatCompletionBatchCall(batchId, modelToUse)
+
+          case None =>
+            default.getChatCompletionBatchCall(batchId, model)
+        }
+      }
+
     override def retrieveChatCompletionBatchResults(
       batchId: String,
       model: String
@@ -219,6 +287,20 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           default.retrieveChatCompletionBatchResults(batchId, model)
+      }
+
+    override def retrieveChatCompletionBatchResultsCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.retrieveChatCompletionBatchResultsCall(batchId, modelToUse)
+
+          case None =>
+            default.retrieveChatCompletionBatchResultsCall(batchId, model)
+        }
       }
 
     override def cancelChatCompletionBatch(
@@ -233,6 +315,20 @@ object OpenAIChatCompletionServiceRouter {
           default.cancelChatCompletionBatch(batchId, model)
       }
 
+    override def cancelChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.cancelChatCompletionBatchCall(batchId, modelToUse)
+
+          case None =>
+            default.cancelChatCompletionBatchCall(batchId, model)
+        }
+      }
+
     override def deleteChatCompletionBatch(
       batchId: String,
       model: String
@@ -243,6 +339,20 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           default.deleteChatCompletionBatch(batchId, model)
+      }
+
+    override def deleteChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[Unit] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService, modelToUse)) =>
+            modelService.deleteChatCompletionBatchCall(batchId, modelToUse)
+
+          case None =>
+            default.deleteChatCompletionBatchCall(batchId, model)
+        }
       }
   }
 
@@ -256,14 +366,18 @@ object OpenAIChatCompletionServiceRouter {
   ) extends RouterBase[OpenAIChatCompletionService](serviceModels, defaultBatchService)
       with OpenAIChatCompletionBatchService {
 
-    private def notBatchCapable(model: String): Future[Nothing] =
-      Future.failed(
-        new OpenAIScalaClientException(
-          "Chat-completion batch is not supported by the service registered for model " +
-            s"'$model' - register a batch-capable service for it, or wrap it with " +
-            "OpenAIServiceAdapters.chatCompletionBatchEmulated."
-        )
+    private def notBatchCapableError(model: String): OpenAIScalaClientException =
+      new OpenAIScalaClientException(
+        "Chat-completion batch is not supported by the service registered for model " +
+          s"'$model' - register a batch-capable service for it, or wrap it with " +
+          "OpenAIServiceAdapters.chatCompletionBatchEmulated."
       )
+
+    private def notBatchCapable(model: String): Future[Nothing] =
+      Future.failed(notBatchCapableError(model))
+
+    private def notBatchCapableCall(model: String): AsyncCall[Nothing] =
+      AsyncCall.failed(notBatchCapableError(model))
 
     override def createChatCompletionBatch(
       requests: Seq[ChatCompletionBatchRequest],
@@ -278,6 +392,26 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           defaultBatchService.createChatCompletionBatch(requests, settings)
+      }
+
+    override def createChatCompletionBatchCall(
+      requests: Seq[ChatCompletionBatchRequest],
+      settings: CreateChatCompletionSettings
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(settings.model) match {
+          case Some((modelService: OpenAIChatCompletionBatchService, modelToUse)) =>
+            modelService.createChatCompletionBatchCall(
+              requests,
+              settings.copy(model = modelToUse)
+            )
+
+          case Some(_) =>
+            notBatchCapableCall(settings.model)
+
+          case None =>
+            defaultBatchService.createChatCompletionBatchCall(requests, settings)
+        }
       }
 
     override def getChatCompletionBatch(
@@ -295,6 +429,23 @@ object OpenAIChatCompletionServiceRouter {
           defaultBatchService.getChatCompletionBatch(batchId, model)
       }
 
+    override def getChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService: OpenAIChatCompletionBatchService, modelToUse)) =>
+            modelService.getChatCompletionBatchCall(batchId, modelToUse)
+
+          case Some(_) =>
+            notBatchCapableCall(model)
+
+          case None =>
+            defaultBatchService.getChatCompletionBatchCall(batchId, model)
+        }
+      }
+
     override def retrieveChatCompletionBatchResults(
       batchId: String,
       model: String
@@ -308,6 +459,23 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           defaultBatchService.retrieveChatCompletionBatchResults(batchId, model)
+      }
+
+    override def retrieveChatCompletionBatchResultsCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[Seq[ChatCompletionBatchResultItem]] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService: OpenAIChatCompletionBatchService, modelToUse)) =>
+            modelService.retrieveChatCompletionBatchResultsCall(batchId, modelToUse)
+
+          case Some(_) =>
+            notBatchCapableCall(model)
+
+          case None =>
+            defaultBatchService.retrieveChatCompletionBatchResultsCall(batchId, model)
+        }
       }
 
     override def cancelChatCompletionBatch(
@@ -325,6 +493,23 @@ object OpenAIChatCompletionServiceRouter {
           defaultBatchService.cancelChatCompletionBatch(batchId, model)
       }
 
+    override def cancelChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[ChatCompletionBatchInfo] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService: OpenAIChatCompletionBatchService, modelToUse)) =>
+            modelService.cancelChatCompletionBatchCall(batchId, modelToUse)
+
+          case Some(_) =>
+            notBatchCapableCall(model)
+
+          case None =>
+            defaultBatchService.cancelChatCompletionBatchCall(batchId, model)
+        }
+      }
+
     override def deleteChatCompletionBatch(
       batchId: String,
       model: String
@@ -338,6 +523,23 @@ object OpenAIChatCompletionServiceRouter {
 
         case None =>
           defaultBatchService.deleteChatCompletionBatch(batchId, model)
+      }
+
+    override def deleteChatCompletionBatchCall(
+      batchId: String,
+      model: String
+    ): AsyncCall[Unit] =
+      AsyncCall.defer {
+        modelServiceMap.get(model) match {
+          case Some((modelService: OpenAIChatCompletionBatchService, modelToUse)) =>
+            modelService.deleteChatCompletionBatchCall(batchId, modelToUse)
+
+          case Some(_) =>
+            notBatchCapableCall(model)
+
+          case None =>
+            defaultBatchService.deleteChatCompletionBatchCall(batchId, model)
+        }
       }
   }
 }

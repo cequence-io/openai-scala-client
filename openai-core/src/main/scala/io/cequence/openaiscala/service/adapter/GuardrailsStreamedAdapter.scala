@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service.adapter
 
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import io.cequence.openaiscala.domain.guardrails.{GuardrailAction, GuardrailVerdict}
 import io.cequence.openaiscala.domain.response.{
   ChatChunk,
@@ -58,6 +58,12 @@ private class GuardrailsStreamedAdapter(
   ): Future[ChatCompletionResponse] =
     sync.createChatCompletion(messages, settings)
 
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    sync.createChatCompletionCall(messages, settings)
+
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
@@ -65,6 +71,14 @@ private class GuardrailsStreamedAdapter(
     settings: CreateChatCompletionSettings
   ): Future[ChatToolCompletionResponse] =
     sync.createChatToolCompletion(messages, tools, responseToolChoice, settings)
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    sync.createChatToolCompletionCall(messages, tools, responseToolChoice, settings)
 
   override def createChatCompletionStreamed(
     messages: Seq[BaseMessage],
@@ -104,8 +118,9 @@ private class GuardrailsStreamedAdapter(
     stream: Seq[BaseMessage] => AsyncStream[C]
   ): AsyncStream[C] =
     // the input guardrails run per run of the stream - before the provider stream is created
-    AsyncStream.futureStream(
-      runner.checkInput(messages).map {
+    // (a call ahead of the stream: on ZIO native, in the stream's fiber)
+    AsyncStream.unwrapCall(
+      runner.checkInputCall(messages).map {
         case Nil if !runner.hasOutput =>
           stream(messages)
 
@@ -143,13 +158,13 @@ private class GuardrailsStreamedAdapter(
       val current = all.drop(all.lastIndexWhere(chunks.isRestart).max(0))
       val usage = UsageInfo.sumOption(usageSoFar, current.flatMap(chunks.usage).lastOption)
       val decision =
-        runner.checkOutput(
+        runner.checkOutputCall(
           chunks.checkedReplies(current).map { case (_, reply) => reply },
           messages,
           attempt < reprompts
         )
 
-      AsyncStream.future(decision).flatMapConcat {
+      AsyncStream.fromCall(decision).flatMapConcat {
         // a reprompted stream reports the usage of every attempt
         case OutputDecision.Pass =>
           val released =

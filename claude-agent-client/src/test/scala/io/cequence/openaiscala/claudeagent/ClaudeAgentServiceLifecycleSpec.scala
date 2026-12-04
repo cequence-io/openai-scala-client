@@ -27,11 +27,14 @@ class ClaudeAgentServiceLifecycleSpec
 
   // `events` is HOT: one AsyncBroadcastHub per service, run by the neutral interpreter, so a
   // native consumer crosses exactly one bridge at the hub per run (the neutral consumer none) -
-  // inherent to a hot stream, not a missing native path
+  // inherent to a hot stream, not a missing native path. ZIO also counts the wait for the
+  // replayed init (`ready`, the subprocess's readiness - a Future, as a non-HTTP transport's)
   override protected def expectedBridges: Option[Long] =
     super.expectedBridges.map { bridges =>
       if (streamRunner.name == StreamRunner.Neutral.name)
         bridges
+      else if (streamRunner.name == "zio")
+        bridges + 2
       else
         bridges + 1
     }
@@ -152,6 +155,43 @@ class ClaudeAgentServiceLifecycleSpec
       } finally service.close()
     }
 
+    "never send a control request cancelled before the CLI was ready" in {
+      val read = Files.createTempFile("fake-claude-read", ".txt")
+      val service = ClaudeAgentServiceFactory.startSession(
+        ClaudeAgentSettings(
+          executablePath = Some(fakeCli.toString),
+          env = Map(
+            "FAKE_CLAUDE_MODE" -> "success",
+            "FAKE_CLAUDE_INIT_DELAY" -> "1",
+            "FAKE_CLAUDE_READ" -> read.toString
+          )
+        )
+      )
+
+      try {
+        // cancelled while the CLI has not sent its init yet
+        val run = service.interruptCall().run()
+        run.cancel()
+        intercept[java.util.concurrent.CancellationException](
+          Await.result(run.result, timeout)
+        )
+
+        Await.result(service.ready, timeout)
+        Await.result(service.send("after"), timeout)
+
+        // the CLI read the user turn - and nothing before it
+        def lines = new String(Files.readAllBytes(read), StandardCharsets.UTF_8)
+        val deadline = System.nanoTime() + timeout.toNanos
+        while (!lines.contains("after") && System.nanoTime() < deadline) Thread.sleep(20)
+        lines should include("after")
+        lines should not include "interrupt"
+      } finally {
+        service.close()
+        Files.deleteIfExists(read)
+        ()
+      }
+    }
+
     "fail an outstanding control request when closed" in {
       val service = newService("no_response")
 
@@ -256,6 +296,9 @@ class ClaudeAgentServiceLifecycleSpec
       |if [ -n "$FAKE_CLAUDE_ARGS" ]; then
       |  printf '%s\n' "$@" > "$FAKE_CLAUDE_ARGS"
       |fi
+      |if [ -n "$FAKE_CLAUDE_INIT_DELAY" ]; then
+      |  sleep "$FAKE_CLAUDE_INIT_DELAY"
+      |fi
       |printf '%s\n' '{"type":"system","subtype":"init","apiKeySource":"none","model":"fake-model","tools":[],"permissionMode":"default","session_id":"session-1","cwd":"/tmp","claude_code_version":"test"}'
       |
       |if [ "$FAKE_CLAUDE_MODE" = "crash" ]; then
@@ -264,6 +307,9 @@ class ClaudeAgentServiceLifecycleSpec
       |fi
       |
       |while IFS= read -r line; do
+      |  if [ -n "$FAKE_CLAUDE_READ" ]; then
+      |    printf '%s\n' "$line" >> "$FAKE_CLAUDE_READ"
+      |  fi
       |  case "$line" in
       |    *'"subtype":"interrupt"'*)
       |      if [ "$FAKE_CLAUDE_MODE" != "no_response" ]; then

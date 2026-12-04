@@ -61,7 +61,7 @@ import io.cequence.openaiscala.{
 import io.cequence.wsclient.JsonUtil
 import io.cequence.wsclient.concurrent.{AsyncScheduler, Futures}
 import io.cequence.wsclient.stream.AsyncStream.Step
-import io.cequence.wsclient.stream.{AsyncPipe, AsyncStream}
+import io.cequence.wsclient.stream.{AsyncCall, AsyncPipe, AsyncStream}
 import org.slf4j.LoggerFactory
 import play.api.libs.json.{JsObject, JsValue, Json}
 
@@ -148,7 +148,14 @@ final class OpenAIAgentsChatCompletionService(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
   ): Future[ChatCompletionResponse] =
-    createChatToolCompletionStreamed(messages, Nil, None, settings).assembled.map { a =>
+    createChatCompletionCall(messages, settings).toFuture
+
+  // the typed stream's fold - natively on ZIO
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    createChatToolCompletionStreamed(messages, Nil, None, settings).assembledCall.map { a =>
       ChatCompletionResponse(
         id = a.id.getOrElse(""),
         created = new ju.Date(),
@@ -173,12 +180,20 @@ final class OpenAIAgentsChatCompletionService(
     responseToolChoice: Option[String],
     settings: CreateChatCompletionSettings
   ): Future[ChatToolCompletionResponse] =
+    createChatToolCompletionCall(messages, tools, responseToolChoice, settings).toFuture
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
     createChatToolCompletionStreamed(
       messages,
       tools,
       responseToolChoice,
       settings
-    ).assembled.map { a =>
+    ).assembledCall.map { a =>
       ChatToolCompletionResponse(
         id = a.id.getOrElse(""),
         created = new ju.Date(),
@@ -447,8 +462,8 @@ final class OpenAIAgentsChatCompletionService(
             Seq(AgentInputContent.Text(label("User") + content))
           case UserSeqMessage(contents, _) =>
             (if (lone) Nil else Seq(AgentInputContent.Text("User:"))) ++ contents.map {
-              case TextContent(text)    => AgentInputContent.Text(text): AgentInputContent
-              case ImageURLContent(url) => AgentInputContent.Image(url): AgentInputContent
+              case TextContent(text)       => AgentInputContent.Text(text): AgentInputContent
+              case ImageURLContent(url, _) => AgentInputContent.Image(url): AgentInputContent
               case other =>
                 throw new OpenAIScalaClientException(
                   s"${other.getClass.getSimpleName} is not supported by the Agents API chat adapter - a message carries text and images only."

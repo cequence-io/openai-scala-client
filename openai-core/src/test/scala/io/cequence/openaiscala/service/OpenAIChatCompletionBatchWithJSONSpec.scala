@@ -425,11 +425,14 @@ class OpenAIChatCompletionBatchWithJSONSpec
         ) => cityJson(customId)
       )
 
-      an[IllegalArgumentException] should be thrownBy
-        service.createChatCompletionBatchWithJSON[Answer](
+      // the returned Future fails (since 2.1.0 - it used to throw on the caller's thread)
+      service
+        .createChatCompletionBatchWithJSON[Answer](
           Seq(req("a"), req("a")),
           CreateChatCompletionSettings("m1")
         )
+        .failed
+        .futureValue shouldBe an[IllegalArgumentException]
     }
   }
 }

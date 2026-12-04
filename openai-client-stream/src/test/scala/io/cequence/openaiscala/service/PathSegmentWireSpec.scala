@@ -178,6 +178,13 @@ class PathSegmentWireSpec
       )
       recovered shouldBe "refused"
 
+      // the first id's request goes out on the service's EC (a call run as a Future) and may
+      // arrive after the traverse failed on the second - let it, before counting requests
+      val deadline = System.nanoTime() + 10.seconds.toNanos
+      while (!requests.exists(_.rawPath.endsWith("/file_1")) && System.nanoTime() < deadline)
+        Thread.sleep(10)
+      requests.exists(_.rawPath.endsWith("/file_1")) shouldBe true
+
       implicit val retrySettings: RetrySettings = RetrySettings(maxRetries = 2)
       val withRetry = OpenAIServiceAdapters.forFullService.retry(service)
       refused(withRetry.getAgent("..")) shouldBe an[IllegalArgumentException]

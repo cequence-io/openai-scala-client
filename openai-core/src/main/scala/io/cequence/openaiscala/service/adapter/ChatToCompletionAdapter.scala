@@ -1,5 +1,7 @@
 package io.cequence.openaiscala.service.adapter
 
+import io.cequence.wsclient.stream.AsyncCall
+
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.openaiscala.OpenAIScalaClientException
 import io.cequence.openaiscala.domain.{
@@ -41,6 +43,10 @@ private class ChatToCompletionAdapter[
     fun: S => Future[T]
   ): Future[T] = fun(underlying)
 
+  override def wrapCall[T](
+    fun: S => AsyncCall[T]
+  ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
+
   // but for the chat completion we adapt the messages and settings
   override def createChatCompletion(
     messages: Seq[BaseMessage],
@@ -66,6 +72,32 @@ private class ChatToCompletionAdapter[
         .map(toChatCompletionResponse)
     }
 
+  override def createChatCompletionCall(
+    messages: Seq[BaseMessage],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatCompletionResponse] =
+    AsyncCall.defer {
+      ToolApprovalSettingsOps.refusingDecisionsCall(
+        settings,
+        "The chat-to-completion adapter (legacy completions API)"
+      ) {
+        // a ReasoningMessage (carried reasoning) is no part of the prompt
+        val conversation = messages.filterNot(_.isInstanceOf[ReasoningMessage])
+
+        underlying
+          .createCompletionCall(
+            prompt = conversation.map {
+              case m: SystemMessage    => m.content
+              case m: UserMessage      => s"Q: ${m.content}"
+              case m: AssistantMessage => s"A: ${m.content}"
+              case m => throw new OpenAIScalaClientException("Unsupported message type: " + m)
+            }.mkString("\n"),
+            settings = toCompletionSettings(settings)
+          )
+          .map(toChatCompletionResponse)
+      }
+    }
+
   override def createChatToolCompletion(
     messages: Seq[BaseMessage],
     tools: Seq[ChatCompletionTool],
@@ -77,6 +109,20 @@ private class ChatToCompletionAdapter[
         "createChatToolCompletion is not supported by the legacy completion API"
       )
     )
+
+  override def createChatToolCompletionCall(
+    messages: Seq[BaseMessage],
+    tools: Seq[ChatCompletionTool],
+    responseToolChoice: Option[String],
+    settings: CreateChatCompletionSettings
+  ): AsyncCall[ChatToolCompletionResponse] =
+    AsyncCall.defer {
+      AsyncCall.failed(
+        new OpenAIScalaClientException(
+          "createChatToolCompletion is not supported by the legacy completion API"
+        )
+      )
+    }
 
   private def toCompletionSettings(
     settings: CreateChatCompletionSettings

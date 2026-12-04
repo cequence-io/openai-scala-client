@@ -9,7 +9,7 @@ import io.cequence.openaiscala.domain.response.{
 }
 import io.cequence.openaiscala.domain.responsesapi.Response
 import io.cequence.openaiscala.domain.responsesapi.tools.mcp.MCPApprovalRequest
-import io.cequence.wsclient.stream.AsyncStream
+import io.cequence.wsclient.stream.{AsyncCall, AsyncStream}
 import play.api.libs.json.Json
 
 import scala.concurrent.Future
@@ -170,6 +170,20 @@ object ToolApprovalSettingsOps {
   ): Future[T] =
     unsupportedDecisions(settings, service).fold(Future.fromTry(Try(body)).flatten)(
       Future.failed
+    )
+
+  /**
+   * `body`, unless the settings carry approval decisions `service` cannot resume - decided per
+   * run (since 2.1.0; a `body` that throws while building the call fails the call).
+   */
+  def refusingDecisionsCall[T](
+    settings: CreateChatCompletionSettings,
+    service: String
+  )(
+    body: => AsyncCall[T]
+  ): AsyncCall[T] =
+    AsyncCall.defer(
+      unsupportedDecisions(settings, service).fold(body)(e => AsyncCall.failed[T](e))
     )
 
   /**

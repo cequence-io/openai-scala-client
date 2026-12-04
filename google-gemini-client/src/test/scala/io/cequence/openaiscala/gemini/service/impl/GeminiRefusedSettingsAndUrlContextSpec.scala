@@ -3,7 +3,7 @@ package io.cequence.openaiscala.gemini.service.impl
 import io.cequence.wsclient.stream.AsyncStream
 import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
-import io.cequence.openaiscala.domain.{NonOpenAIModelId, UserMessage}
+import io.cequence.openaiscala.domain.{Models, UserMessage}
 import io.cequence.openaiscala.gemini.JsonFormats._
 import io.cequence.openaiscala.gemini.domain.ChatRole.Model
 import io.cequence.openaiscala.gemini.domain.response.{
@@ -22,8 +22,9 @@ import io.cequence.openaiscala.gemini.domain.settings.{
 import io.cequence.openaiscala.gemini.domain.{Content, Part, Tool}
 import io.cequence.openaiscala.gemini.service.GeminiService
 import io.cequence.openaiscala.testkit.StreamSpecSupport
+import io.cequence.openaiscala.testkit.CallTwinMocks
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.{mock, when}
+import org.mockito.Mockito.when
 import org.mockito.invocation.InvocationOnMock
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatest.matchers.should.Matchers
@@ -77,7 +78,7 @@ class GeminiRefusedSettingsAndUrlContextSpec
   // a Gemini service answering with a text and recording the settings it was asked with
   private class Recording {
     val requests = mutable.ArrayBuffer.empty[GenerateContentSettings]
-    val underlying: GeminiService = mock(classOf[GeminiService])
+    val underlying: GeminiService = CallTwinMocks.mockService(classOf[GeminiService])
 
     when(underlying.generateContent(any(), any())).thenAnswer {
       (invocation: InvocationOnMock) =>
@@ -128,7 +129,7 @@ class GeminiRefusedSettingsAndUrlContextSpec
           messages,
           Nil,
           None,
-          settings(NonOpenAIModelId.gemini_4_argon, Some(3))
+          settings(Models.google.gemini_4_argon, Some(3))
         )
       )
       lastConfig.presencePenalty shouldBe None
@@ -139,9 +140,7 @@ class GeminiRefusedSettingsAndUrlContextSpec
       val recording = new Recording
       import recording._
 
-      adapter
-        .createChatCompletion(messages, settings(NonOpenAIModelId.gemini_2_5_flash, Some(2)))
-        .futureValue
+      adapter.createChatCompletion(messages, settings("gemini-2.5-flash", Some(2))).futureValue
       lastConfig.candidateCount shouldBe Some(2)
       lastConfig.presencePenalty shouldBe None
 
