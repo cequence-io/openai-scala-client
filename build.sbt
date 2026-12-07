@@ -35,7 +35,7 @@ lazy val byteBuddy = Seq(
 lazy val commonSettings = Seq(
   libraryDependencies += "org.scalactic" %% "scalactic" % "3.2.16",
   libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.16" % Test,
-  libraryDependencies += "org.scalatestplus" %% "mockito-4-11" % "3.2.16.0" % Test,
+  libraryDependencies += "org.scalatestplus" %% "mockito-4-11" % "3.2.18.0" % Test,
   // Mockito's Byte Buddy, raised for JDK 25+ (see Dependencies.Versions.byteBuddy)
   libraryDependencies ++= byteBuddy.map(_ % Test),
   // logging is the caller's choice since 2.0.0 - logback only for our own tests
@@ -97,7 +97,7 @@ lazy val testkit = (project in file("openai-testkit")).settings(
       "io.cequence" %% "ws-client-core" % Dependencies.Versions.wsClient,
       "org.scalatest" %% "scalatest" % "3.2.16",
       // CallTwinMocks
-      "org.scalatestplus" %% "mockito-4-11" % "3.2.16.0"
+      "org.scalatestplus" %% "mockito-4-11" % "3.2.18.0"
     ) ++ byteBuddy
   )) *
 )
