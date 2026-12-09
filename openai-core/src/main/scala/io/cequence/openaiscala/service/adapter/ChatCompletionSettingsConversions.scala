@@ -1093,14 +1093,15 @@ object ChatCompletionSettingsConversions {
     FieldConversions.topLogprobsUnsupported
   )
 
+  private val miniMaxAlwaysOnEffort = reasoningEffortTo(
+    Set(ReasoningEffort.none, ReasoningEffort.minimal),
+    ReasoningEffort.low
+  )
+
+  val miniMaxM4: SettingsConversion = generic(Seq(miniMaxAlwaysOnEffort))
+
   val miniMaxFlash: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(
-        Set(ReasoningEffort.none, ReasoningEffort.minimal),
-        ReasoningEffort.low
-      ),
-      FieldConversions.serviceTierUnsupported
-    ) ++ miniMaxIgnoredFields
+    Seq(miniMaxAlwaysOnEffort, FieldConversions.serviceTierUnsupported) ++ miniMaxIgnoredFields
   )
 
   // Amazon Ergo 1.0 (Bedrock runtime's chat completions; OpenRouter / Vercel `amazon/ergo-1.0`),

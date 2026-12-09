@@ -401,6 +401,8 @@ trait ChatCompletionBodyMaker {
         amazonErgo(settings)
       else if (isSubQSavant(model))
         subqSavant(settings)
+      else if (model == Models.minimax.minimax_m4)
+        miniMaxM4(settings)
       else if (isMiniMaxFlash(model))
         miniMaxFlash(settings)
       else if (isMiniMaxM3(model))

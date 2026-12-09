@@ -804,19 +804,20 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
 
   "MiniMax's direct API (per MiniMax's docs)" should {
 
-    "never send none or minimal to MiniMax-M3.1-Flash - it always thinks, low is the lowest" in {
-      val flash = Models.minimax.minimax_m3_1_flash
-      effortSent(flash, ReasoningEffort.none) shouldBe Some("low")
-      effortSent(flash, ReasoningEffort.minimal) shouldBe Some("low")
-      Seq(
-        ReasoningEffort.low,
-        ReasoningEffort.medium,
-        ReasoningEffort.high,
-        ReasoningEffort.xhigh,
-        ReasoningEffort.max
-      ).foreach(effort => effortSent(flash, effort) shouldBe Some(effort.toString))
-      // omitted = MiniMax's own default (max)
-      maker.body(CreateChatCompletionSettings(flash)).get("reasoning_effort") shouldBe None
+    "never send none or minimal to MiniMax M4 or Flash" in {
+      Seq(Models.minimax.minimax_m4, Models.minimax.minimax_m3_1_flash).foreach { model =>
+        effortSent(model, ReasoningEffort.none) shouldBe Some("low")
+        effortSent(model, ReasoningEffort.minimal) shouldBe Some("low")
+        Seq(
+          ReasoningEffort.low,
+          ReasoningEffort.medium,
+          ReasoningEffort.high,
+          ReasoningEffort.xhigh,
+          ReasoningEffort.max
+        ).foreach(effort => effortSent(model, effort) shouldBe Some(effort.toString))
+        // omitted = MiniMax's own default (max)
+        maker.body(CreateChatCompletionSettings(model)).get("reasoning_effort") shouldBe None
+      }
     }
 
     "drop service_tier on MiniMax-M3.1-Flash, which does not support it" in {
