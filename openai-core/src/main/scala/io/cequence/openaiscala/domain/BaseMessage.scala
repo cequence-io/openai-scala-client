@@ -158,6 +158,41 @@ final case class ReasoningMessage(
   }
 }
 
+// extends AbstractFunction1 as the synthetic companion did (Scala 2), so code compiled against
+// 2.1.0 that passes `ReasoningMessage` as a function keeps working
+object ReasoningMessage
+    extends scala.runtime.AbstractFunction1[Seq[ReasoningBlock], ReasoningMessage] {
+
+  /**
+   * The reasoning of a typed stream's reply, from its chunks - to pass back next round, before
+   * the reply's assistant message, as a sync reply's `historyMessages` do. Since 2.1.1 the
+   * typed streams of the Anthropic, Gemini, Vertex AI and Responses API adapters remember the
+   * reasoning they stream, so their adapter sends such a message back; every other service
+   * leaves it out.
+   *
+   * Blocks are cut as the adapters remember them: thinking texts accumulate until a
+   * `ThinkingSignature` (a signed thinking block - Anthropic; on the Responses API the
+   * reasoning item's encrypted content), a `RedactedThinking` is a block of its own, and other
+   * content ends a block as a text-only one (Gemini's thoughts). A function call's signature
+   * (`ThinkingSignature` with a call id) is not a block - Gemini's go back with their calls. A
+   * `Retry` voids what came before it.
+   *
+   * @return
+   *   None when the chunks carry no reasoning
+   */
+  def fromChunks(chunks: Seq[response.ChatChunk]): Option[ReasoningMessage] = {
+    val lastRun =
+      chunks.drop(chunks.lastIndexWhere(_.isInstanceOf[response.ChatChunk.Retry]) + 1)
+    val assembler = new response.ReasoningBlockAssembler
+    val blocks = lastRun.flatMap(assembler.add) ++ assembler.close()
+
+    if (blocks.nonEmpty)
+      Some(ReasoningMessage(blocks))
+    else
+      None
+  }
+}
+
 /**
  * A block of a [[ReasoningMessage]], as its provider returned it - which fields are set
  * depends on the provider:

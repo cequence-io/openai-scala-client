@@ -147,7 +147,12 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
     5.5's; nothing is refused, not even by a round with thinking turned off (live 2026-10-26).
   - Any other service or backend leaves the `ReasoningMessage` out, so the same history survives a failover. The new
     model just reasons afresh.
-  - Streams do not produce a `ReasoningMessage` yet.
+  - Typed streams (since 2.1.1): build the reply's `ReasoningMessage` from its chunks with
+    `ReasoningMessage.fromChunks(chunks)` and put it before the assistant message, as `historyMessages` does. The
+    Anthropic, Gemini, Vertex AI and Responses API typed streams remember the reasoning they stream, so their service
+    sends it back next round - on a sync call or a stream alike; a Responses API stream asks for the encrypted
+    reasoning as a sync call does. The chat completions providers' streams and the OpenAI-shaped
+    `createChatCompletionStreamed` do not carry it.
 
 ```scala
   def loop(messages: Seq[BaseMessage]): Future[ChatToolCompletionResponse] =

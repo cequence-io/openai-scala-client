@@ -50,7 +50,8 @@ import io.cequence.openaiscala.domain.{
   ChatCompletionBatchResultItem,
   ChatCompletionBatchStatus,
   ChatCompletionTool,
-  FunctionCallSpec
+  FunctionCallSpec,
+  ReasoningBlock
 }
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.response.{
@@ -97,9 +98,13 @@ private[service] class OpenAIAnthropicChatCompletionService(
       producedReasoning.carried(
         messages.filter(!_.isSystem),
         "The Anthropic Messages API adapter"
-      )(block => block.id.isEmpty && (block.signature.isDefined || block.encrypted.isDefined)),
+      )(isThinkingBlock),
       settings
     )
+
+  // the blocks Anthropic takes back: signed thinking and redacted thinking
+  private def isThinkingBlock(block: ReasoningBlock): Boolean =
+    block.id.isEmpty && (block.signature.isDefined || block.encrypted.isDefined)
 
   private def rememberingReasoning(response: ChatCompletionResponse)
     : ChatCompletionResponse = {
@@ -246,11 +251,14 @@ private[service] class OpenAIAnthropicChatCompletionService(
     val (anthropicMessages, anthropicSettings) =
       toAnthropicToolRequest(messages, tools, responseToolChoice, settings)
 
+    // the thinking it streams is remembered as this service's, so a ReasoningMessage built
+    // from the chunks (ReasoningMessage.fromChunks) goes back next round
     streamWithContinuation(
       anthropicMessages,
       withSummarizedThinking(anthropicSettings),
       maxContinuations(settings)
-    ).mapError(toOpenAIException)
+    ).via(ProducedReasoning.remembering(producedReasoning)(isThinkingBlock))
+      .mapError(toOpenAIException)
   }
 
   private def maxContinuations(settings: CreateChatCompletionSettings): Int =

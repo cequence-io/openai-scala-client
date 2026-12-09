@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.1 (unreleased)
+
+### New
+
+- **Reasoning from typed streams goes back next round**: `ReasoningMessage.fromChunks(chunks)` builds a typed
+  stream's reasoning as a `ReasoningMessage` - put it before the assistant message, as a sync reply's
+  `historyMessages` do. The Anthropic, Gemini, Vertex AI and Responses API typed streams now remember the reasoning
+  they stream, so their service sends it back (on the same service only, as before). Until now a streamed round's
+  reasoning was dropped, so the model reasoned afresh each round. Blocks are cut as the adapters
+  remember them: thinking accumulates until its signature, a redacted block stands alone, other content ends an
+  unsigned thought. The chat completions providers' streams are not covered.
+- **The Responses API typed stream asks for the encrypted reasoning** (`include = ["reasoning.encrypted_content"]`),
+  as a sync call already did - what lets an unstored round's reasoning go back.
+
+### Fixed
+
+- **Vertex AI streamed rounds** sent no carried thoughts back (sync calls did).
+
 ## 2.1.0 (2026-12-04)
 
 Native ZIO everywhere: every method of every service is also a lazy call (ws-client's `AsyncCall`), and the ZIO

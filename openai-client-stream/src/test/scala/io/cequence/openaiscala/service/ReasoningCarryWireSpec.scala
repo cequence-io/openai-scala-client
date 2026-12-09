@@ -111,6 +111,14 @@ class ReasoningCarryWireSpec
     finally source.close()
   }
 
+  // a typed stream that summarizes its reasoning: recorded live (gpt-6-luna, 2026-10-26) - the
+  // summary as text deltas, then the reasoning item with its encrypted content
+  private val summarizedSse = {
+    val source = Source.fromResource("responses-only/luna-summary.sse")
+    try source.mkString
+    finally source.close()
+  }
+
   private val chatBody =
     """{"id":"chatcmpl_1","object":"chat.completion","created":1700000000,"model":"gpt-6-luna",
       |"choices":[{"index":0,"message":{"role":"assistant","content":"4C in Oslo"},"finish_reason":"stop"}],
@@ -137,6 +145,8 @@ class ReasoningCarryWireSpec
               chatReasoningBody
             else if (!path.endsWith("/responses"))
               chatBody
+            else if (streamed && (json \ "user").asOpt[String].contains("summarized"))
+              summarizedSse
             else if (streamed)
               responsesSse
             else if ((json \ "user").asOpt[String].contains("two-items"))
@@ -340,6 +350,56 @@ class ReasoningCarryWireSpec
           "function_call_output"
         )
         reasoningItems(request.body).map(r => (r \ "id").as[String]) shouldBe Seq("rs_1")
+      } finally merged.close()
+    }
+
+    "send a typed stream's reasoning back next round, built from its chunks" in {
+      val merged =
+        OpenAIServiceFactory.withStreaming.customEngineInstance(engine, coreUrl, context)
+      try {
+        val chunks = runStream(
+          merged.createChatToolCompletionStreamed(
+            Seq(question),
+            Seq(weather),
+            None,
+            luna.copy(user = Some("summarized"))
+          ),
+          20.seconds
+        )
+        // a stream asks for the encrypted reasoning like a sync call - what lets it go back
+        (lastRequest().body \ "include").as[Seq[String]] should contain(
+          "reasoning.encrypted_content"
+        )
+
+        // the chunks carry the summary and the encrypted content, not the item's id
+        val reasoning = ReasoningMessage.fromChunks(chunks).get
+        reasoning.blocks.map(_.id) shouldBe Seq(None)
+        val encrypted = reasoning.blocks.head.signature.get
+
+        await(
+          merged.createChatToolCompletion(
+            Seq(question, reasoning, toolCall, toolResult),
+            Seq(weather),
+            None,
+            luna
+          )
+        )
+        val items = reasoningItems(lastRequest().body)
+        items.map(r => (r \ "id").as[String]) shouldBe Seq(
+          "rs_0df0dc3b2715f59c016adf6a659f6c87d284f4ad4ad6fe33c8"
+        )
+        items.map(r => (r \ "encrypted_content").as[String]) shouldBe Seq(encrypted)
+
+        // another service never streamed it
+        await(
+          other.createChatToolCompletion(
+            Seq(question, reasoning, toolCall, toolResult),
+            Seq(weather),
+            None,
+            luna
+          )
+        )
+        reasoningItems(lastRequest().body) shouldBe empty
       } finally merged.close()
     }
 

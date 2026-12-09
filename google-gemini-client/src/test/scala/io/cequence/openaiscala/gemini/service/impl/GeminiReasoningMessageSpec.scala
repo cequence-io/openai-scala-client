@@ -242,6 +242,79 @@ class GeminiReasoningMessageSpec
       } shouldBe Nil
     }
 
+    "remember the thoughts its typed stream streamed, so a message built from the chunks goes back" in {
+      // as Gemini 3 / 4 stream them (live 2026-12-04): unsigned thoughts, the signature on the
+      // function call
+      val thoughtful = answer.copy(candidates =
+        Seq(
+          Candidate(
+            content = Content(
+              Seq(
+                Part.Text("Oslo is closer.", thought = Some(true)),
+                Part.FunctionCall(
+                  id = Some("call_1"),
+                  name = "get_weather",
+                  args = Map("city" -> "Oslo"),
+                  thoughtSignature = Some("sig-1")
+                )
+              ),
+              Some(Model)
+            ),
+            finishReason = Some(GeminiFinishReason.STOP),
+            index = Some(0)
+          )
+        )
+      )
+      val question = UserMessage("What's the weather where the trains meet?")
+      val toolCall = AssistantToolMessage(
+        None,
+        None,
+        Seq("call_1" -> FunctionCallSpec("get_weather", """{"city":"Oslo"}"""))
+      )
+      val toolResult = ToolMessage(Some("4C"), "call_1", "get_weather")
+
+      val recording = new Recording(thoughtful)
+      val chunks =
+        runStream(
+          recording.adapter.createChatToolCompletionStreamed(
+            Seq(question),
+            Seq(weather),
+            None,
+            settings
+          )
+        )
+      val reasoning = ReasoningMessage.fromChunks(chunks).get
+      reasoning shouldBe ReasoningMessage(Seq(ReasoningBlock(text = Some("Oslo is closer."))))
+
+      runStream(
+        recording.adapter.createChatToolCompletionStreamed(
+          Seq(question, reasoning, toolCall, toolResult),
+          Seq(weather),
+          None,
+          settings
+        )
+      )
+      val modelTurn = recording.requests.last._1(1)
+      modelTurn.parts.head shouldBe Part.Text("Oslo is closer.", thought = Some(true))
+      modelTurn.parts.collect { case call: Part.FunctionCall =>
+        call.thoughtSignature
+      } shouldBe Seq(Some("sig-1"))
+
+      // another service never streamed it
+      val other = new Recording
+      runStream(
+        other.adapter.createChatToolCompletionStreamed(
+          Seq(question, reasoning, toolCall, toolResult),
+          Seq(weather),
+          None,
+          settings
+        )
+      )
+      other.requests.last._1(1).parts.collect {
+        case text: Part.Text if text.thought.contains(true) => text
+      } shouldBe Nil
+    }
+
     "ask a sync call for thought summaries when told to, with or without a reasoning effort" in {
       val recording = new Recording
       val flash = CreateChatCompletionSettings(Models.google.gemini_3_8_flash)
