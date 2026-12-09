@@ -261,8 +261,15 @@ private[service] class OpenAIVertexAIChatCompletionService(
         includeThoughts = settings.vertexAIIncludeThoughts.getOrElse(true)
       )
 
+      // its thoughts, remembered as this service's: a ReasoningMessage built from the chunks
+      // (ReasoningMessage.fromChunks) goes back next round as thought parts
       lazyContentStream(model, messages)
         .via(VertexAIChatChunks.toChatChunks(settings.model))
+        .via(
+          ProducedReasoning.remembering(producedReasoning)(block =>
+            block.text.exists(_.nonEmpty) && block.id.isEmpty && block.encrypted.isEmpty
+          )
+        )
         .mapError(toOpenAIException)
     }
 
@@ -449,10 +456,12 @@ private[service] class OpenAIVertexAIChatCompletionService(
     model: GenerativeModel,
     messages: Seq[BaseMessage]
   ): AsyncStream[GenerateContentResponse] = {
+    // carried thoughts go back as on a sync call - only those this service returned
     val contents = toNonSystemVertexAI(
       messages.filter(message =>
         message.role != ChatRole.System && message.role != ChatRole.Developer
-      )
+      ),
+      producedReasoning.contains
     )
 
     AsyncStream.defer {

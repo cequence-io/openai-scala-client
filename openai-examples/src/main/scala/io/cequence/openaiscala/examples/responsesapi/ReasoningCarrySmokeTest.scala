@@ -46,6 +46,9 @@ import scala.util.{Failure, Success, Try}
  *   - `gemini`: Gemini 2.5 Flash and 3.8 Flash with thought summaries asked for
  *     (`setGeminiIncludeThoughts()`, no reasoning effort - thought parts)
  *   - `vertex`: Gemini 2.5 Flash on Vertex AI with thoughts asked for
+ *   - `responses-stream` (GPT-6 Luna on the merged streamed service, OpenAI only), and in each
+ *     of `anthropic`, `gemini` (3.8 Flash) and `vertex`: round 1 as a typed stream, its
+ *     reasoning built from the chunks (`ReasoningMessage.fromChunks`, since 2.1.1)
  *     (`setVertexAIIncludeThoughts()`; `VERTEXAI_PROJECT_ID`, optional `VERTEXAI_LOCATION`,
  *     Google application-default credentials)
  *   - `chat`: chat completions providers - DeepSeek (`reasoning_content`), Fireworks gpt-oss
@@ -55,10 +58,11 @@ import scala.util.{Failure, Success, Try}
  * Each carry section checks that round 2 with the reasoning reads more input tokens than round
  * 2 without it, i.e. that it was sent and read. A model sometimes answers without reasoning -
  * then there is nothing to carry and the section says so. Every section prints PASS/FAIL; the
- * exit code is 1 if any failed. Args: `[responses] [anthropic] [gemini] [vertex] [chat]` (all
- * by default). Requires the keys of the groups run: `OPENAI_SCALA_CLIENT_API_KEY` and a
- * Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`), `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`,
- * `DEEPSEEK_API_KEY` / `FIREWORKS_API_KEY` / `MISTRAL_API_KEY` / `MINIMAX_API_KEY`.
+ * exit code is 1 if any failed. Args: `[responses] [responses-stream] [anthropic] [gemini]
+ * [vertex] [chat]` (all by default). Requires the keys of the groups run:
+ * `OPENAI_SCALA_CLIENT_API_KEY` and a Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`),
+ * `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `DEEPSEEK_API_KEY` / `FIREWORKS_API_KEY` /
+ * `MISTRAL_API_KEY` / `MINIMAX_API_KEY`.
  */
 object ReasoningCarrySmokeTest {
 
@@ -90,13 +94,20 @@ object ReasoningCarrySmokeTest {
 
   private def toolResults(response: ChatToolCompletionResponse): Seq[ToolMessage] =
     response.assistantToolMessage.tool_calls.collect { case (id, call: FunctionCallSpec) =>
-      val celsius =
-        if (call.arguments.contains("slo"))
-          4
-        else
-          21
-      ToolMessage(Some(s"""{"temp_c": $celsius}"""), id, call.name)
+      toolResult(id, call)
     }
+
+  private def toolResult(
+    id: String,
+    call: FunctionCallSpec
+  ): ToolMessage = {
+    val celsius =
+      if (call.arguments.contains("slo"))
+        4
+      else
+        21
+    ToolMessage(Some(s"""{"temp_c": $celsius}"""), id, call.name)
+  }
 
   private def await[T](future: Future[T]): T = Await.result(future, 11.minutes)
 
@@ -126,7 +137,7 @@ object ReasoningCarrySmokeTest {
       if (args.nonEmpty)
         args.toSet
       else
-        Set("responses", "anthropic", "gemini", "vertex", "chat")
+        Set("responses", "responses-stream", "anthropic", "gemini", "vertex", "chat")
 
     var failures = 0
     def section(name: String)(body: => String): Unit =
@@ -234,6 +245,55 @@ object ReasoningCarrySmokeTest {
             s"streamed round 2 read $withReasoning input tokens with the reasoning, $without without - it was not sent"
           )
           s"${describe(reasoning)}; streamed round 2 read $withReasoning input tokens with it, $without without"
+      }
+    }
+
+    // round 1 as a typed stream, its reasoning built from the chunks, then round 2 with and
+    // without it - on the same service (its stream remembered the reasoning it streamed)
+    def carryFromStream(
+      service: OpenAIChatCompletionService with OpenAIChatCompletionStreamedServiceExtra,
+      settings: CreateChatCompletionSettings
+    ): String = {
+      val chunks = await(
+        service
+          .createChatToolCompletionStreamed(Seq(question), Seq(weather), None, settings)
+          .runToSeq
+      )
+      val calls = chunks.collect {
+        case ChatChunk.ToolCall(_, callId, name, arguments, false) =>
+          callId -> FunctionCallSpec(name, arguments)
+      }
+      require(calls.nonEmpty, "streamed round 1 made no tool call")
+      val text = chunks.collect { case ChatChunk.Text(t) => t }.mkString
+      val assistant = AssistantToolMessage(Some(text).filter(_.nonEmpty), None, calls)
+      val results = calls.map { case (id, call) => toolResult(id, call) }
+
+      ReasoningMessage.fromChunks(chunks) match {
+        case None =>
+          "streamed round 1 answered without reasoning - nothing to carry"
+
+        case Some(reasoning) =>
+          val withReasoning = await(
+            service.createChatToolCompletion(
+              Seq(question, reasoning, assistant) ++ results,
+              Seq(weather),
+              None,
+              settings
+            )
+          )
+          val without = await(
+            service.createChatToolCompletion(
+              Seq(question, assistant) ++ results,
+              Seq(weather),
+              None,
+              settings
+            )
+          )
+          require(
+            promptTokens(withReasoning) > promptTokens(without),
+            s"round 2 read ${promptTokens(withReasoning)} input tokens with the streamed reasoning, ${promptTokens(without)} without - it was not sent"
+          )
+          s"${describe(reasoning)} from the chunks; round 2 read ${promptTokens(withReasoning)} input tokens with it, ${promptTokens(without)} without"
       }
     }
 
@@ -411,6 +471,22 @@ object ReasoningCarrySmokeTest {
       }
     }
 
+    if (groups.contains("responses-stream")) {
+      val openAIStreamed = OpenAIServiceFactory.withStreaming()
+      try {
+        section(
+          "OpenAI gpt-6-luna, merged streamed service: streamed round 1, reasoning from its chunks"
+        ) {
+          carryFromStream(
+            openAIStreamed,
+            CreateChatCompletionSettings(Models.openai.gpt_6_luna, reasoning_effort = high)
+          )
+        }
+      } finally {
+        openAIStreamed.close()
+      }
+    }
+
     if (groups.contains("anthropic")) {
       val anthropic = AnthropicServiceFactory.asOpenAI()
       try {
@@ -422,6 +498,15 @@ object ReasoningCarrySmokeTest {
               reasoning_effort = high
             )
           )._2
+        }
+        section("Anthropic claude-haiku-5-5, streamed round 1") {
+          carryFromStream(
+            anthropic,
+            CreateChatCompletionSettings(
+              Models.anthropic.claude_haiku_5_5,
+              reasoning_effort = high
+            )
+          )
         }
       } finally {
         anthropic.close()
@@ -441,6 +526,14 @@ object ReasoningCarrySmokeTest {
               )._2
             }
         }
+        // without a reasoning effort the typed stream asks for thoughts only when told to
+        section(s"Gemini ${Models.google.gemini_3_8_flash}, streamed round 1") {
+          carryFromStream(
+            gemini,
+            CreateChatCompletionSettings(Models.google.gemini_3_8_flash)
+              .setGeminiIncludeThoughts()
+          )
+        }
       } finally {
         gemini.close()
       }
@@ -455,6 +548,13 @@ object ReasoningCarrySmokeTest {
             CreateChatCompletionSettings(Models.google.graveyard.gemini_2_5_flash)
               .setVertexAIIncludeThoughts()
           )._2
+        }
+        section("Vertex AI gemini-2.5-flash, streamed round 1") {
+          carryFromStream(
+            vertex,
+            CreateChatCompletionSettings(Models.google.graveyard.gemini_2_5_flash)
+              .setVertexAIIncludeThoughts()
+          )
         }
       } finally {
         vertex.close()

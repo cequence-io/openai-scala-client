@@ -130,9 +130,25 @@ private[service] class OpenAIResponsesChatCompletionService(
     streamed
       .createModelResponseStreamed(
         Inputs.Items(items: _*),
-        withReasoningSummary(responsesSettings, settings, streamed = true)
+        withEncryptedReasoning(
+          withReasoningSummary(responsesSettings, settings, streamed = true)
+        )
       )
+      .map(rememberingStreamedReasoning)
       .via(ChatChunks.fromResponseEvents)
+  }
+
+  // a streamed reasoning item, remembered as this service's: its chunks (the summary as
+  // Thinking, the encrypted content as a ThinkingSignature) carry no id, so the item is kept
+  // findable by its encrypted content - see ProducedReasoning.rememberStreamedItem
+  private def rememberingStreamedReasoning(event: ResponseStreamEvent): ResponseStreamEvent = {
+    event match {
+      case ResponseStreamEvent.OutputItemDone(_, _, _, Some(reasoning: Reasoning), _) =>
+        producedReasoning.rememberStreamedItem(reasoningBlock(reasoning))
+
+      case _ => ()
+    }
+    event
   }
 
   // built per run: the request (and a stateful resume's lookup of the paused response)
@@ -773,22 +789,25 @@ private[service] class OpenAIResponsesChatCompletionService(
   // the reply's reasoning items, as a ReasoningMessage
   private def reasoningOf(response: Response): Option[ReasoningMessage] = {
     val blocks = response.output.collect { case reasoning: Reasoning =>
-      ReasoningBlock(
-        text =
-          if (reasoning.content.nonEmpty)
-            Some(reasoning.content.map(_.text).mkString("\n\n"))
-          else
-            None,
-        summary = reasoning.summary.map(_.text),
-        encrypted = reasoning.encryptedContent,
-        id = Some(reasoning.id)
-      )
+      reasoningBlock(reasoning)
     }
     if (blocks.nonEmpty)
       Some(ReasoningMessage(blocks))
     else
       None
   }
+
+  private def reasoningBlock(reasoning: Reasoning): ReasoningBlock =
+    ReasoningBlock(
+      text =
+        if (reasoning.content.nonEmpty)
+          Some(reasoning.content.map(_.text).mkString("\n\n"))
+        else
+          None,
+      summary = reasoning.summary.map(_.text),
+      encrypted = reasoning.encryptedContent,
+      id = Some(reasoning.id)
+    )
 
   private def extractTextAndRefusal(
     response: Response

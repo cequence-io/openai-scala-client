@@ -1,7 +1,9 @@
 package io.cequence.openaiscala.service
 
 import io.cequence.openaiscala.domain.{BaseMessage, ReasoningBlock, ReasoningMessage}
+import io.cequence.openaiscala.domain.response.{ChatChunk, ReasoningBlockAssembler}
 import io.cequence.wsclient.domain.SiteBinding
+import io.cequence.wsclient.stream.AsyncPipe
 import org.slf4j.LoggerFactory
 
 import java.nio.charset.StandardCharsets
@@ -27,6 +29,17 @@ private[openaiscala] final class ProducedReasoning(maxEntries: Int = 16384) {
       ): Boolean = size() > maxEntries
     }
 
+  // a streamed Responses API reasoning item by its encrypted content: its typed chunks carry
+  // that content (a ThinkingSignature) but not the item's id, which sending it back needs - so
+  // a block built from the chunks resolves to the item (see `resolve`). Few and small (an id, a
+  // summary and the encrypted content), hence the smaller bound
+  private val streamedItems =
+    new java.util.LinkedHashMap[String, ReasoningBlock](16, 0.75f, true) {
+      override def removeEldestEntry(
+        eldest: java.util.Map.Entry[String, ReasoningBlock]
+      ): Boolean = size() > math.max(1, maxEntries / 16)
+    }
+
   def remember(reasoning: Option[ReasoningMessage]): Unit =
     reasoning.foreach(_.blocks.foreach(remember))
 
@@ -38,6 +51,23 @@ private[openaiscala] final class ProducedReasoning(maxEntries: Int = 16384) {
     }
   }
 
+  /**
+   * A Responses API reasoning item a typed stream returned: remembered, and findable by its
+   * encrypted content - what a block built from the stream's chunks carries as its signature.
+   */
+  def rememberStreamedItem(block: ReasoningBlock): Unit = {
+    remember(block)
+    (block.id, block.encrypted) match {
+      case (Some(_), Some(encrypted)) =>
+        streamedItems.synchronized {
+          streamedItems.put(ProducedReasoning.digest(encrypted), block)
+          ()
+        }
+
+      case _ => ()
+    }
+  }
+
   // a hit counts as recent (access order)
   def contains(block: ReasoningBlock): Boolean = {
     val key = ProducedReasoning.key(block)
@@ -45,6 +75,18 @@ private[openaiscala] final class ProducedReasoning(maxEntries: Int = 16384) {
       keys.get(key) != null
     }
   }
+
+  // the block as this service returned it: itself, or - for a block built from a typed
+  // stream's chunks, which carry no item id - the streamed Responses API item it stands for
+  private def resolve(block: ReasoningBlock): Option[ReasoningBlock] =
+    if (contains(block))
+      Some(block)
+    else if (block.id.isEmpty)
+      streamedItems.synchronized {
+        Option(streamedItems.get(ProducedReasoning.key(block)))
+      }
+    else
+      None
 
   /**
    * The messages with every carried [[ReasoningMessage]] cut to the blocks this service
@@ -59,7 +101,7 @@ private[openaiscala] final class ProducedReasoning(maxEntries: Int = 16384) {
   ): Seq[BaseMessage] =
     messages.flatMap {
       case ReasoningMessage(blocks) =>
-        val own = blocks.filter(contains)
+        val own = blocks.flatMap(resolve)
         val kept = own.filter(sendable)
 
         if (own.size < blocks.size)
@@ -92,6 +134,26 @@ private[openaiscala] object ProducedReasoning {
   trait Delegate {
     def producedReasoningOwner: AnyRef
   }
+
+  /**
+   * Passes a typed stream through, remembering each reasoning block it streams that `keep`
+   * accepts (e.g. the block kinds its provider takes back) as soon as the block closes - cut
+   * by the rule `ReasoningMessage.fromChunks` uses, so a message a caller builds from the
+   * chunks is found. State per run.
+   */
+  def remembering(
+    produced: ProducedReasoning
+  )(
+    keep: ReasoningBlock => Boolean
+  ): AsyncPipe[ChatChunk, ChatChunk] =
+    AsyncPipe.of[ChatChunk].statefulMapConcat[ChatChunk] { () =>
+      val assembler = new ReasoningBlockAssembler
+
+      (chunk: ChatChunk) => {
+        assembler.add(chunk).filter(keep).foreach(produced.remember)
+        chunk :: Nil
+      }
+    }
 
   private val byService = new java.util.WeakHashMap[AnyRef, ProducedReasoning]()
 

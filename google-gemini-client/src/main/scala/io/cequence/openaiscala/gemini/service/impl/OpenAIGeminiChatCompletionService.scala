@@ -645,6 +645,10 @@ private[service] class OpenAIGeminiChatCompletionService(
       case (message, following) => (Nil, message) :: following
     }
 
+  // the blocks that go back as thought parts: a thought's text, with its signature if it had one
+  private def isThought(block: ReasoningBlock): Boolean =
+    block.text.exists(_.nonEmpty) && block.id.isEmpty && block.encrypted.isEmpty
+
   private def toGeminiContents(
     messages: Seq[BaseMessage],
     model: String
@@ -1657,6 +1661,9 @@ private[service] class OpenAIGeminiChatCompletionService(
               OpenAIGeminiChatCompletionService.chatChunksFlow(mcpCallRule(settings, tools))
             )
             .via(rememberingSignatures)
+            // its thoughts, remembered as this service's: a ReasoningMessage built from the
+            // chunks (ReasoningMessage.fromChunks) goes back next round as thought parts
+            .via(ProducedReasoning.remembering(producedReasoning)(isThought))
             .mapError(toOpenAIException)
       }.mapError(toOpenAIException)
 
