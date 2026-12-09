@@ -12,6 +12,8 @@ trait MiniMaxLlmModels {
   // MiniMax direct API (api.minimax.io / api.minimaxi.com) - the models MiniMax's docs list
   // (2026-10-24, 1M context each); Flash always thinks (`miniMaxFlash` conversions), M3 thinks
   // into `content` unless `reasoning_split` (`miniMaxM3` conversions)
+  val minimax_m4: String = define("minimax", Llm, "MiniMax-M4")
+
   val minimax_m3_1_flash: String = define("minimax", Llm, "MiniMax-M3.1-Flash") // MiniMax
 
   val minimax_m3: String = define("minimax", Llm, "MiniMax-M3") // MiniMax
