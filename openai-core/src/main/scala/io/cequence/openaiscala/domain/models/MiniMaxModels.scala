@@ -10,17 +10,17 @@ import io.cequence.openaiscala.domain.ModelKind._
 trait MiniMaxLlmModels {
   // Minimax
   // MiniMax direct API (api.minimax.io / api.minimaxi.com) - the models MiniMax's docs list
-  // (2026-10-24, 1M context each); Flash always thinks (`miniMaxFlash` conversions), M3 thinks
-  // into `content` unless `reasoning_split` (`miniMaxM3` conversions)
+  // (2026-10-24, 1M context each); Flash always thinks, M3 thinks
+  // into `content` unless `reasoning_split` (`ChatProviderSettings.minimax` adapts the settings)
   val minimax_m3_1_flash: String = define("minimax", Llm, "MiniMax-M3.1-Flash") // MiniMax
 
   val minimax_m3: String = define("minimax", Llm, "MiniMax-M3") // MiniMax
 
   // MiniMax M4 (2026-12-03): MiniMax's open-weight multimodal flagship (66B active / 2.74T total,
   // 1M context; OpenRouter $0.80 / $3.10 per 1M). Live 2026-12-09 (raw): it always thinks -
-  // `none` and `thinking.type = disabled` are 400s, `minimal` thinks no tokens on easy prompts;
+  // `none` and `thinking.type = disabled` are 400s, `minimal` thinks no tokens on easy prompts (none is sent as minimal);
   // its reasoning comes as `reasoning_content` (it requires `reasoning_split = true`, the
-  // default); stop and logprobs are accepted and ignored; n > 1 a 400; forced tool_choice works; strict json_schema is NOT enforced
+  // default); stop and logprobs are accepted and ignored (dropped); n > 1 a 400; forced tool_choice works; strict json_schema is NOT enforced
   // (`{"answer": 391}` for a schema requiring `result`), so it is not in
   // `models-supporting-json-schema`
   val minimax_m4: String = define("minimax", Llm, "MiniMax-M4") // MiniMax

@@ -12,6 +12,7 @@ import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletion
 import io.cequence.openaiscala.service.{
   BedrockAuth,
   ChatProviderSettings,
+  OpenAIChatCompletionServiceFactory,
   OpenAICoreServiceFactory,
   OpenAIServiceFactory
 }
@@ -104,7 +105,18 @@ object ProviderConnectivitySmokeTest {
         name,
         Seq(settings.apiKeyEnvVariable),
         model,
-        () => openAICompatible(settings.coreUrl, Some(settings.apiKeyEnvVariable))
+        () => {
+          // the chat service of the preset - its provider's settings conversion included
+          val chat = OpenAIChatCompletionServiceFactory.withStreaming(settings)
+          val core = openAICompatible(settings.coreUrl, Some(settings.apiKeyEnvVariable))
+          core.copy(
+            service = chat,
+            close = () => {
+              chat.close()
+              core.close()
+            }
+          )
+        }
       )
 
     Seq(

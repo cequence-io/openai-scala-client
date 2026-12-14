@@ -12,7 +12,7 @@ val scala33 = "3.3.8"
 
 ThisBuild / organization := "io.cequence"
 ThisBuild / scalaVersion := scala213
-ThisBuild / version := "2.1.1-SNAPSHOT"
+ThisBuild / version := "2.2.0-SNAPSHOT"
 ThisBuild / isSnapshot := true
 
 // Scala 3's library pinned to scalaVersion, as sbt did before 1.10: since then a dependency's

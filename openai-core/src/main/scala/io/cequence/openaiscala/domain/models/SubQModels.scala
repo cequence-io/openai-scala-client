@@ -14,7 +14,7 @@ trait SubQLlmModels {
   // context premium. Live 2026-12-02 (raw): it always reasons (`reasoning_effort` low / high /
   // max, minimal / medium / xhigh run as low / high / max, `none` a 400) and returns the reasoning
   // as `reasoning` (sync) / `delta.reasoning` (stream); temperature only 1, logprobs /
-  // top_logprobs / logit_bias 400s - all handled by ChatCompletionSettingsConversions.subqSavant;
+  // top_logprobs / logit_bias 400s - all handled by `ChatProviderSettings.subq`;
   // strict json_schema enforced, json_object, tools (auto / none / required / named - forced
   // choices accepted despite the docs), n up to 8, stop, seed, penalties fine; a stream reports
   // its usage with or without stream_options. `subq-savant-latest` = 1.4 that day

@@ -1,6 +1,8 @@
 package io.cequence.openaiscala.service
 
 import io.cequence.openaiscala.domain.ProviderSettings
+import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
+import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
 import io.cequence.openaiscala.service.impl.OpenAIChatCompletionServiceImpl
 import io.cequence.wsclient.domain.{SiteBinding, WsRequestContext}
 import io.cequence.wsclient.service.WSClientEngine
@@ -31,6 +33,16 @@ object OpenAIChatCompletionServiceFactory
     new OpenAIChatCompletionServiceEngineImpl(
       engine,
       ProjectWSClientEngine.siteBinding(coreUrl, requestContext)
+    )
+
+  override protected def withSettingsConversion(
+    service: OpenAIChatCompletionService,
+    conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+  )(
+    implicit ec: ExecutionContext
+  ): OpenAIChatCompletionService =
+    OpenAIServiceAdapters.forChatCompletionService.chatCompletionInput(identity, conversion)(
+      service
     )
 
   private final class OpenAIChatCompletionServiceEngineImpl(
@@ -64,19 +76,61 @@ object OpenAIChatCompletionServiceFactory
 // propose a new name for the trait
 trait IOpenAIChatCompletionServiceFactory[F] extends RawWsServiceFactory[F] {
 
+  /**
+   * A provider's service - its settings conversion applied - with the API key from the env.
+   */
   def apply(
     providerSettings: ProviderSettings
   )(
     implicit ec: ExecutionContext
   ): F =
-    apply(
-      coreUrl = providerSettings.coreUrl,
-      WsRequestContext(authHeaders =
-        Seq(
-          ("Authorization", s"Bearer ${sys.env(providerSettings.apiKeyEnvVariable)}")
-        )
-      )
+    apply(providerSettings, sys.env(providerSettings.apiKeyEnvVariable), None)
+
+  /** As above, with an explicit API key and timeouts. */
+  def apply(
+    providerSettings: ProviderSettings,
+    apiKey: String,
+    timeouts: Option[Timeouts]
+  )(
+    implicit ec: ExecutionContext
+  ): F =
+    withSettingsConversion(
+      apply(providerSettings.coreUrl, bearerContext(apiKey), timeouts),
+      providerSettings.settingsConversion
     )
+
+  /** A provider's service on a caller-supplied, shared engine, which it never closes. */
+  def withEngine(
+    engine: WSClientEngine,
+    providerSettings: ProviderSettings
+  )(
+    implicit ec: ExecutionContext
+  ): F =
+    withEngine(engine, providerSettings, sys.env(providerSettings.apiKeyEnvVariable))
+
+  /** As above, with an explicit API key. */
+  def withEngine(
+    engine: WSClientEngine,
+    providerSettings: ProviderSettings,
+    apiKey: String
+  )(
+    implicit ec: ExecutionContext
+  ): F =
+    withSettingsConversion(
+      withEngine(engine, providerSettings.coreUrl, bearerContext(apiKey)),
+      providerSettings.settingsConversion
+    )
+
+  /** The service with `conversion` applied to the settings of every call it makes. */
+  protected def withSettingsConversion(
+    service: F,
+    conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+  )(
+    implicit ec: ExecutionContext
+  ): F
+
+  private def bearerContext(apiKey: String) =
+    WsRequestContext(authHeaders = Seq(("Authorization", s"Bearer $apiKey")))
 
   def forAzureAI(
     endpoint: String,

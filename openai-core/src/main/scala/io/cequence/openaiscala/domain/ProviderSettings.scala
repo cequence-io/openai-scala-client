@@ -1,6 +1,21 @@
 package io.cequence.openaiscala.domain
 
+import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
+
+/**
+ * A provider with an OpenAI-compatible chat completions API.
+ *
+ * @param coreUrl
+ *   the base URL
+ * @param apiKeyEnvVariable
+ *   the env. variable with the API key
+ * @param settingsConversion
+ *   adjusts the settings of each call to what the provider's models take; a service factory
+ *   given these provider settings applies it to the sync calls and the streams
+ */
 case class ProviderSettings(
   coreUrl: String,
-  apiKeyEnvVariable: String
+  apiKeyEnvVariable: String,
+  settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings =
+    identity[CreateChatCompletionSettings]
 )

@@ -4,14 +4,12 @@ import io.cequence.openaiscala.domain.settings.ResponsesChatCompletionSettingsOp
 import io.cequence.openaiscala.domain.settings.ToolApprovalSettingsOps
 import io.cequence.openaiscala.domain.{AssistantTool, ChatCompletionTool}
 
-import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.{
   ChatCompletionResponseFormatType,
   CreateChatCompletionSettings,
   ReasoningEffort,
   ServiceTier
 }
-import io.cequence.openaiscala.domain.settings.GroqCreateChatCompletionSettingsOps._
 import org.slf4j.LoggerFactory
 import io.cequence.openaiscala.domain.settings.Verbosity
 
@@ -245,6 +243,19 @@ object ChatCompletionSettingsConversions {
         } else acc
     }
 
+  private[openaiscala] def reasoningEffortTo(
+    from: Set[ReasoningEffort],
+    to: ReasoningEffort
+  ): FieldConversionDef = FieldConversionDef(
+    settings => settings.reasoning_effort.exists(from.contains),
+    _.copy(reasoning_effort = Some(to)),
+    Some(settings =>
+      s"${settings.model} model doesn't support reasoning_effort " +
+        s"'${settings.reasoning_effort.getOrElse("")}', converting to '$to'."
+    ),
+    warning = true
+  )
+
   object FieldConversions {
     val maxTokensToMaxCompletionTokens: FieldConversionDef = FieldConversionDef(
       _.max_tokens.isDefined,
@@ -297,38 +308,22 @@ object ChatCompletionSettingsConversions {
       warning = true
     )
 
-    // Versions that only apply when reasoning_effort is not None
-    val temperatureOneOnlyWithReasoning: FieldConversionDef = FieldConversionDef(
-      settings =>
-        settings.temperature.isDefined && settings.temperature.get != 1 &&
-          settings.reasoning_effort.exists(_ != ReasoningEffort.none),
-      _.copy(temperature = Some(1d)),
-      Some(settings =>
-        s"${settings.model} model doesn't support temperature values other than the default of 1 when reasoning_effort is set, converting to 1."
-      ),
-      warning = true
+    // the same rule, but only for a request that reasons
+    private def withReasoning(rule: FieldConversionDef): FieldConversionDef = rule.copy(
+      doConversion = settings =>
+        settings.reasoning_effort.exists(_ != ReasoningEffort.none) &&
+          rule.doConversion(settings),
+      loggingMessage = rule.loggingMessage.map(message =>
+        settings => s"With reasoning_effort set: ${message(settings)}"
+      )
     )
 
-    val topPOneOnlyWithReasoning: FieldConversionDef = FieldConversionDef(
-      settings =>
-        settings.top_p.isDefined && settings.top_p.get != 1 &&
-          settings.reasoning_effort.exists(_ != ReasoningEffort.none),
-      _.copy(top_p = Some(1d)),
-      Some(settings =>
-        s"${settings.model} model doesn't support top p values other than the default of 1 when reasoning_effort is set, converting to 1."
-      ),
-      warning = true
-    )
+    val temperatureOneOnlyWithReasoning: FieldConversionDef = withReasoning(temperatureOneOnly)
 
-    val logProbsUnsupportedWithReasoning: FieldConversionDef = FieldConversionDef(
-      settings =>
-        settings.logprobs.isDefined && settings.logprobs.get &&
-          settings.reasoning_effort.exists(_ != ReasoningEffort.none),
-      _.copy(logprobs = None),
-      Some(settings =>
-        s"${settings.model} model doesn't support logprobs when reasoning_effort is set, converting to None."
-      ),
-      warning = true
+    val topPOneOnlyWithReasoning: FieldConversionDef = withReasoning(topPOneOnly)
+
+    val logProbsUnsupportedWithReasoning: FieldConversionDef = withReasoning(
+      logProbsUnsupported
     )
 
     val presencePenaltyZeroOnly: FieldConversionDef = FieldConversionDef(
@@ -349,26 +344,12 @@ object ChatCompletionSettingsConversions {
       warning = true
     )
 
-    val presencePenaltyZeroOnlyWithReasoning: FieldConversionDef = FieldConversionDef(
-      settings =>
-        settings.presence_penalty.isDefined && settings.presence_penalty.get != 0 &&
-          settings.reasoning_effort.exists(_ != ReasoningEffort.none),
-      _.copy(presence_penalty = Some(0d)),
-      Some(settings =>
-        s"${settings.model} model doesn't support presence penalty values other than the default of 0 when reasoning_effort is set, converting to 0."
-      ),
-      warning = true
+    val presencePenaltyZeroOnlyWithReasoning: FieldConversionDef = withReasoning(
+      presencePenaltyZeroOnly
     )
 
-    val frequencyPenaltyZeroOnlyWithReasoning: FieldConversionDef = FieldConversionDef(
-      settings =>
-        settings.frequency_penalty.isDefined && settings.frequency_penalty.get != 0 &&
-          settings.reasoning_effort.exists(_ != ReasoningEffort.none),
-      _.copy(frequency_penalty = Some(0d)),
-      Some(settings =>
-        s"${settings.model} model doesn't support frequency penalty values other than the default of 0 when reasoning_effort is set, converting to 0."
-      ),
-      warning = true
+    val frequencyPenaltyZeroOnlyWithReasoning: FieldConversionDef = withReasoning(
+      frequencyPenaltyZeroOnly
     )
 
     val parallelToolCallsUnsupported: FieldConversionDef = FieldConversionDef(
@@ -391,23 +372,11 @@ object ChatCompletionSettingsConversions {
 
     // 'max' is Responses-API-only on GPT-5.6; the chat completions API rejects it with a 400,
     // so downgrade to the highest chat-completions-supported effort.
-    val reasoningEffortMaxToXHigh: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.max),
-      _.copy(reasoning_effort = Some(ReasoningEffort.xhigh)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'max' on the chat completions API (Responses API only), downgrading to 'xhigh'."
-      ),
-      warning = true
-    )
+    val reasoningEffortMaxToXHigh: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.max), ReasoningEffort.xhigh)
 
-    val reasoningEffortMinimalToLow: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.minimal),
-      _.copy(reasoning_effort = Some(ReasoningEffort.low)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'minimal', converting to 'low'."
-      ),
-      warning = true
-    )
+    val reasoningEffortMinimalToLow: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.minimal), ReasoningEffort.low)
 
     // the dated gpt-5.4 / gpt-5.4-mini snapshots answer logprobs with 403 even without reasoning;
     // the aliases and gpt-5.4-nano(-2026-03-17) accept it then (live 2026-09-26)
@@ -425,32 +394,14 @@ object ChatCompletionSettingsConversions {
       warning = true
     )
 
-    val reasoningEffortNoneToMinimal: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.none),
-      _.copy(reasoning_effort = Some(ReasoningEffort.minimal)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'none', converting to 'minimal'."
-      ),
-      warning = true
-    )
+    val reasoningEffortNoneToMinimal: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.minimal)
 
-    val reasoningEffortXHighToHigh: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.xhigh),
-      _.copy(reasoning_effort = Some(ReasoningEffort.high)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'xhigh', converting to 'high'."
-      ),
-      warning = true
-    )
+    val reasoningEffortXHighToHigh: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.xhigh), ReasoningEffort.high)
 
-    val reasoningEffortMaxToHigh: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.max),
-      _.copy(reasoning_effort = Some(ReasoningEffort.high)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'max', converting to 'high'."
-      ),
-      warning = true
-    )
+    val reasoningEffortMaxToHigh: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.max), ReasoningEffort.high)
 
     // search models reject these outright - even the default values
     private def unsupported(
@@ -536,14 +487,8 @@ object ChatCompletionSettingsConversions {
       warning = true
     )
 
-    val reasoningEffortNoneToLow: FieldConversionDef = FieldConversionDef(
-      settings => settings.reasoning_effort.contains(ReasoningEffort.none),
-      _.copy(reasoning_effort = Some(ReasoningEffort.low)),
-      Some(settings =>
-        s"${settings.model} model doesn't support reasoning_effort 'none', converting to 'low'."
-      ),
-      warning = true
-    )
+    val reasoningEffortNoneToLow: FieldConversionDef =
+      reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.low)
 
     // Function tools on the chat completions API reject an explicit reasoning_effort (other than
     // 'none') on GPT-5.4 / 5.5 (the model default works) - see the chat-tool conversions below.
@@ -886,421 +831,4 @@ object ChatCompletionSettingsConversions {
   val o: SettingsConversion = generic(oConversions)
 
   val o1Preview: SettingsConversion = generic(o1PreviewConversions)
-
-  // Mistral's reasoning models take reasoning_effort as a switch (live 2026-10-07, re-probed
-  // 2026-11-03): every alias of Medium 3.5 and Small 4 (incl. magistral-* and mistral-vibe-cli-*)
-  // accepts only `none` and `high` - the other values are 400s; Mistral-hosted GLM 5.3 (zai-glm-5
-  // / -5-3 / -latest) and GLM 5.3 Flash (zai-glm-5-3-flash, listed 2026-10-29) only `low`, `high`
-  // and `max`, so they cannot turn reasoning off (GLM 5.2 takes every value). Large 4 took the
-  // switch too until Mistral changed it (see `mistralLarge4`). Large 4 and GLM 5.3 reason by
-  // default, the others do not.
-  private val mistralSwitchReasoningModels = Set(
-    Models.mistral.mistral_medium_2604,
-    Models.mistral.mistral_medium_3_5,
-    "mistral-medium-3-5",
-    "mistral-medium-3",
-    "mistral-medium",
-    "mistral-medium-latest",
-    Models.mistral.magistral_medium_latest,
-    Models.mistral.mistral_small_2603,
-    "mistral-small-latest",
-    Models.mistral.magistral_small_latest,
-    Models.mistral.mistral_vibe_cli_latest,
-    Models.mistral.mistral_vibe_cli_with_tools,
-    Models.mistral.mistral_vibe_cli_fast
-  )
-
-  def isMistralSwitchReasoning(model: String): Boolean =
-    mistralSwitchReasoningModels.contains(model)
-
-  // Mistral Large 4 (`mistral-large-4` / `-4-0`): `low`, `medium` and `high` (re-probed
-  // 2026-11-03 - `none`, `minimal`, `xhigh` and `max` are 400s; on 2026-10-07 it took only `none`
-  // and `high`, so a `none` sent then is refused now). It always reasons: `none` / `minimal` go
-  // out as `low`, `xhigh` / `max` as `high`.
-  def isMistralLarge4(model: String): Boolean =
-    model.startsWith(Models.mistral.mistral_large_4)
-
-  private val mistralGlmModels =
-    Set(
-      Models.mistral.mistral_zai_glm_5_3,
-      "zai-glm-5",
-      "zai-glm-latest",
-      Models.mistral.mistral_zai_glm_5_3_flash
-    )
-
-  def isMistralGlm(model: String): Boolean = mistralGlmModels.contains(model)
-
-  private def reasoningEffortTo(
-    from: Set[ReasoningEffort],
-    to: ReasoningEffort
-  ): FieldConversionDef = FieldConversionDef(
-    settings => settings.reasoning_effort.exists(from.contains),
-    _.copy(reasoning_effort = Some(to)),
-    Some(settings =>
-      s"${settings.model} model doesn't support reasoning_effort " +
-        s"'${settings.reasoning_effort.getOrElse("")}', converting to '$to'."
-    ),
-    warning = true
-  )
-
-  // reasoning on (`high`) or off (`none`)
-  val mistralSwitchReasoning: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(Set(ReasoningEffort.minimal), ReasoningEffort.none),
-      reasoningEffortTo(
-        Set(
-          ReasoningEffort.low,
-          ReasoningEffort.medium,
-          ReasoningEffort.xhigh,
-          ReasoningEffort.max
-        ),
-        ReasoningEffort.high
-      )
-    )
-  )
-
-  val mistralLarge4: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(
-        Set(ReasoningEffort.none, ReasoningEffort.minimal),
-        ReasoningEffort.low
-      ),
-      reasoningEffortTo(Set(ReasoningEffort.xhigh, ReasoningEffort.max), ReasoningEffort.high)
-    )
-  )
-
-  // Mistral-hosted DeepSeek V4.1 Flash 1017 (`deepseek-v4-1-flash-1017`, listed 2026-10-29 -
-  // DeepSeek's own API and OpenRouter take every value): `none`, `low`, `high`, `xhigh` and
-  // `max`; `minimal` and `medium` are 400s (live 2026-10-29)
-  def isMistralDeepSeek(model: String): Boolean =
-    model.startsWith(Models.mistral.mistral_deepseek_v4_1_flash_1017)
-
-  val mistralDeepSeek: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(Set(ReasoningEffort.minimal), ReasoningEffort.low),
-      reasoningEffortTo(Set(ReasoningEffort.medium), ReasoningEffort.high)
-    )
-  )
-
-  // Meta's Muse Wonder and Muse Spark (the Meta Model API's ids and OpenRouter's `meta/` ones),
-  // live 2026-10-13 on the Meta Model API: they always reason - reasoning_effort minimal..max,
-  // `none` a 400 ("Supported values: [minimal, low, medium, high, xhigh, max]") - and `max` works
-  // on Muse Wonder and Muse Spark 1.3, its Contributor variant included (Meta's docs say it is
-  // not), but is a 400 on 1.2 / 1.1. `stop`, `logit_bias` and `verbosity` are 400s ("is not
-  // supported"), and so are logprobs, since reasoning is always on - all dropped here; `n` must be
-  // 1 and `tool_choice` only "auto" (a forced / required choice is a 400) - left to the API
-  def isMuseReasoning(model: String): Boolean = {
-    val bare = model.stripPrefix("meta/")
-    (bare.startsWith("muse-wonder") || bare.startsWith("muse-spark") ||
-      bare.startsWith("muse-ember")) && !isMuseSparkOpen(
-      model
-    )
-  }
-
-  // the versions known to lack `max` - a newer one passes it on
-  private def museLacksMax(model: String): Boolean = {
-    val bare = model.stripPrefix("meta/")
-    bare.startsWith(Models.meta.muse_spark_1_2) || bare.startsWith(
-      Models.meta.muse_spark_1_1
-    )
-  }
-
-  private val museUnsupported = Seq(
-    FieldConversions.stopUnsupported,
-    FieldConversions.logitBiasUnsupported,
-    FieldConversions.logProbsUnsupported,
-    FieldConversions.topLogprobsUnsupported,
-    FieldConversions.verbosityUnsupported
-  )
-
-  val muse: SettingsConversion = settings =>
-    generic(
-      museUnsupported ++
-        (reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.minimal) +:
-          (if (museLacksMax(settings.model))
-             Seq(reasoningEffortTo(Set(ReasoningEffort.max), ReasoningEffort.xhigh))
-           else Nil))
-    )(settings)
-
-  // Meta's open-weight Muse Spark Open (2026-10-15): it always reasons and RETURNS the reasoning
-  // (unlike the Meta Model API's Muse), and stop, logit_bias, logprobs, penalties, tools with a
-  // forced tool_choice and images all work - so none of the Meta Model API's Muse rules apply.
-  // Its hosts take reasoning_effort differently (live 2026-10-15):
-  //   - Fireworks (`accounts/fireworks/models/muse-spark-open`): `none` is a 400 ("Muse Spark is a
-  //     reasoning model; disabling thinking ..."), minimal..max fine - none is sent as minimal
-  //   - the model's own chat template - Together (`meta-models/Muse-Spark-Open-816B-A42B`) or the
-  //     weights on a server of your own: `none` turns thinking off, low..xhigh fine, `minimal` /
-  //     `max` a 400 ("Failed to apply chat template ... Unsupported reasoning effort") - sent as
-  //     low / xhigh
-  //   - OpenRouter and Vercel's AI Gateway (`meta/muse-spark-open`): minimal..max fine; `none` a
-  //     400 on OpenRouter ("Reasoning is mandatory for this endpoint and cannot be disabled.",
-  //     live 2026-10-16) and taken by Vercel, which reasons anyway - sent as minimal on both
-  // Fireworks and the template refuse verbosity, so it is dropped there; n > 1 is a 400 on
-  // Fireworks only - left to the API
-  def isMuseSparkOpen(model: String): Boolean =
-    lastSegment(model).toLowerCase.startsWith("muse-spark-open")
-
-  private val museSparkOpenFireworks: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.minimal),
-      FieldConversions.verbosityUnsupported
-    )
-  )
-
-  private val museSparkOpenGateway: SettingsConversion = generic(
-    Seq(reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.minimal))
-  )
-
-  private val museSparkOpenTemplate: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(Set(ReasoningEffort.minimal), ReasoningEffort.low),
-      reasoningEffortTo(Set(ReasoningEffort.max), ReasoningEffort.xhigh),
-      FieldConversions.verbosityUnsupported
-    )
-  )
-
-  def museSparkOpen(model: String): SettingsConversion =
-    if (model.startsWith("accounts/fireworks/")) museSparkOpenFireworks
-    else if (model.startsWith("meta/")) museSparkOpenGateway
-    else museSparkOpenTemplate
-
-  // low / high / max - no way to turn reasoning off
-  val mistralGlm: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(
-        Set(ReasoningEffort.none, ReasoningEffort.minimal),
-        ReasoningEffort.low
-      ),
-      reasoningEffortTo(Set(ReasoningEffort.medium), ReasoningEffort.high),
-      reasoningEffortTo(Set(ReasoningEffort.xhigh), ReasoningEffort.max)
-    )
-  )
-
-  // MiniMax-M3.1-Flash on MiniMax's direct API (api.minimax.io / api.minimaxi.com): it always
-  // thinks - reasoning_effort low..max per MiniMax's docs (2026-10-24), `max` when omitted. Live
-  // 2026-11-02 (raw, 47 cases): `none` is a 400 ("requires adaptive thinking; reasoning effort
-  // none is not allowed", code 2013), so it is sent as low; `minimal` is accepted though not
-  // listed ("allowed: low, medium, high, xhigh, max") and thinks like low - sent as low too;
-  // `service_tier` is accepted, yet Flash "does not support this field" per the docs - dropped;
-  // `stop` and `logprobs` are accepted and IGNORED (the text runs past the stop string, no
-  // logprobs come back) - dropped with a warning rather than silently lost, on M3 too
-  def isMiniMaxFlash(model: String): Boolean =
-    model.startsWith(Models.minimax.minimax_m3_1_flash)
-
-  private val miniMaxIgnoredFields = Seq(
-    FieldConversions.stopUnsupported,
-    FieldConversions.logProbsUnsupported,
-    FieldConversions.topLogprobsUnsupported
-  )
-
-  val miniMaxFlash: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(
-        Set(ReasoningEffort.none, ReasoningEffort.minimal),
-        ReasoningEffort.low
-      ),
-      FieldConversions.serviceTierUnsupported
-    ) ++ miniMaxIgnoredFields
-  )
-
-  // Amazon Ergo 1.0 (Bedrock runtime's chat completions; OpenRouter / Vercel `amazon/ergo-1.0`),
-  // live 2026-12-02 on `global.` / `us.amazon.ergo-1.0`: it always reasons - reasoning_effort
-  // low / medium / high / xhigh / max, `none` and `minimal` 400s ("Supported values are: 'low',
-  // ...") - sent as low; temperature, top_p and both penalties are accepted only at their
-  // defaults (1, 0.99, 0 - "This model accepts 'temperature' only with the value 1") - dropped;
-  // stop, logprobs, logit_bias, seed, verbosity and max_tokens are accepted; n > 1 is a 400,
-  // left to the API
-  def isAmazonErgo(model: String): Boolean =
-    model.contains(Models.amazon.amazon_ergo_1_0) ||
-      model.startsWith(Models.openRouter.amazon_ergo_1_0)
-
-  val amazonErgo: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(
-        Set(ReasoningEffort.none, ReasoningEffort.minimal),
-        ReasoningEffort.low
-      ),
-      FieldConversions.temperatureUnsupported,
-      FieldConversions.topPUnsupported,
-      FieldConversions.presencePenaltyUnsupported,
-      FieldConversions.frequencyPenaltyUnsupported
-    )
-  )
-
-  // SubQ Savant (Subquadratic's long-context model, preview since 2026-12-02) on SubQ's chat
-  // completions, live 2026-12-02 (raw): it always reasons - `none` a 400 ("Thinking cannot be
-  // disabled for this model."), minimal / medium / xhigh accepted and run as low / high / max - so
-  // none is sent as low; temperature only 1 ("'temperature' must be 1") - another value sent as 1;
-  // logprobs, top_logprobs and logit_bias 400s ("is not supported for this model") - dropped;
-  // top_p, stop, n, seed, penalties, verbosity, max_completion_tokens and unknown fields accepted
-  def isSubQSavant(model: String): Boolean =
-    lastSegment(model).startsWith("subq-savant")
-
-  val subqSavant: SettingsConversion = generic(
-    Seq(
-      reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.low),
-      FieldConversions.temperatureOneOnly,
-      FieldConversions.logProbsUnsupported,
-      FieldConversions.topLogprobsUnsupported,
-      FieldConversions.logitBiasUnsupported
-    )
-  )
-
-  // MiniMax-M3 on MiniMax's direct API, live 2026-11-02 (raw): it writes its thinking INTO
-  // `content` as `<think>...</think>` (a JSON answer starts with it) unless `reasoning_split =
-  // true` - then the thinking comes as `reasoning_content` plus `reasoning_details` (sync and
-  // stream), and either is read back in a tool loop (round 2 prompt tokens 653 -> 807) - so the
-  // split is sent unless extra_params set it. Its reasoning_effort is accepted (none / minimal
-  // too) but `none` does not stop the thinking (86-124 reasoning tokens) - only `thinking.type =
-  // disabled` does (`enabled` is a 400, "allowed: adaptive, disabled"), so none is sent as that,
-  // unless extra_params set a `thinking`. n > 1 is a 400, left to the API
-  def isMiniMaxM3(model: String): Boolean =
-    model.startsWith(Models.minimax.minimax_m3) && !isMiniMaxFlash(model)
-
-  val miniMaxM3: SettingsConversion = generic(
-    Seq(
-      FieldConversionDef(
-        !_.extra_params.contains("reasoning_split"),
-        settings =>
-          settings.copy(extra_params = settings.extra_params + ("reasoning_split" -> true)),
-        None
-      ),
-      FieldConversionDef(
-        settings =>
-          settings.reasoning_effort.contains(ReasoningEffort.none) &&
-            !settings.extra_params.contains("thinking"),
-        settings =>
-          settings.copy(
-            reasoning_effort = None,
-            extra_params = settings.extra_params + ("thinking" -> Map("type" -> "disabled"))
-          ),
-        Some(settings =>
-          s"${settings.model} model keeps thinking with reasoning_effort 'none', sending thinking.type 'disabled' instead."
-        )
-      )
-    ) ++ miniMaxIgnoredFields
-  )
-
-  // Gemini on Google's API, live 2026-11-04 on 11 models (2.5 Flash / Flash-Lite / Pro, 3.1
-  // Flash-Lite, 3.1 Pro preview, 3.5 / 3.8 Flash, gemini-flash-latest / -flash-lite-latest, 4
-  // Argon, Gemma 4 31B), natively and through its OpenAI-compatible endpoint alike: a non-zero
-  // presence / frequency penalty is a 400 on every one ("Penalty is not enabled for this
-  // model"), and the OpenAI endpoint does not know `frequency_penalty` at all (a 400 "Unknown name
-  // \"frequency_penalty\"" even for 0) - so both are dropped, with a warning unless 0. More than
-  // one candidate (`n` / `candidateCount` > 1) works on Gemini 2.x only; every newer model, the
-  // `-latest` aliases and Gemma 4 answer a 400 "Multiple candidates is not enabled for this
-  // model" - dropped there with a warning (the reply has one choice)
-
-  /**
-   * Whether the chat completions body gets the [[gemini]] rules: an id whose last `/` segment
-   * starts with `gemini-` (Google serves every Gemini, whichever host routes it). A Gemma id
-   * is left alone - other hosts serve Gemma with penalties and `n`.
-   */
-  def isGemini(model: String): Boolean = lastSegment(model).startsWith("gemini-")
-
-  // the id after its last `/` ("" for an id ending in one - `split('/').last` threw on "/")
-  private def lastSegment(model: String) = model.substring(model.lastIndexOf('/') + 1)
-
-  private def geminiTakesSeveralCandidates(model: String) =
-    lastSegment(model).startsWith("gemini-2.")
-
-  private def geminiPenaltyDropped(
-    name: String,
-    value: CreateChatCompletionSettings => Option[Double],
-    drop: CreateChatCompletionSettings => CreateChatCompletionSettings
-  ) = Seq(
-    FieldConversionDef(
-      value(_).exists(_ != 0),
-      drop,
-      Some(settings =>
-        s"${settings.model} model doesn't support $name (Gemini answers a 400), dropping it."
-      ),
-      warning = true
-    ),
-    // 0 is a no-op, yet the OpenAI endpoint refuses even that for frequency_penalty
-    FieldConversionDef(value(_).contains(0), drop, None)
-  )
-
-  /**
-   * The settings Gemini refuses, for any model on Google's API (the Gemini adapter applies it
-   * to every model, Gemma included; the chat completions body to [[isGemini]] ids).
-   */
-  def gemini(model: String): SettingsConversion = generic(
-    geminiPenaltyDropped(
-      "presence_penalty",
-      _.presence_penalty,
-      _.copy(presence_penalty = None)
-    ) ++ geminiPenaltyDropped(
-      "frequency_penalty",
-      _.frequency_penalty,
-      _.copy(frequency_penalty = None)
-    ) ++ (
-      if (geminiTakesSeveralCandidates(model))
-        Nil
-      else
-        Seq(FieldConversions.severalChoicesUnsupported)
-    ) ++ (
-      if (geminiRefusesOutputLimit(model))
-        Seq(geminiOutputLimitDropped)
-      else
-        Nil
-    )
-  )
-
-  // Nano Banana 3 refuses any output limit - natively and on the OpenAI endpoint alike, a 400
-  // "max_output_tokens is not supported for this model" (live 2026-12-09; 2.1 takes one)
-  private def geminiRefusesOutputLimit(model: String) =
-    lastSegment(model).startsWith("gemini-nano-banana-3")
-
-  private val geminiOutputLimitDropped = FieldConversionDef(
-    settings =>
-      settings.max_tokens.isDefined || settings.extra_params.contains("max_completion_tokens"),
-    settings =>
-      settings.copy(
-        max_tokens = None,
-        extra_params = settings.extra_params - "max_completion_tokens"
-      ),
-    Some(settings =>
-      s"${settings.model} model takes no output limit, dropping max_tokens / max_completion_tokens."
-    )
-  )
-
-  private def groqConversions(
-    reasoningFormat: Option[ReasoningFormat] = None
-  ) = Seq(
-    // max tokens
-    FieldConversionDef(
-      settings =>
-        (
-          settings.model.endsWith(
-            Models.groq.graveyard.deepseek_r1_distill_llama_70b
-          ) || settings.model.endsWith(
-            Models.groq.graveyard.deepseek_r1_distill_qwen_32b
-          )
-        ) && settings.max_tokens.isDefined,
-      settings =>
-        settings.copy(max_tokens = None).setMaxCompletionTokens(settings.max_tokens.get),
-      Some(settings =>
-        s"Groq deepseek R1 model ${settings.model} model doesn't support max_tokens, converting to max_completion_tokens."
-      )
-    ),
-    // reasoning format
-    FieldConversionDef(
-      settings =>
-        (
-          settings.model.endsWith(
-            Models.groq.graveyard.deepseek_r1_distill_llama_70b
-          ) || settings.model.endsWith(
-            Models.groq.graveyard.deepseek_r1_distill_qwen_32b
-          )
-        ) && reasoningFormat.isDefined,
-      _.setReasoningFormat(reasoningFormat.get),
-      Some(settings =>
-        s"Setting reasoning format '${reasoningFormat.get}' for Groq deepseek R1 mode ${settings.model}."
-      )
-    )
-  )
-
-  def groq(reasoningFormat: Option[ReasoningFormat] = None): SettingsConversion =
-    generic(groqConversions(reasoningFormat))
 }

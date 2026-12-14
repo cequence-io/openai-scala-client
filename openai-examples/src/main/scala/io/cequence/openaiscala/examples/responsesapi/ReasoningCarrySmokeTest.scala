@@ -20,7 +20,6 @@ import io.cequence.openaiscala.service.{
 import io.cequence.openaiscala.vertexai.domain.settings.CreateChatCompletionSettingsOps.RichVertexAICreateChatCompletionSettings
 import io.cequence.openaiscala.vertexai.service.VertexAIServiceFactory
 
-import io.cequence.wsclient.domain.WsRequestContext
 import io.cequence.wsclient.service.ws.Timeouts
 
 import scala.concurrent.duration._
@@ -48,7 +47,7 @@ import scala.util.{Failure, Success, Try}
  *   - `vertex`: Gemini 2.5 Flash on Vertex AI with thoughts asked for
  *   - `responses-stream` (GPT-6 Luna on the merged streamed service, OpenAI only), and in each
  *     of `anthropic`, `gemini` (3.8 Flash) and `vertex`: round 1 as a typed stream, its
- *     reasoning built from the chunks (`ReasoningMessage.fromChunks`, since 2.1.1)
+ *     reasoning built from the chunks (`ReasoningMessage.fromChunks`, since 2.2.0)
  *     (`setVertexAIIncludeThoughts()`; `VERTEXAI_PROJECT_ID`, optional `VERTEXAI_LOCATION`,
  *     Google application-default credentials)
  *   - `chat`: chat completions providers - DeepSeek (`reasoning_content`), Fireworks gpt-oss
@@ -568,10 +567,8 @@ object ReasoningCarrySmokeTest {
         settings: CreateChatCompletionSettings
       ): Unit = {
         val service = OpenAIChatCompletionServiceFactory(
-          provider.coreUrl,
-          WsRequestContext(authHeaders =
-            Seq("Authorization" -> s"Bearer ${sys.env(provider.apiKeyEnvVariable)}")
-          ),
+          provider,
+          sys.env(provider.apiKeyEnvVariable),
           slow
         )
         try section(name)(carry(service, settings)._2)

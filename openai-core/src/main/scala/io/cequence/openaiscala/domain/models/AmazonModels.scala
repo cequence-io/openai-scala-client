@@ -21,7 +21,7 @@ trait AmazonLlmModels {
   // through an inference profile only - `global.` and `us.`; the bare id is a 400 ("on-demand
   // throughput isn't supported"), `eu.` an invalid id. Live 2026-12-02: always reasons -
   // reasoning_effort low..max (none / minimal 400s, sent as low), temperature / top_p /
-  // penalties only at their defaults (1 / 0.99 / 0 - dropped: ChatCompletionSettingsConversions.
-  // amazonErgo), n > 1 a 400; strict json_schema enforced, tools incl. required, flex / priority
+  // penalties only at their defaults (1 / 0.99 / 0 - dropped by
+  // `ChatProviderSettings.bedrock(region)`), n > 1 a 400; strict json_schema enforced, tools incl. required, flex / priority
   val amazon_ergo_1_0: String = define("amazon", Llm, "amazon.ergo-1.0")
 }

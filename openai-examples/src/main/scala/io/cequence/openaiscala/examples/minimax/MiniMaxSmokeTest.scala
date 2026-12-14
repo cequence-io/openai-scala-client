@@ -24,9 +24,9 @@ import scala.util.{Failure, Success, Try}
  *
  * Per model: a chat completion whose thinking comes back as the choice's reasoning, never as
  * `<think>` tags in the content (M3 writes them into the content unless `reasoning_split` -
- * the `miniMaxM3` conversion sends it); the efforts as converted (Flash: `none` / `minimal`
- * sent as low; M3: `none` sent as `thinking.type = disabled`, so it must not reason); a tool
- * call answered in a second turn with the reasoning carried;
+ * the preset's conversion sends it); the efforts as converted (Flash: `none` / `minimal` sent
+ * as low; M3: `none` sent as `thinking.type = disabled`, so it must not reason; M4: `none`
+ * sent as minimal); a tool call answered in a second turn with the reasoning carried;
  * `createChatCompletionWithJSON[Capital]` / `[City]` with the schema inferred (neither model
  * enforces a strict json_schema, so the JSON helper falls back to JSON-object mode); an image;
  * the typed stream (thinking + text) and the OpenAI-shaped stream. Every section prints
@@ -128,9 +128,8 @@ object MiniMaxSmokeTest {
 
     def walk(model: String): Future[Unit] = {
       val settings = CreateChatCompletionSettings(model, max_tokens = Some(8000))
-      val isFlash =
-        io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
-          .isMiniMaxFlash(model)
+      val isFlash = model.startsWith(Models.minimax.minimax_m3_1_flash)
+      val isM3 = model.startsWith(Models.minimax.minimax_m3) && !isFlash
 
       def solve(effort: Option[ReasoningEffort]) =
         service.createChatCompletion(puzzle, settings.copy(reasoning_effort = effort))
@@ -150,8 +149,10 @@ object MiniMaxSmokeTest {
       val efforts =
         if (isFlash)
           Seq(ReasoningEffort.none, ReasoningEffort.minimal, ReasoningEffort.low)
-        else
+        else if (isM3)
           Seq(ReasoningEffort.low, ReasoningEffort.max)
+        else // M4 cannot turn its thinking off: none goes out as minimal
+          Seq(ReasoningEffort.none, ReasoningEffort.low, ReasoningEffort.max)
 
       for {
         _ <- section(s"$model: chat completion - the thinking apart from the answer") {
@@ -180,7 +181,7 @@ object MiniMaxSmokeTest {
         }
 
         _ <-
-          if (isFlash)
+          if (!isM3)
             Future.unit
           else
             section(s"$model: reasoning_effort=none - sent as thinking disabled") {

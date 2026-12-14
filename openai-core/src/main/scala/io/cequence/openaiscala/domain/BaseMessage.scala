@@ -165,7 +165,7 @@ object ReasoningMessage
 
   /**
    * The reasoning of a typed stream's reply, from its chunks - to pass back next round, before
-   * the reply's assistant message, as a sync reply's `historyMessages` do. Since 2.1.1 the
+   * the reply's assistant message, as a sync reply's `historyMessages` do. Since 2.2.0 the
    * typed streams of the Anthropic, Gemini, Vertex AI and Responses API adapters remember the
    * reasoning they stream, so their adapter sends such a message back; every other service
    * leaves it out.

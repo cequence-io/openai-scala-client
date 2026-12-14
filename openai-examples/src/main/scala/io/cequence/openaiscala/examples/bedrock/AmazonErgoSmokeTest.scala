@@ -6,7 +6,11 @@ import io.cequence.openaiscala.domain.response.ChatChunk
 import io.cequence.openaiscala.domain.settings.{CreateChatCompletionSettings, ReasoningEffort}
 import io.cequence.openaiscala.service.OpenAIChatCompletionExtra._
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
-import io.cequence.openaiscala.service.{BedrockAuth, BedrockEndpoint, OpenAIServiceFactory}
+import io.cequence.openaiscala.service.{
+  BedrockAuth,
+  ChatProviderSettings,
+  OpenAIChatCompletionServiceFactory
+}
 import play.api.libs.json.{Format, Json}
 
 import java.util.concurrent.atomic.AtomicInteger
@@ -16,12 +20,11 @@ import scala.util.{Failure, Success, Try}
 
 /**
  * Live smoke test for Amazon Ergo 1.0 (2026-12-01) on Bedrock runtime's chat completions
- * (`OpenAIServiceFactory.forBedrock(endpoint = BedrockEndpoint.Runtime)`), through the
- * `global.` inference profile and the `us.` one from us-east-1 - what the client adapts
- * (`ChatCompletionSettingsConversions.amazonErgo`): reasoning_effort `none` / `minimal` sent
- * as `low`, temperature / top_p / penalties dropped (accepted at their defaults only). Strict
- * json_schema (the schema inferred from a case class), a tool call answered in a second turn,
- * and the typed stream.
+ * (`ChatProviderSettings.bedrock(region)`), through the `global.` inference profile and the
+ * `us.` one from us-east-1 - what the client adapts (the preset's conversion):
+ * reasoning_effort `none` / `minimal` sent as `low`, temperature / top_p / penalties dropped
+ * (accepted at their defaults only). Strict json_schema (the schema inferred from a case
+ * class), a tool call answered in a second turn, and the typed stream.
  *
  * Every section prints PASS/FAIL; the exit code is 1 if any failed. Needs a Bedrock API key in
  * `AWS_BEARER_TOKEN_BEDROCK`; region from `AWS_BEDROCK_REGION` (default eu-central-1).
@@ -55,15 +58,15 @@ object AmazonErgoSmokeTest {
       sys.exit(1)
     }
     val region = sys.env.getOrElse("AWS_BEDROCK_REGION", "eu-central-1")
-    val bedrock = OpenAIServiceFactory.withStreaming.forBedrock(
-      BedrockAuth.BearerToken(token),
-      region = region,
-      endpoint = BedrockEndpoint.Runtime
+    val bedrock = OpenAIChatCompletionServiceFactory.withStreaming(
+      ChatProviderSettings.bedrock(region),
+      token,
+      None
     )
-    val bedrockUs = OpenAIServiceFactory.forBedrock(
-      BedrockAuth.BearerToken(token),
-      region = "us-east-1",
-      endpoint = BedrockEndpoint.Runtime
+    val bedrockUs = OpenAIChatCompletionServiceFactory(
+      ChatProviderSettings.bedrock("us-east-1"),
+      token,
+      None
     )
     val model = Models.bedrock.global_amazon_ergo_1_0
     val failures = new AtomicInteger(0)

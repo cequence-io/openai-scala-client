@@ -714,7 +714,7 @@ cases, paced to the free tier.
 
 SubQ Snap (`subq-snap-preview`, Subquadratic, public preview since 2026-10-12; **SubQ Snap 1.1** - `subq-snap-1.1`, the
 preset's default in 1.7.0 - **SubQ Snap 1.2** - `subq-snap-1.2`, the default since 1.7.1 - and **SubQ Snap 1.3** -
-`subq-snap-1.3`, the default since 2.1.1, with the rolling `subq-snap-latest` - next to it) is a long-context decision model on
+`subq-snap-1.3`, the default since 2.2.0, with the rolling `subq-snap-latest` - next to it) is a long-context decision model on
 TypeSafe's System One protocol: `POST https://api.subq.ai/v1/systemone` with a `Bearer` key in `SUBQ_API_KEY`, $0.05 per
 1M input tokens, output free. `DecisionProviderSettings.subq` reaches it like Jev - every routine runs on it (`decide[T]`,
 re-ranking, the guardrails, the OpenAI interface):

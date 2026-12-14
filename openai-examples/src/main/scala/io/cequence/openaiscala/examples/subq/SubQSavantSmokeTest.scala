@@ -31,7 +31,7 @@ import scala.util.{Failure, Success, Try}
  *
  * Per model: a chat completion; the reasoning efforts `none` (a 400 there - sent as `low`),
  * `minimal` and `max`; a temperature and logprobs (400s there - dropped, see
- * `ChatCompletionSettingsConversions.subqSavant`); a tool call answered in a second turn;
+ * `ChatProviderSettings.subq`); a tool call answered in a second turn;
  * `createChatCompletionWithJSON` with a strict inferred schema, a non-strict one and a raw
  * schema with `$defs`; an image; both streams (the reasoning as thinking, the usage); and a
  * fact hidden in a ~120k-token text. Every section prints PASS/FAIL; the exit code is 1 if any

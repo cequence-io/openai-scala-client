@@ -29,12 +29,12 @@ import scala.util.{Failure, Success, Try}
  * `models=tencent/hy4-preview` on OpenRouter.
  *
  * Per model: a chat completion, the always-on reasoning (Muse models only: `none`, `minimal`
- * and `max`, each converted as the model and its host need - see
- * `ChatCompletionSettingsConversions.muse` / `museSparkOpen`), a tool call answered in a
- * second turn, `createChatCompletionWithJSON[Capital]` with the schema inferred from the case
- * class (strict) and `[City]` with an `Option` field (non-strict), an image, and the typed
- * stream (Muse Spark Open's reasoning arrives as thinking). Every section prints PASS/FAIL;
- * the exit code is 1 if any failed.
+ * and `max`, each converted as the model and its host need - by the provider's
+ * `ChatProviderSettings` preset), a tool call answered in a second turn,
+ * `createChatCompletionWithJSON[Capital]` with the schema inferred from the case class
+ * (strict) and `[City]` with an `Option` field (non-strict), an image, and the typed stream
+ * (Muse Spark Open's reasoning arrives as thinking). Every section prints PASS/FAIL; the exit
+ * code is 1 if any failed.
  */
 object MuseSmokeTest {
 
@@ -135,10 +135,9 @@ object MuseSmokeTest {
 
     def walk(model: String): Future[Unit] = {
       val settings = CreateChatCompletionSettings(model, max_tokens = Some(4000))
-      val conversions =
-        io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
-      val isSparkOpen = conversions.isMuseSparkOpen(model)
-      val isMuse = conversions.isMuseReasoning(model) || isSparkOpen
+      val bareModel = model.split('/').last.toLowerCase
+      val isSparkOpen = bareModel.startsWith("muse-spark-open")
+      val isMuse = bareModel.startsWith("muse-") && !bareModel.startsWith("muse-glimmer")
 
       def answer(effort: Option[ReasoningEffort]) =
         service

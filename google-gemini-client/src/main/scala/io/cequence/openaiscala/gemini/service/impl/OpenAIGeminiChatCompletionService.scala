@@ -79,7 +79,7 @@ import io.cequence.openaiscala.gemini.service.{
   GeminiScalaMcpCallNotExecutedException,
   GeminiService
 }
-import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
+import io.cequence.openaiscala.service.adapter.provider.GeminiSettingsConversions
 import io.cequence.openaiscala.service.{
   HasOpenAIConfig,
   OpenAIChatCompletionBatchService,
@@ -1186,7 +1186,7 @@ private[service] class OpenAIGeminiChatCompletionService(
     systemMessage: Option[BaseMessage]
   ): GenerateContentSettings = {
     // penalties and several candidates are 400s (the latter but on Gemini 2.x) - dropped
-    val settings = ChatCompletionSettingsConversions.gemini(settingsAux.model)(settingsAux)
+    val settings = GeminiSettingsConversions.gemini(settingsAux.model)(settingsAux)
 
     // handle json schema
     val responseFormat =

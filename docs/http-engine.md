@@ -179,7 +179,6 @@ import io.cequence.openaiscala.service.{
 }
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits._
 import io.cequence.openaiscala.typesafe.service.TypeSafeServiceFactory
-import io.cequence.wsclient.domain.WsRequestContext
 import io.cequence.wsclient.service.spi.WSClientEngineRegistry
 
 import scala.concurrent.ExecutionContext
@@ -192,11 +191,7 @@ val engine = WSClientEngineRegistry.outputStreamed()
 val openAI = OpenAIServiceFactory.withStreaming.withEngine(engine) // API key from config / env
 val anthropic = AnthropicServiceFactory.asOpenAI(AnthropicServiceFactory.withEngine(engine))
 val gemini = GeminiServiceFactory.asOpenAI(GeminiServiceFactory.withEngine(engine))
-val groq = OpenAIChatCompletionServiceFactory.withStreaming.withEngine(
-  engine,
-  ChatProviderSettings.groq.coreUrl,
-  WsRequestContext(authHeaders = Seq("Authorization" -> s"Bearer ${sys.env("GROQ_API_KEY")}"))
-)
+val groq = OpenAIChatCompletionServiceFactory.withStreaming.withEngine(engine, ChatProviderSettings.groq)
 val jev = TypeSafeServiceFactory.withEngine(engine) // a decision model, no streaming needed
 
 // ... use the services ...

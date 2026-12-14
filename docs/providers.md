@@ -107,7 +107,8 @@ Then you can obtain a service in one of the following ways.
   open-weight mixture of experts for agentic coding and professional work, text only, 1M context, $1 / $3 per 1M) runs on
   the runtime host through the `global.` and `us.` profiles (the bare id is a 400, `eu.` an invalid id). It always
   reasons: `reasoning_effort` `none` / `minimal` go out as `low`, and temperature, top_p and both penalties - accepted only
-  at their defaults - are dropped with a warning (`ChatCompletionSettingsConversions.amazonErgo`); strict `json_schema`,
+  at their defaults - are dropped with a warning when the service comes from the Bedrock preset,
+  `OpenAIChatCompletionServiceFactory(ChatProviderSettings.bedrock(region))` (key `AWS_BEARER_TOKEN_BEDROCK`); strict `json_schema`,
   tools and the typed stream work (live 2026-12-02: `examples/bedrock/AmazonErgoSmokeTest`, all 6 sections).
 
 - Minimal `OpenAICoreService` supporting `listModels`, `createCompletion`, `createChatCompletion`, and `createEmbeddings` calls - provided e.g. by [FastChat](https://github.com/lm-sys/FastChat) service running on the port 8000
@@ -351,6 +352,17 @@ Then you can obtain a service in one of the following ways.
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.grok)
 ```
 
+   **The `ChatProviderSettings` presets carry their provider's rules.** Besides the URL and the key variable a preset has a
+   `settingsConversion`: it converts or drops, with a warning, what that provider's models refuse, on sync calls and streams
+   alike. The factory applies it - with a key and timeouts of your own too, or on a shared engine:
+```scala
+  OpenAIChatCompletionServiceFactory(ChatProviderSettings.mistral, apiKey, timeouts = None)
+  OpenAIChatCompletionServiceFactory.withStreaming.withEngine(engine, ChatProviderSettings.mistral)
+  OpenAIChatCompletionStreamedServiceFactory(ChatProviderSettings.mistral) // streams only
+```
+   A service built from a bare URL gets no provider's rules; give it some with
+   `ProviderSettings(url, keyVariable, settingsConversion)`.
+
 10. [Fireworks AI](https://fireworks.ai/) - requires `FIREWORKS_API_KEY`
 ```scala
   val service = OpenAIChatCompletionServiceFactory(ChatProviderSettings.fireworks)
@@ -437,9 +449,9 @@ or with streaming
    still lists with a 404 "no longer available". (Live 2026-11-02:
    [MiniMaxSmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/minimax/MiniMaxSmokeTest.scala),
    all 20 sections on Flash and M3.) **MiniMax-M4** (`Models.minimax.minimax_m4`, 2026-12-03, MiniMax's open-weight
-   multimodal flagship) always thinks: `none` is MiniMax's 400 - use `minimal`, which can spend no thinking tokens; its
+   multimodal flagship) always thinks: `none` is a 400, so the client sends it as `minimal`, which can spend no thinking tokens; its
    thinking comes as the choice's `reasoning` without anything sent (`reasoning_split` is on by default and must stay
-   on); like Flash and M3 it ignores `stop` and `logprobs` and does not enforce strict `json_schema`; forced
+   on); like Flash and M3 it ignores `stop` and `logprobs` (dropped) and does not enforce strict `json_schema`; forced
    `tool_choice` works (live 2026-12-09).
 
    MiniMax also exposes an Anthropic-compatible endpoint, reachable via the Anthropic client's escape hatch:
@@ -593,10 +605,7 @@ or only if streaming is required
 
 ```scala
   val service: OpenAIChatCompletionStreamedServiceExtra =
-    OpenAIChatCompletionStreamedServiceFactory(
-      coreUrl = "https://api.fireworks.ai/inference/v1/",
-      authHeaders = Seq(("Authorization", s"Bearer ${sys.env("FIREWORKS_API_KEY")}"))
-   )
+    OpenAIChatCompletionStreamedServiceFactory(ChatProviderSettings.fireworks)
 ```
 
 - Via dependency injection (requires `openai-scala-guice` lib)

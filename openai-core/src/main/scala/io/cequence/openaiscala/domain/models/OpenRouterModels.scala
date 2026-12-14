@@ -60,7 +60,7 @@ trait OpenRouterMetaLlmModels {
   // Vercel's AI Gateway (`meta/muse-spark-open`, $1.25 / $4.25 per 1M tokens), Together and
   // Fireworks (below), with its weights on Hugging Face; not on the Meta Model API. It always
   // reasons and returns the reasoning; its hosts take reasoning_effort differently
-  // (`ChatCompletionSettingsConversions.isMuseSparkOpen`, live 2026-10-15)
+  // (each `ChatProviderSettings` preset adapts it, live 2026-10-15)
   val muse_spark_open: String = define("openRouter", Llm, "meta/muse-spark-open")
 }
 

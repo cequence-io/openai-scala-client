@@ -109,6 +109,17 @@ object OpenAIStreamedServiceImplicits extends OpenAIServiceConsts {
         // a shared, caller-supplied engine - closed by its creator
         merge(engine, coreUrl, requestContext, alsoClose = Nil)
 
+      override protected def withSettingsConversion(
+        service: StreamedServiceTypes.OpenAIChatCompletionStreamedService,
+        conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+      )(
+        implicit ec: ExecutionContext
+      ): StreamedServiceTypes.OpenAIChatCompletionStreamedService =
+        OpenAIChatCompletionIOConversionAdapter(
+          service,
+          inputSettingsConversion = Some(conversion)
+        )
+
       private def merge(
         engine: WSClientEngine,
         coreUrl: String,
