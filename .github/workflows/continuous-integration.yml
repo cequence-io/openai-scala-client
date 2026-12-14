@@ -260,7 +260,7 @@ jobs:
   ready-to-merge:
     name: Ready to Merge
     if: ${{ github.event.pull_request }}
-    needs: [ optional-build ]
+    needs: [ validate, build, engine-matrix, scala3-consumer, formal-verification, optional-build ]
     runs-on: ubuntu-latest
     steps:
       - run: echo 'Ready to merge.'
