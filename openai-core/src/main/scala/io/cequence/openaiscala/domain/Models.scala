@@ -426,6 +426,9 @@ object Models {
 
     /** MiniMax models as SambaNova spells them - also in [[Models.sambanova]]. */
     object sambanova extends SambaNovaMiniMaxLlmModels
+
+    /** MiniMax models as OpenRouter spells them - also in [[Models.openRouter]]. */
+    object openRouter extends OpenRouterMiniMaxLlmModels
   }
 
   /** Z.ai's (Zhipu AI's) GLM models. */
@@ -561,6 +564,7 @@ object Models {
       extends OpenRouterDeepSeekLlmModels
       with OpenRouterMetaLlmModels
       with OpenRouterAmazonLlmModels
+      with OpenRouterMiniMaxLlmModels
       with OpenRouterOtherLlmModels
       with OpenRouterOpenAIDecisionModels
       with OpenRouterGoogleDecisionModels
@@ -574,6 +578,7 @@ object Models {
         extends OpenRouterDeepSeekLlmModels
         with OpenRouterMetaLlmModels
         with OpenRouterAmazonLlmModels
+        with OpenRouterMiniMaxLlmModels
         with OpenRouterOtherLlmModels
     object decision
         extends OpenRouterOpenAIDecisionModels
@@ -1055,6 +1060,7 @@ object Models {
       Models.minimax.fireworks,
       Models.minimax.novita,
       Models.minimax.sambanova,
+      Models.minimax.openRouter,
       Models.zai,
       Models.zai.llm,
       Models.zai.bedrock,

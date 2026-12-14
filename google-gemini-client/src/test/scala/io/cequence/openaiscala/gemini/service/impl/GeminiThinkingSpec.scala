@@ -29,6 +29,9 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
     "gemini-3.1-flash-image" -> Set(MINIMAL, HIGH),
     "gemini-3.1-flash-image-preview" -> Set(MINIMAL, HIGH),
     "gemini-3.1-flash-lite-image" -> Set(MINIMAL, HIGH),
+    // live 2026-12-09: LOW and XHIGH 400s
+    "gemini-nano-banana-2.1" -> Set(MINIMAL, MEDIUM, HIGH),
+    "gemini-nano-banana-3" -> Set(MINIMAL, MEDIUM, HIGH),
     "gemini-flash-latest" -> Set(LOW, MEDIUM, HIGH),
     "gemini-flash-lite-latest" -> Set(MINIMAL, LOW, MEDIUM, HIGH),
     "gemini-pro-latest" -> Set(LOW, MEDIUM, HIGH),

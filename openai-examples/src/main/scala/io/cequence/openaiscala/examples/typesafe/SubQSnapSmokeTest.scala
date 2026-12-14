@@ -30,7 +30,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.util.{Failure, Success, Try}
 
 /**
- * Live walkthrough of SubQ Snap (`subq-snap-1.2` - the preset's default since 2026-11-16 -,
+ * Live walkthrough of SubQ Snap (`subq-snap-1.3` - the preset's default since 2026-12-09 -,
  * `subq-snap-latest`, `subq-snap-1.1` and `subq-snap-preview`, Subquadratic's long-context
  * decision models, public preview since 2026-10-12) through `DecisionProviderSettings.subq`:
  * SubQ's docs example (a noul gate, the owning team as a choice, a score with its legend), an
@@ -170,7 +170,13 @@ object SubQSnapSmokeTest {
         service.listModels.map { models =>
           check(
             models.map(_.name) ==
-              Seq("subq-snap-1.2", "subq-snap-latest", "subq-snap-1.1", "subq-snap-preview"),
+              Seq(
+                "subq-snap-1.3",
+                "subq-snap-latest",
+                "subq-snap-1.2",
+                "subq-snap-1.1",
+                "subq-snap-preview"
+              ),
             s"listed $models"
           )
           models

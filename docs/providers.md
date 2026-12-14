@@ -415,7 +415,7 @@ or with streaming
   // China endpoint (api.minimaxi.com)
   val chinaService = OpenAIChatCompletionServiceFactory(ChatProviderSettings.minimaxChina)
 
-  // MiniMax's models: MiniMax-M3.1-Flash and MiniMax-M3 (1M context each)
+  // MiniMax's models: MiniMax-M4, MiniMax-M3.1-Flash and MiniMax-M3 (1M context each)
   service.createChatCompletion(
     Seq(UserMessage("Hello!")),
     CreateChatCompletionSettings(Models.minimax.minimax_m3_1_flash)
@@ -436,7 +436,11 @@ or with streaming
    accepted but not enforced, so the JSON helpers use JSON-object mode. MiniMax's direct API answers every M2.x id it
    still lists with a 404 "no longer available". (Live 2026-11-02:
    [MiniMaxSmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/minimax/MiniMaxSmokeTest.scala),
-   all 20 sections on Flash and M3.)
+   all 20 sections on Flash and M3.) **MiniMax-M4** (`Models.minimax.minimax_m4`, 2026-12-03, MiniMax's open-weight
+   multimodal flagship) always thinks: `none` is MiniMax's 400 - use `minimal`, which can spend no thinking tokens; its
+   thinking comes as the choice's `reasoning` without anything sent (`reasoning_split` is on by default and must stay
+   on); like Flash and M3 it ignores `stop` and `logprobs` and does not enforce strict `json_schema`; forced
+   `tool_choice` works (live 2026-12-09).
 
    MiniMax also exposes an Anthropic-compatible endpoint, reachable via the Anthropic client's escape hatch:
 ```scala
@@ -490,7 +494,8 @@ or with streaming
    required choice is Meta's 400) and `n` must be 1. Muse Wonder Full is in Meta's Muse Code only. **Muse Ember**
    (`muse-ember-1.0`, OpenRouter `meta/muse-ember`; 2026-11-09 - the family's efficient execution model for sub-agents,
    tool calls and routing; 1,048,576 context, 524,288 output, Standard mode only) follows the same rules (live 2026-11-11,
-   `MuseSmokeTest target=meta models=muse-ember-1.0`, all 9 sections).
+   `MuseSmokeTest target=meta models=muse-ember-1.0`, all 9 sections), and so does **Muse Ember 1.1** (`muse-ember-1.1`,
+   2026-12-08 - higher agent / coding scores at token prices 30% lower; live 2026-12-09, all 9 sections).
 ```scala
   val service = OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.meta)
   service.createChatCompletion(messages, CreateChatCompletionSettings(Models.meta.muse_wonder_1_0))

@@ -38,9 +38,9 @@ import scala.concurrent.{ExecutionContext, Future}
 
 /**
  * The Gemini adapter drops the settings Gemini refuses (live 2026-11-04: a non-zero penalty is
- * a 400 on every model, more than one candidate on every model but 2.x) and supports the URL
- * context tool - sent as `{"urlContext": {}}`, its `urlContextMetadata` read and passed on the
- * typed stream.
+ * a 400 on every model, more than one candidate on every model but 2.x; 2026-12-09: any output
+ * limit on Nano Banana 3) and supports the URL context tool - sent as `{"urlContext": {}}`,
+ * its `urlContextMetadata` read and passed on the typed stream.
  */
 class GeminiRefusedSettingsAndUrlContextSpec
     extends AnyWordSpec
@@ -148,6 +148,29 @@ class GeminiRefusedSettingsAndUrlContextSpec
       adapter.createChatCompletion(messages, settings("gemma-4-31b-it", Some(2))).futureValue
       lastConfig.candidateCount shouldBe None
       lastConfig.presencePenalty shouldBe None
+    }
+
+    "drop the output limit on Nano Banana 3, which refuses any (live 2026-12-09)" in {
+      val recording = new Recording
+      import recording._
+
+      val limited = CreateChatCompletionSettings(
+        Models.google.gemini_nano_banana_3,
+        max_tokens = Some(4000),
+        temperature = Some(0.3)
+      )
+      adapter.createChatCompletion(messages, limited).futureValue
+      lastConfig.maxOutputTokens shouldBe None
+      lastConfig.temperature shouldBe Some(0.3)
+
+      // Nano Banana 2.1 takes one
+      adapter
+        .createChatCompletion(
+          messages,
+          limited.copy(model = Models.google.gemini_nano_banana_2_1)
+        )
+        .futureValue
+      lastConfig.maxOutputTokens shouldBe Some(4000)
     }
 
     "send the URL context tool and pass its metadata on the typed stream" in {

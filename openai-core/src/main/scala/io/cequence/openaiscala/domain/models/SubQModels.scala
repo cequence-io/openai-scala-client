@@ -42,4 +42,7 @@ trait SubQDecisionModels {
   val subq_snap_1_2: String = define("subq", Decision, "subq-snap-1.2")
 
   val subq_snap_latest: String = define("subq", Decision, "subq-snap-latest")
+
+  // SubQ Snap 1.3 (listed 2026-12-09)
+  val subq_snap_1_3: String = define("subq", Decision, "subq-snap-1.3")
 }

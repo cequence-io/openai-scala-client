@@ -325,9 +325,9 @@ object DecisionProviderSettings {
   )
 
   /**
-   * SubQ Snap (`subq-snap-1.2` by default since 2026-11-16, `subq-snap-latest`,
-   * `subq-snap-1.1`, `subq-snap-preview`; Subquadratic, public preview since 2026-10-12;
-   * `SUBQ_API_KEY`): a long-context decision model on TypeSafe's protocol at `POST
+   * SubQ Snap (`subq-snap-1.3` by default since 2026-12-09, `subq-snap-latest`,
+   * `subq-snap-1.2`, `subq-snap-1.1`, `subq-snap-preview`; Subquadratic, public preview since
+   * 2026-10-12; `SUBQ_API_KEY`): a long-context decision model on TypeSafe's protocol at `POST
    * https://api.subq.ai/v1/systemone`, $0.05 per 1M input tokens, output free. Live
    * 2026-10-12: the largest input it takes is 295,957 tokens by its own count (`usage`), the
    * question included - one more is a 400 "Input exceeds the token limit." (a
@@ -345,18 +345,24 @@ object DecisionProviderSettings {
   val subq: DecisionProvider = DecisionProvider(
     "https://api.subq.ai/",
     "SUBQ_API_KEY",
-    Models.subq.subq_snap_1_2,
+    Models.subq.subq_snap_1_3,
     models = DecisionModelListing.Fixed(
       Seq(
         ModelMetadata(
-          Models.subq.subq_snap_1_2,
-          "SubQ Snap 1.2 - SubQ's newest decision model (public preview); `subq-snap-latest` follows the newest.",
-          "2026-11-16",
+          Models.subq.subq_snap_1_3,
+          "SubQ Snap 1.3 - SubQ's newest decision model (public preview); `subq-snap-latest` follows the newest.",
+          "2026-12-09",
           Some(Seq("text", "image"))
         ),
         ModelMetadata(
           Models.subq.subq_snap_latest,
           "The rolling alias of SubQ's newest decision model.",
+          "2026-11-16",
+          Some(Seq("text", "image"))
+        ),
+        ModelMetadata(
+          Models.subq.subq_snap_1_2,
+          "SubQ Snap 1.2.",
           "2026-11-16",
           Some(Seq("text", "image"))
         ),
