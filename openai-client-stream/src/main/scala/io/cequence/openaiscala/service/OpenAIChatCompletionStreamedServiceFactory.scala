@@ -1,6 +1,6 @@
 package io.cequence.openaiscala.service
 
-import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
+import io.cequence.openaiscala.domain.ProviderSettings
 import io.cequence.openaiscala.service.impl.OpenAIChatCompletionServiceStreamedExtraImpl
 import io.cequence.wsclient.domain.{SiteBinding, WsRequestContext}
 import io.cequence.wsclient.service.spi.TransportSettings
@@ -10,8 +10,8 @@ import io.cequence.wsclient.service.{WSClientEngine, WSClientOutputStreamCore}
 import scala.concurrent.ExecutionContext
 
 /**
- * Streamed-only chat completion services - of a `ChatProviderSettings` preset, whose settings
- * conversion applies to both streams, or of a base URL.
+ * Streamed-only chat completion services - of a `ChatProviderSettings` preset, whose
+ * conversions apply to both streams, or of a base URL.
  */
 object OpenAIChatCompletionStreamedServiceFactory
     extends IOpenAIChatCompletionServiceFactory[OpenAIChatCompletionStreamedServiceExtra] {
@@ -37,13 +37,18 @@ object OpenAIChatCompletionStreamedServiceFactory
       ProjectWSClientEngine.siteBinding(coreUrl, requestContext)
     )
 
-  override protected def withSettingsConversion(
+  override protected def withConversions(
     service: OpenAIChatCompletionStreamedServiceExtra,
-    conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+    providerSettings: ProviderSettings
   )(
     implicit ec: ExecutionContext
   ): OpenAIChatCompletionStreamedServiceExtra =
-    OpenAIChatCompletionStreamedConversionAdapter(service, identity, conversion)
+    OpenAIChatCompletionStreamedConversionAdapter(
+      service,
+      identity,
+      providerSettings.settingsConversion,
+      providerSettings.toolConversion
+    )
 
   private final class OpenAIChatCompletionStreamedServiceExtraEngineImpl(
     override protected val engine: WSClientEngine with WSClientOutputStreamCore,

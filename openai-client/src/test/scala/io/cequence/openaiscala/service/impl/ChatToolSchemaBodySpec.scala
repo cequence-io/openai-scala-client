@@ -2,27 +2,23 @@ package io.cequence.openaiscala.service.impl
 
 import io.cequence.openaiscala.domain.AssistantTool.FunctionTool
 import io.cequence.openaiscala.domain.{ChatCompletionTool, JsonSchema}
+import io.cequence.openaiscala.service.ChatProviderSettings
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import play.api.libs.json.{JsArray, JsObject, JsValue}
 
 /**
  * Function tool parameters in the chat completions body: a strict tool closed, a non-strict
- * one as given - its nullable fields optional on the hosts that mishandle them.
+ * one as given - its nullable fields optional for the presets whose hosts mishandle them.
  */
 class ChatToolSchemaBodySpec extends AnyWordSpec with Matchers {
 
-  private class Maker(optional: Boolean) extends ChatCompletionBodyMaker {
-    override protected def optionalToolFields: Boolean = optional
-
+  private object maker extends ChatCompletionBodyMaker {
     def parameters(tool: ChatCompletionTool): JsValue =
       createToolBodyParams(Seq(tool), None).collectFirst { case (_, Some(json)) =>
         (json \ 0 \ "function" \ "parameters").get
       }.get
   }
-
-  private val maker = new Maker(optional = false)
-  private val optionalMaker = new Maker(optional = true)
 
   private def str = JsonSchema.String()
 
@@ -76,23 +72,24 @@ class ChatToolSchemaBodySpec extends AnyWordSpec with Matchers {
       (json \ "properties" \ "unit" \ "anyOf").asOpt[JsArray] should not be empty
     }
 
-    "know the hosts that get the optional form" in {
-      ChatCompletionBodyMaker.optionalToolFieldHost(
-        "https://api.cerebras.ai/v1/"
-      ) shouldBe true
-      ChatCompletionBodyMaker.optionalToolFieldHost(
-        "https://api.together.xyz/v1/"
-      ) shouldBe true
-      ChatCompletionBodyMaker.optionalToolFieldHost("https://api.meta.ai/v1/") shouldBe true
-      ChatCompletionBodyMaker.optionalToolFieldHost("https://api.groq.com/openai/v1/") shouldBe
-        false
-      ChatCompletionBodyMaker.optionalToolFieldHost(
-        "https://api.openai.com/v1/"
-      ) shouldBe false
+    "know the presets that get the optional form - not with a strict tool" in {
+      import ChatProviderSettings._
+
+      val tool = FunctionTool("f", None, params)
+      val optional = Seq(cerebras, togetherAI, meta)
+      optional.foreach(_.toolConversion(tool) should not be tool)
+      Seq(groq, fireworks, grok, mistral, openRouter).foreach(
+        _.toolConversion(tool) shouldBe tool
+      )
+
+      val strict = tool.copy(strict = Some(true))
+      optional.foreach(_.toolConversion(strict) shouldBe strict)
     }
 
-    "send a non-strict tool's nullable fields as optional ones on those hosts" in {
-      val json = optionalMaker.parameters(FunctionTool("f", None, params))
+    "send a non-strict tool's nullable fields as optional ones for those presets" in {
+      val json = maker.parameters(
+        ChatProviderSettings.cerebras.toolConversion(FunctionTool("f", None, params))
+      )
 
       (json \ "required").as[Seq[String]] shouldBe Seq("city", "items")
       (json \ "properties" \ "unit").get shouldBe (

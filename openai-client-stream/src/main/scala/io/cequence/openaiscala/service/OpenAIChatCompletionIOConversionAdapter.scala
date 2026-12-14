@@ -4,7 +4,7 @@ import io.cequence.wsclient.stream.AsyncPipe
 import io.cequence.openaiscala.domain.response.ChatChunk
 
 import io.cequence.openaiscala.domain.response.ChunkMessageSpec
-import io.cequence.openaiscala.domain.{AssistantMessage, BaseMessage}
+import io.cequence.openaiscala.domain.{AssistantMessage, BaseMessage, ChatCompletionTool}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.OpenAIStreamedServiceImplicits.ChatCompletionStreamExt
 import io.cequence.openaiscala.service.StreamedServiceTypes.OpenAIChatCompletionStreamedService
@@ -25,7 +25,8 @@ object OpenAIChatCompletionIOConversionAdapter {
     inputSettingsConversion: Conversion[CreateChatCompletionSettings] = None,
     outputMessageConversion: Conversion[AssistantMessage] = None,
     outputChunkMessageConversion: FlowConversion[Seq[ChunkMessageSpec]] = None,
-    outputChatChunkConversion: FlowConversion[ChatChunk] = None
+    outputChatChunkConversion: FlowConversion[ChatChunk] = None,
+    inputToolConversion: Conversion[ChatCompletionTool] = None
   )(
     implicit ec: ExecutionContext
   ): OpenAIChatCompletionStreamedService = {
@@ -33,23 +34,30 @@ object OpenAIChatCompletionIOConversionAdapter {
       inputMessagesConversion.getOrElse(identity[Seq[BaseMessage]] _)
     val inputSettingsConversionFinal =
       inputSettingsConversion.getOrElse(identity[CreateChatCompletionSettings] _)
+    val inputToolConversionFinal =
+      inputToolConversion.getOrElse(identity[ChatCompletionTool] _)
+    val convertsInput =
+      inputMessagesConversion.isDefined || inputSettingsConversion.isDefined ||
+        inputToolConversion.isDefined
 
     // input conversion
     val nonStreamedServiceAux =
-      if (inputMessagesConversion.isDefined || inputSettingsConversion.isDefined) {
+      if (convertsInput) {
         chatCompletionAdapters.chatCompletionInput(
           inputMessagesConversionFinal,
-          inputSettingsConversionFinal
+          inputSettingsConversionFinal,
+          inputToolConversionFinal
         )(service)
       } else
         service
 
     val streamedServiceAux =
-      if (inputMessagesConversion.isDefined || inputSettingsConversion.isDefined) {
+      if (convertsInput) {
         OpenAIChatCompletionStreamedConversionAdapter(
           service,
           inputMessagesConversionFinal,
-          inputSettingsConversionFinal
+          inputSettingsConversionFinal,
+          inputToolConversionFinal
         )
       } else
         service

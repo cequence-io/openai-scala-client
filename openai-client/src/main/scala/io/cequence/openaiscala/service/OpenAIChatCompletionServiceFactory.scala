@@ -1,7 +1,6 @@
 package io.cequence.openaiscala.service
 
 import io.cequence.openaiscala.domain.ProviderSettings
-import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.adapter.OpenAIServiceAdapters
 import io.cequence.openaiscala.service.impl.OpenAIChatCompletionServiceImpl
 import io.cequence.wsclient.domain.{SiteBinding, WsRequestContext}
@@ -35,15 +34,17 @@ object OpenAIChatCompletionServiceFactory
       ProjectWSClientEngine.siteBinding(coreUrl, requestContext)
     )
 
-  override protected def withSettingsConversion(
+  override protected def withConversions(
     service: OpenAIChatCompletionService,
-    conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+    providerSettings: ProviderSettings
   )(
     implicit ec: ExecutionContext
   ): OpenAIChatCompletionService =
-    OpenAIServiceAdapters.forChatCompletionService.chatCompletionInput(identity, conversion)(
-      service
-    )
+    OpenAIServiceAdapters.forChatCompletionService.chatCompletionInput(
+      identity,
+      providerSettings.settingsConversion,
+      providerSettings.toolConversion
+    )(service)
 
   private final class OpenAIChatCompletionServiceEngineImpl(
     protected val engine: WSClientEngine,
@@ -77,7 +78,7 @@ object OpenAIChatCompletionServiceFactory
 trait IOpenAIChatCompletionServiceFactory[F] extends RawWsServiceFactory[F] {
 
   /**
-   * A provider's service - its settings conversion applied - with the API key from the env.
+   * A provider's service - its conversions applied - with the API key from the env.
    */
   def apply(
     providerSettings: ProviderSettings
@@ -94,9 +95,9 @@ trait IOpenAIChatCompletionServiceFactory[F] extends RawWsServiceFactory[F] {
   )(
     implicit ec: ExecutionContext
   ): F =
-    withSettingsConversion(
+    withConversions(
       apply(providerSettings.coreUrl, bearerContext(apiKey), timeouts),
-      providerSettings.settingsConversion
+      providerSettings
     )
 
   /** A provider's service on a caller-supplied, shared engine, which it never closes. */
@@ -116,15 +117,15 @@ trait IOpenAIChatCompletionServiceFactory[F] extends RawWsServiceFactory[F] {
   )(
     implicit ec: ExecutionContext
   ): F =
-    withSettingsConversion(
+    withConversions(
       withEngine(engine, providerSettings.coreUrl, bearerContext(apiKey)),
-      providerSettings.settingsConversion
+      providerSettings
     )
 
-  /** The service with `conversion` applied to the settings of every call it makes. */
-  protected def withSettingsConversion(
+  /** The service with the provider's conversions applied to every call it makes. */
+  protected def withConversions(
     service: F,
-    conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+    providerSettings: ProviderSettings
   )(
     implicit ec: ExecutionContext
   ): F

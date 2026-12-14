@@ -71,10 +71,42 @@ class ChatProviderSettingsStreamWireSpec
   }
 
   private val messages = Seq(UserMessage("Hello!"))
-  private val tools = Seq(FunctionTool("now", parameters = JsonSchema.Object(Nil)))
+  private val tools = Seq(
+    FunctionTool(
+      "now",
+      parameters = JsonSchema.Object(
+        Seq("zone" -> JsonSchema.Nullable(JsonSchema.String())),
+        required = Seq("zone")
+      )
+    )
+  )
+
+  // the presets whose tools' nullable fields go out as optional ones
+  private val optionalToolFields = Set("cerebras", "togetherAI", "meta")
 
   // preset, a model with rules, an effort it does not take and the one sent (None = left out)
   private val cases = Seq(
+    (
+      "cerebras",
+      ChatProviderSettings.cerebras,
+      "gpt-oss-120b",
+      ReasoningEffort.low,
+      Some("low")
+    ),
+    (
+      "openRouter",
+      ChatProviderSettings.openRouter,
+      "subquadratic/subq-savant-1.4",
+      ReasoningEffort.none,
+      Some("low")
+    ),
+    (
+      "vercel",
+      ChatProviderSettings.vercel,
+      "subquadratic/subq-savant-1.4",
+      ReasoningEffort.none,
+      Some("low")
+    ),
     (
       "mistral",
       ChatProviderSettings.mistral,
@@ -193,6 +225,9 @@ class ChatProviderSettingsStreamWireSpec
           )
           val withTools = content(lastBody)
           (withTools \ "reasoning_effort").asOpt[String] shouldBe expected
+          (withTools \ "tools" \ 0 \ "function" \ "parameters" \ "required")
+            .asOpt[Seq[String]]
+            .exists(_.nonEmpty) shouldBe !optionalToolFields(name)
 
           Seq[OpenAIChatCompletionStreamedServiceExtra](
             merged,

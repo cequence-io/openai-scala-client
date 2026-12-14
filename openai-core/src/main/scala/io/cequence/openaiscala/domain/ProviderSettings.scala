@@ -10,12 +10,17 @@ import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
  * @param apiKeyEnvVariable
  *   the env. variable with the API key
  * @param settingsConversion
- *   adjusts the settings of each call to what the provider's models take; a service factory
- *   given these provider settings applies it to the sync calls and the streams
+ *   adjusts the settings of each call to what the provider's models take
+ * @param toolConversion
+ *   adjusts each tool of a call the same way
+ *
+ * A service factory given these provider settings applies both conversions to the sync calls
+ * and the streams.
  */
 case class ProviderSettings(
   coreUrl: String,
   apiKeyEnvVariable: String,
   settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings =
-    identity[CreateChatCompletionSettings]
+    identity[CreateChatCompletionSettings],
+  toolConversion: ChatCompletionTool => ChatCompletionTool = identity[ChatCompletionTool]
 )

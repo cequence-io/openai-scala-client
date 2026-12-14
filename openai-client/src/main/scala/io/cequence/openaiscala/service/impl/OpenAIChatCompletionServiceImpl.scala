@@ -9,7 +9,6 @@ import io.cequence.openaiscala.domain.{
   BaseMessage,
   ChatCompletionTool,
   ChatRole,
-  JsonSchema,
   ReasoningBlock,
   ReasoningMessage
 }
@@ -124,9 +123,6 @@ private[service] trait OpenAIChatCompletionServiceImpl
   override protected lazy val producedChatReasoning: Option[ProducedReasoning] =
     Some(ProducedReasoning.forSite(site))
 
-  override protected lazy val optionalToolFields: Boolean =
-    ChatCompletionBodyMaker.optionalToolFieldHost(site.coreUrl)
-
   /**
    * The Responses-backed chat completion of this service, when it also serves the Responses
    * API (the full `OpenAIService` overrides this): completions the chat completions API cannot
@@ -238,13 +234,6 @@ trait ChatCompletionBodyMaker {
    */
   protected def producedChatReasoning: Option[ProducedReasoning] = None
 
-  /**
-   * Whether a non-strict function tool's nullable fields go out as optional ones
-   * (`JsonSchema.optionalFields`) - for the hosts that mishandle a nullable union in tool
-   * parameters, see [[ChatCompletionBodyMaker.optionalToolFieldHost]]. False by default.
-   */
-  protected def optionalToolFields: Boolean = false
-
   // GPT-5.x / GPT-6.x are dispatched on the parsed minor version
   // (ChatCompletionSettingsConversions.gpt5Minor / gpt6Minor)
 
@@ -288,14 +277,10 @@ trait ChatCompletionBodyMaker {
   ): Seq[(Param, Option[JsValue])] = {
     val toolJsons: Seq[Map[String, Object]] = tools.map {
       case tool: AssistantTool.FunctionTool =>
-        // strict: OpenAI / Cerebras / Meta 400 an open object, so every object is closed;
-        // non-strict: as given, but the nullable fields as optional ones for the hosts that
-        // mishandle a nullable union in tool parameters (ChatCompletionBodyMaker.optionalToolFieldHost)
+        // a strict tool must have every object closed (an open one is a 400)
         val parameters =
           if (tool.strict.contains(true))
             OpenAIChatCompletionExtra.toStrictSchema(tool.parameters)
-          else if (optionalToolFields)
-            JsonSchema.optionalFields(tool.parameters)
           else
             tool.parameters
 
@@ -478,22 +463,6 @@ trait ChatCompletionBodyMaker {
 }
 
 object ChatCompletionBodyMaker {
-
-  // the hosts whose non-strict tool parameters mishandle a nullable union (anyOf with null) -
-  // live 2026-11-03, 6 calls per form on a derived schema: Cerebras and Together gpt-oss-120b
-  // sent a nullable object as a string (3 and 1 of 6 right; Together also 500
-  // harmony_parsing_failed), Meta Muse top-level nullable parameters as the string "null" (3 of
-  // 6) - the optional form (`JsonSchema.optionalFields`) 6 of 6 on each; elsewhere the anyOf
-  // form is the better one: Groq 6 vs 1 (its tool-call validator 400s a null for an optional
-  // field), Fireworks 6 vs 0 (placeholders), xAI 6 vs 4, Mistral 6 vs 5, OpenAI 6 vs 6
-  private val optionalToolFieldHosts =
-    Seq("api.cerebras.ai", "api.together.xyz", "api.meta.ai")
-
-  /**
-   * Whether a service at this base URL gets a non-strict tool's nullable fields as optional.
-   */
-  def optionalToolFieldHost(coreUrl: String): Boolean =
-    optionalToolFieldHosts.exists(coreUrl.contains)
 
   /**
    * The messages without the carried [[ReasoningMessage]]s, each paired with the reasoning

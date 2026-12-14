@@ -837,7 +837,7 @@ Streaming is provided as an extension via the `openai-client-stream` module:
 **Where rules live** (the user's call, 2026-12-14): `ChatCompletionSettingsConversions` holds OpenAI's models and the shared
 field rules ONLY - no central object or dispatch mixing providers. Another provider's rules are its own
 `service/adapter/provider/<Provider>SettingsConversions` (core, `private[openaiscala]`), carried by its preset
-(`ChatProviderSettings.mistral` = URL + key variable + `settingsConversion`) and applied by
+(`ChatProviderSettings.mistral` = URL + key variable + `settingsConversion` + `toolConversion`) and applied by
 `OpenAIChatCompletionServiceFactory` (sync, `.withStreaming`, `withEngine`) and the streams-only
 `OpenAIChatCompletionStreamedServiceFactory`, which know no provider. No per-provider
 service factories, no branch in `ChatCompletionBodyMaker`. A service built from a bare URL gets no provider's rules. Ergo:
@@ -1021,12 +1021,12 @@ companion object):
   too), Groq (`-Djava.net.preferIPv6Addresses=true`), Cerebras, Mistral Large 4, Jev. TOOLS differ (provider matrix
   2026-11-03, `examples/DerivedSchemaProvidersTest [only=...] [groups=json,fallback,tools,tools-strict,union,decide]`,
   23 providers): in NON-strict tool parameters Cerebras / Together gpt-oss sent a nullable object as a string and
-  Meta Muse top-level nullable parameters as "null" - so the chat body (`ChatCompletionBodyMaker.createToolBodyParams`)
-  sends a non-strict `FunctionTool` through `JsonSchema.optionalFields` (required nullable -> optional inner, the old
-  form) ONLY for those hosts (`optionalToolFieldHost(site.coreUrl)`: api.cerebras.ai / api.together.xyz / api.meta.ai -
+  Meta Muse top-level nullable parameters as "null" - so a non-strict
+  `FunctionTool` goes through `JsonSchema.optionalFields` (required nullable -> optional inner, the old form) ONLY with those
+  presets (`ProviderSettings.toolConversion` = `ToolConversions.optionalFields` on `cerebras` / `togetherAI` / `meta` -
   6 calls per form: optional 6/6 there vs anyOf 3/1/3; elsewhere anyOf wins: Groq 6 vs 1 (its validator 400s a null
   for an optional field), Fireworks 6 vs 0, xAI 6 vs 4, Mistral 6 vs 5, OpenAI 6/6 - so it must follow the HOST: Groq
-  and Together serve the same `openai/gpt-oss-120b`), and a strict one through `toStrictSchema` (closed - it was sent
+  and Together serve the same `openai/gpt-oss-120b`), and the chat body sends a strict one through `toStrictSchema` (closed - it was sent
   open, a 400 on OpenAI / Cerebras / Meta); Gemini gets tool parameters as `FunctionDeclaration.parametersJsonSchema` (JSON Schema, anyOf
   kept): 24/24 nulls right on 2.5 Flash / 2.5 Flash-Lite / 3.8 Flash / flash-latest vs the OpenAPI `nullable` form
   0/3 on Flash-Lite and 2/3 on 2.5 Flash, the not-required form worse still (3.x filled every field); responses keep

@@ -8,7 +8,7 @@ import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
   reasoningEffortTo
 }
 
-/** SubQ Savant on SubQ's API. */
+/** SubQ Savant on SubQ's API and the gateways. */
 private[openaiscala] object SubQSettingsConversions extends ProviderSettingsConversions {
 
   override def forModel(model: String): Option[SettingsConversion] =

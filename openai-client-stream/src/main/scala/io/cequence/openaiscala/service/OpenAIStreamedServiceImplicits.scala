@@ -23,7 +23,7 @@ import io.cequence.openaiscala.service.adapter.{
 import io.cequence.openaiscala.domain.ChatCompletionTool
 import io.cequence.openaiscala.domain.response.ChatChunk
 
-import io.cequence.openaiscala.domain.BaseMessage
+import io.cequence.openaiscala.domain.{BaseMessage, ProviderSettings}
 import io.cequence.openaiscala.domain.response.{
   ChatCompletionChunkResponse,
   TextCompletionResponse
@@ -109,15 +109,16 @@ object OpenAIStreamedServiceImplicits extends OpenAIServiceConsts {
         // a shared, caller-supplied engine - closed by its creator
         merge(engine, coreUrl, requestContext, alsoClose = Nil)
 
-      override protected def withSettingsConversion(
+      override protected def withConversions(
         service: StreamedServiceTypes.OpenAIChatCompletionStreamedService,
-        conversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+        providerSettings: ProviderSettings
       )(
         implicit ec: ExecutionContext
       ): StreamedServiceTypes.OpenAIChatCompletionStreamedService =
         OpenAIChatCompletionIOConversionAdapter(
           service,
-          inputSettingsConversion = Some(conversion)
+          inputSettingsConversion = Some(providerSettings.settingsConversion),
+          inputToolConversion = Some(providerSettings.toolConversion)
         )
 
       private def merge(

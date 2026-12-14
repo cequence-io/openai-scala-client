@@ -11,13 +11,17 @@
   Gemini settings as they are - pass the preset instead (`ChatProviderSettings.bedrock(region)` for Ergo).
 - `ChatCompletionSettingsConversions` has OpenAI's rules only: the other providers' members (`mistralLarge4`, `muse`,
   `miniMaxM3`, `gemini`, `groq`, ...) are gone.
-- `ProviderSettings` has a third field, `settingsConversion` (none by default).
+- `ProviderSettings` has two more fields, `settingsConversion` and `toolConversion` (neither converts by default).
+- **Tools on Cerebras, Together and Meta**: a non-strict tool's nullable fields go out as optional ones with the
+  presets (`ChatProviderSettings.cerebras` / `togetherAI` / `meta`), no longer for any service at those URLs.
 
 ### New
 
 - **Presets with your own key, timeouts or engine**: `OpenAIChatCompletionServiceFactory(provider, apiKey, timeouts)`,
   `withEngine(engine, provider)` and `withEngine(engine, provider, apiKey)`, with `.withStreaming` too. The
   streams-only `OpenAIChatCompletionStreamedServiceFactory` takes presets as well.
+- **Tools can be adapted like settings**: `chatCompletionInput(adaptMessages, adaptSettings, adaptTool)` and, streamed,
+  `OpenAIChatCompletionIOConversionAdapter`'s `inputToolConversion`.
 - **Reasoning from typed streams goes back next round**: `ReasoningMessage.fromChunks(chunks)` builds a typed
   stream's reasoning as a `ReasoningMessage` - put it before the assistant message, as a sync reply's
   `historyMessages` do. The Anthropic, Gemini, Vertex AI and Responses API typed streams now remember the reasoning

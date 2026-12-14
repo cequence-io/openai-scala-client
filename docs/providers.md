@@ -354,14 +354,15 @@ Then you can obtain a service in one of the following ways.
 
    **The `ChatProviderSettings` presets carry their provider's rules.** Besides the URL and the key variable a preset has a
    `settingsConversion`: it converts or drops, with a warning, what that provider's models refuse, on sync calls and streams
-   alike. The factory applies it - with a key and timeouts of your own too, or on a shared engine:
+   alike - and a `toolConversion`, which does the same for tools (Cerebras, Together, Meta). The factory applies both - with
+   a key and timeouts of your own too, or on a shared engine:
 ```scala
   OpenAIChatCompletionServiceFactory(ChatProviderSettings.mistral, apiKey, timeouts = None)
   OpenAIChatCompletionServiceFactory.withStreaming.withEngine(engine, ChatProviderSettings.mistral)
   OpenAIChatCompletionStreamedServiceFactory(ChatProviderSettings.mistral) // streams only
 ```
    A service built from a bare URL gets no provider's rules; give it some with
-   `ProviderSettings(url, keyVariable, settingsConversion)`.
+   `ProviderSettings(url, keyVariable, settingsConversion, toolConversion)`.
 
 10. [Fireworks AI](https://fireworks.ai/) - requires `FIREWORKS_API_KEY`
 ```scala

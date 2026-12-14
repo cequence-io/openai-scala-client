@@ -12,18 +12,21 @@ object OpenAIChatCompletionStreamedConversionAdapter {
   def apply(
     service: OpenAIChatCompletionStreamedServiceExtra,
     messagesConversion: Seq[BaseMessage] => Seq[BaseMessage],
-    settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+    settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings,
+    toolConversion: ChatCompletionTool => ChatCompletionTool = identity[ChatCompletionTool]
   ): OpenAIChatCompletionStreamedServiceExtra =
     new OpenAIChatCompletionStreamedConversionAdapterImpl(
       service,
       messagesConversion,
-      settingsConversion
+      settingsConversion,
+      toolConversion
     )
 
   final private class OpenAIChatCompletionStreamedConversionAdapterImpl(
     underlying: OpenAIChatCompletionStreamedServiceExtra,
     messagesConversion: Seq[BaseMessage] => Seq[BaseMessage],
-    settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings
+    settingsConversion: CreateChatCompletionSettings => CreateChatCompletionSettings,
+    toolConversion: ChatCompletionTool => ChatCompletionTool
   ) extends OpenAIChatCompletionStreamedServiceExtra {
 
     override def createChatCompletionStreamed(
@@ -43,7 +46,7 @@ object OpenAIChatCompletionStreamedConversionAdapter {
     ): AsyncStream[ChatChunk] =
       underlying.createChatToolCompletionStreamed(
         messagesConversion(messages),
-        tools,
+        tools.map(toolConversion),
         responseToolChoice,
         settingsConversion(settings)
       )

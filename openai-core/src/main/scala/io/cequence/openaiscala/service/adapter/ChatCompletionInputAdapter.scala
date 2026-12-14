@@ -25,7 +25,8 @@ import scala.concurrent.Future
 
 private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
   adaptMessages: Seq[BaseMessage] => Seq[BaseMessage],
-  adaptSettings: CreateChatCompletionSettings => CreateChatCompletionSettings
+  adaptSettings: CreateChatCompletionSettings => CreateChatCompletionSettings,
+  adaptTool: ChatCompletionTool => ChatCompletionTool
 )(
   underlying: S
 ) extends ServiceWrapper[S]
@@ -41,7 +42,7 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
     fun: S => AsyncCall[T]
   ): AsyncCall[T] = AsyncCall.defer(fun(underlying))
 
-  // but for the chat completion we adapt the messages and settings
+  // but for the chat completion we adapt the messages, settings and tools
   override def createChatCompletion(
     messages: Seq[BaseMessage],
     settings: CreateChatCompletionSettings
@@ -70,7 +71,7 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
   ): Future[ChatToolCompletionResponse] =
     underlying.createChatToolCompletion(
       adaptMessages(messages),
-      tools,
+      tools.map(adaptTool),
       responseToolChoice,
       adaptSettings(settings)
     )
@@ -84,7 +85,7 @@ private class ChatCompletionInputAdapter[S <: OpenAIChatCompletionService](
     AsyncCall.defer {
       underlying.createChatToolCompletionCall(
         adaptMessages(messages),
-        tools,
+        tools.map(adaptTool),
         responseToolChoice,
         adaptSettings(settings)
       )

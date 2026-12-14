@@ -6,7 +6,8 @@ import io.cequence.openaiscala.domain.{
   BaseMessage,
   ChatCompletionErrorInterceptData,
   ChatCompletionInterceptData,
-  ChatCompletionObservation
+  ChatCompletionObservation,
+  ChatCompletionTool
 }
 import io.cequence.openaiscala.domain.guardrails.{GuardrailAction, GuardrailVerdict}
 import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
@@ -129,12 +130,13 @@ trait OpenAIServiceAdapters[S <: CloseableService] extends ServiceAdapters[S] {
 
   def chatCompletionInput(
     adaptMessages: Seq[BaseMessage] => Seq[BaseMessage],
-    adaptSettings: CreateChatCompletionSettings => CreateChatCompletionSettings
+    adaptSettings: CreateChatCompletionSettings => CreateChatCompletionSettings,
+    adaptTool: ChatCompletionTool => ChatCompletionTool = identity[ChatCompletionTool]
   )(
     service: S with OpenAIChatCompletionService
   ): S =
     wrapAndDelegateChatCompletion(
-      new ChatCompletionInputAdapter(adaptMessages, adaptSettings)(service)
+      new ChatCompletionInputAdapter(adaptMessages, adaptSettings, adaptTool)(service)
     )
 
   /**

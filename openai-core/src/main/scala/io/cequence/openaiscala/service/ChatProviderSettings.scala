@@ -5,12 +5,16 @@ import io.cequence.openaiscala.domain.settings.CreateChatCompletionSettings
 import io.cequence.openaiscala.service.adapter.provider._
 
 /**
- * The providers with an OpenAI-compatible chat completions API, each with the conversion of
- * the settings its models need.
+ * The providers with an OpenAI-compatible chat completions API, each with the conversions of
+ * the settings and tools its models need.
  */
 object ChatProviderSettings {
 
-  val cerebras = ProviderSettings("https://api.cerebras.ai/v1/", "CEREBRAS_API_KEY")
+  val cerebras = ProviderSettings(
+    "https://api.cerebras.ai/v1/",
+    "CEREBRAS_API_KEY",
+    toolConversion = ToolConversions.optionalFields
+  )
   val groq = ProviderSettings("https://api.groq.com/openai/v1/", "GROQ_API_KEY")
   val fireworks =
     ProviderSettings(
@@ -28,7 +32,8 @@ object ChatProviderSettings {
     ProviderSettings(
       "https://api.together.xyz/v1/",
       "TOGETHERAI_API_KEY",
-      MuseSparkOpen.template.conversion
+      MuseSparkOpen.template.conversion,
+      ToolConversions.optionalFields
     )
   val grok = ProviderSettings("https://api.x.ai/v1/", "GROK_API_KEY")
   val deepseek = ProviderSettings("https://api.deepseek.com/", "DEEPSEEK_API_KEY")
@@ -62,7 +67,8 @@ object ChatProviderSettings {
   val meta = ProviderSettings(
     "https://api.meta.ai/v1/",
     "MODEL_API_KEY",
-    MuseSettingsConversions.conversion
+    MuseSettingsConversions.conversion,
+    ToolConversions.optionalFields
   )
   // OpenRouter's OpenAI-compatible chat API - `provider/model` ids, e.g. `meta/muse-wonder`
   val openRouter =
@@ -99,6 +105,7 @@ object ChatProviderSettings {
       MuseSettingsConversions,
       MuseSparkOpen.gateway,
       AmazonErgoSettingsConversions,
-      GeminiSettingsConversions
+      GeminiSettingsConversions,
+      SubQSettingsConversions
     ).map(_.conversion).reduce(_ andThen _)
 }
