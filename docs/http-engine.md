@@ -403,7 +403,7 @@ client offers X25519MLKEM768 alone.
 | OpenAI | `api.openai.com` | Yes | Also the Decisions API |
 | Anthropic | `api.anthropic.com` | Yes | |
 | Azure OpenAI, Microsoft Foundry | `<resource>.openai.azure.com`, `<resource>.services.ai.azure.com` | No | P-384; one test resource (Claude and Microsoft-Decision-1 on Foundry) |
-| AWS Bedrock runtime | `bedrock-runtime.<region>.amazonaws.com` | No | X25519; us-east-1, us-west-2, eu-central-1, eu-west-1, eu-north-1, ap-northeast-1 |
+| AWS Bedrock runtime | `bedrock-runtime.<region>.amazonaws.com` | Yes | us-east-1, us-west-2, eu-central-1, eu-west-1, eu-north-1, ap-northeast-1 (re-checked 2026-12-14; X25519 only on 2026-12-03) |
 | AWS Bedrock mantle | `bedrock-mantle.<region>.api.aws` | Yes | The same six regions |
 | AWS Bedrock batch | `bedrock.<region>.amazonaws.com`, `s3.<region>.amazonaws.com` | Yes | us-east-1 |
 | AWS STS | `sts.amazonaws.com` | Yes | Assume-role credentials |
