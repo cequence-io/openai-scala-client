@@ -13,10 +13,18 @@
   unsigned thought. The chat completions providers' streams are not covered.
 - **The Responses API typed stream asks for the encrypted reasoning** (`include = ["reasoning.encrypted_content"]`),
   as a sync call already did - what lets an unstored round's reasoning go back.
+- **New models** (`Models`): Meta's Muse Ember 1.1 (`muse-ember-1.1`, the Muse rules, strict `json_schema`), MiniMax-M4
+  (`MiniMax-M4`, OpenRouter `minimax/minimax-m4` - it always thinks: `reasoning_effort = none` is MiniMax's 400, use
+  `minimal`), Google's Nano Banana 3 (`gemini-nano-banana-3`), SubQ Snap 1.3 (`subq-snap-1.3` - the
+  `DecisionProviderSettings.subq` default now) and, on OpenRouter, GLM 5.4, Qwen4 35B A3B and Step 5 (listed, not
+  verified).
 
 ### Fixed
 
 - **Vertex AI streamed rounds** sent no carried thoughts back (sync calls did).
+- **Gemini's Nano Banana models** (`gemini-nano-banana-2.1`, `-3`) got no thinking config, so a `reasoning_effort` was
+  ignored: they take thinking levels MINIMAL / MEDIUM / HIGH (`low` goes out as MINIMAL). Nano Banana 3 refuses any
+  output limit (a 400), so `max_tokens` is dropped there with a warning.
 
 ## 2.1.0 (2026-12-04)
 

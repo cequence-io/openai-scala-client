@@ -75,6 +75,18 @@ trait OpenRouterAmazonLlmModels {
 }
 
 /**
+ * The ids on OpenRouter (`maker/model`): MiniMax's LLMs (also
+ * [[io.cequence.openaiscala.domain.Models.minimax]]`.openRouter`)
+ * ([[io.cequence.openaiscala.domain.Models.openRouter]]).
+ */
+trait OpenRouterMiniMaxLlmModels {
+  // listed 2026-12-03; not called through OpenRouter (the test account has no credits) - the
+  // model itself was probed on MiniMax's API (`Models.minimax.minimax_m4`)
+  val minimax_m4: String =
+    define("openRouter", Llm, "minimax/minimax-m4", of = Some("MiniMax-M4"))
+}
+
+/**
  * The ids on OpenRouter (`maker/model`): the LLMs of other makers
  * ([[io.cequence.openaiscala.domain.Models.openRouter]]).
  */
@@ -87,6 +99,17 @@ trait OpenRouterOtherLlmModels {
   val tencent_hy4_preview: String = define("openRouter", Llm, "tencent/hy4-preview")
 
   val tencent_hy3: String = define("openRouter", Llm, "tencent/hy3")
+
+  // Listed 2026-11-30 .. 12-04, NOT called (the test account has no credits; Novita, which lists
+  // the last two, had no balance either): Z.ai's GLM 5.4 (its first flagship with native vision,
+  // 1M context, $1.40 / $4.40 per 1M), Alibaba's open-weight Qwen4 35B A3B (1M context, text /
+  // image / video in, $0.024 / $0.144) and StepFun's Step 5 (600B MoE, 27B active, 1M context,
+  // $1 / $2.70) - none in `models-supporting-json-schema` until verified
+  val z_ai_glm_5_4: String = define("openRouter", Llm, "z-ai/glm-5.4")
+
+  val qwen4_35b_a3b: String = define("openRouter", Llm, "qwen/qwen4-35b-a3b")
+
+  val stepfun_step_5: String = define("openRouter", Llm, "stepfun/step-5")
 }
 
 /**

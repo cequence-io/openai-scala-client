@@ -594,6 +594,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         "muse-wonder-1.0",
         "muse-spark-1.3",
         "muse-ember-1.0",
+        "muse-ember-1.1",
         "meta/muse-wonder",
         "meta/muse-ember",
         "meta/muse-spark-1.1"
@@ -613,6 +614,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
         "muse-spark-1.3-contributor",
         "meta/muse-spark-1.3-contributor",
         "muse-ember-1.0",
+        "muse-ember-1.1",
         "meta/muse-ember"
       ).foreach(model => effortSent(model, ReasoningEffort.max) shouldBe Some("max"))
       Seq("muse-spark-1.2", "muse-spark-1.2-contributor", "meta/muse-spark-1.1").foreach(
@@ -623,7 +625,7 @@ class ModelConversionsRoutingSpec extends AnyWordSpec with Matchers {
     }
 
     "drop the parameters Meta's API refuses - stop, logit_bias, logprobs, verbosity" in {
-      Seq("muse-spark-1.3", "muse-ember-1.0").foreach { model =>
+      Seq("muse-spark-1.3", "muse-ember-1.0", "muse-ember-1.1").foreach { model =>
         val body = maker.body(
           CreateChatCompletionSettings(
             model,

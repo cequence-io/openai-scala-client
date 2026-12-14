@@ -154,6 +154,12 @@ trait GoogleImageModels {
   val gemini_nano_banana_2_1: String =
     define("google", Image, "gemini-nano-banana-2.1") // Gemini API (image)
 
+  // Nano Banana 3 (2026-12-08; 131,072 in / 65,536 out, text + image in, image + text out):
+  // like 2.1 it takes thinking levels MINIMAL / MEDIUM / HIGH only (LOW, XHIGH 400s - live
+  // 2026-12-09; `GeminiThinking`)
+  val gemini_nano_banana_3: String =
+    define("google", Image, "gemini-nano-banana-3") // Gemini API (image)
+
   // Scheduled for retirement and still served - moved to the graveyard once shut down
   @deprecated(
     "Scheduled for shutdown by Google on 2027-03-15 - see https://ai.google.dev/gemini-api/docs/deprecations",

@@ -15,6 +15,15 @@ trait MiniMaxLlmModels {
   val minimax_m3_1_flash: String = define("minimax", Llm, "MiniMax-M3.1-Flash") // MiniMax
 
   val minimax_m3: String = define("minimax", Llm, "MiniMax-M3") // MiniMax
+
+  // MiniMax M4 (2026-12-03): MiniMax's open-weight multimodal flagship (66B active / 2.74T total,
+  // 1M context; OpenRouter $0.80 / $3.10 per 1M). Live 2026-12-09 (raw): it always thinks -
+  // `none` and `thinking.type = disabled` are 400s, `minimal` thinks no tokens on easy prompts;
+  // its reasoning comes as `reasoning_content` (it requires `reasoning_split = true`, the
+  // default); stop and logprobs are accepted and ignored; n > 1 a 400; forced tool_choice works; strict json_schema is NOT enforced
+  // (`{"answer": 391}` for a schema requiring `result`), so it is not in
+  // `models-supporting-json-schema`
+  val minimax_m4: String = define("minimax", Llm, "MiniMax-M4") // MiniMax
 }
 
 /**

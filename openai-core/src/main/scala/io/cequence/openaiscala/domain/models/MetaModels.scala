@@ -25,6 +25,13 @@ trait MetaLlmModels {
   // tool_choice "auto" only, strict json_schema enforced
   val muse_ember_1_0: String = define("meta", Llm, "muse-ember-1.0")
 
+  // Muse Ember 1.1 (2026-12-08): Muse Ember's successor - higher agent / coding / multimodal
+  // scores at about half the cost per task, token prices 30% lower. Live 2026-12-09 (raw): the
+  // same Muse rules as 1.0 - reasoning always on and private, effort minimal..max (`none` a
+  // 400), stop / logit_bias / logprobs / verbosity / n > 1 / unknown fields 400s, tool_choice
+  // "auto" only, strict json_schema enforced, images read
+  val muse_ember_1_1: String = define("meta", Llm, "muse-ember-1.1")
+
   val muse_spark_1_3: String = define("meta", Llm, "muse-spark-1.3")
 
   val muse_spark_1_3_contributor: String = define("meta", Llm, "muse-spark-1.3-contributor")

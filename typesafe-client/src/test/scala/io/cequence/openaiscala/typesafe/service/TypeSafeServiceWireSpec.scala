@@ -927,8 +927,8 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       received.get.path shouldBe "/v1/systemone"
       received.get.headers("authorization") shouldBe "Bearer subq_k"
       val body = Json.parse(received.get.body)
-      // SubQ Snap 1.2, the preset's default
-      (body \ "model").as[String] shouldBe Models.subq.subq_snap_1_2
+      // SubQ Snap 1.3, the preset's default
+      (body \ "model").as[String] shouldBe Models.subq.subq_snap_1_3
       // the image lifted out of the state, as an object with the bare base64
       (body \ "state").get shouldBe Json.arr("A photo.", "[image 1]")
       (body \ "images").get shouldBe Json.arr(
@@ -945,8 +945,9 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       respond(200, "{}")
       await(subq.listModels).map(_.name) shouldBe
         Seq(
-          Models.subq.subq_snap_1_2,
+          Models.subq.subq_snap_1_3,
           Models.subq.subq_snap_latest,
+          Models.subq.subq_snap_1_2,
           Models.subq.subq_snap_1_1,
           Models.subq.subq_snap_preview
         )
