@@ -20,6 +20,8 @@ import io.cequence.openaiscala.gemini.domain.ThinkingLevel
  *     them - not used.
  *   - the 3.1 Flash image models (`gemini-3.1-flash-image`, `-lite-image`) accept only MINIMAL
  *     and HIGH - LOW / MEDIUM are 400s
+ *   - the Nano Banana models (`gemini-nano-banana-2.1`, `-3`; live 2026-12-09) take MINIMAL,
+ *     MEDIUM and HIGH - LOW and XHIGH are 400s; before, they got no thinking config at all
  *
  * A `models/` resource prefix is ignored.
  */
@@ -40,7 +42,7 @@ object GeminiThinking {
     if (m.startsWith("gemini-2.5-flash-image")) Unsupported
     else if (
       isGemini3(m) || isGemini4(m) || rollingAliases.contains(m) ||
-      m.startsWith("nano-banana-pro")
+      m.startsWith("nano-banana-pro") || isNanoBanana(m)
     )
       Levels
     else if (m.startsWith("gemini-2.5")) Budget
@@ -81,6 +83,10 @@ object GeminiThinking {
   private def isFlashImage(m: String): Boolean =
     m.startsWith("gemini-3.1-flash-image") || m.startsWith("gemini-3.1-flash-lite-image")
 
+  // MINIMAL, MEDIUM and HIGH - no LOW (nor XHIGH)
+  private def isNanoBanana(m: String): Boolean =
+    m.startsWith("gemini-nano-banana-")
+
   // Flash releases that dropped MINIMAL; `gemini-flash-latest` resolves to 3.7 Flash today
   private val minimalUnsupportedPrefixes =
     Seq("gemini-3.7", "gemini-3.8", "gemini-flash-latest")
@@ -111,6 +117,8 @@ object GeminiThinking {
         case ThinkingLevel.MINIMAL | ThinkingLevel.LOW => ThinkingLevel.MINIMAL
         case _                                         => ThinkingLevel.HIGH
       }
+    else if (isNanoBanana(m) && requested == ThinkingLevel.LOW)
+      ThinkingLevel.MINIMAL
     else if (requested == ThinkingLevel.MINIMAL && !supportsMinimal(m))
       ThinkingLevel.LOW
     else if (requested == ThinkingLevel.XHIGH && !supportsXHigh(m))

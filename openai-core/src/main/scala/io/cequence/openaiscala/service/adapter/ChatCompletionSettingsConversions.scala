@@ -1239,6 +1239,29 @@ object ChatCompletionSettingsConversions {
         Nil
       else
         Seq(FieldConversions.severalChoicesUnsupported)
+    ) ++ (
+      if (geminiRefusesOutputLimit(model))
+        Seq(geminiOutputLimitDropped)
+      else
+        Nil
+    )
+  )
+
+  // Nano Banana 3 refuses any output limit - natively and on the OpenAI endpoint alike, a 400
+  // "max_output_tokens is not supported for this model" (live 2026-12-09; 2.1 takes one)
+  private def geminiRefusesOutputLimit(model: String) =
+    lastSegment(model).startsWith("gemini-nano-banana-3")
+
+  private val geminiOutputLimitDropped = FieldConversionDef(
+    settings =>
+      settings.max_tokens.isDefined || settings.extra_params.contains("max_completion_tokens"),
+    settings =>
+      settings.copy(
+        max_tokens = None,
+        extra_params = settings.extra_params - "max_completion_tokens"
+      ),
+    Some(settings =>
+      s"${settings.model} model takes no output limit, dropping max_tokens / max_completion_tokens."
     )
   )
 
