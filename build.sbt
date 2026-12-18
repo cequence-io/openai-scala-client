@@ -130,7 +130,7 @@ lazy val zio = (project in file("openai-zio"))
       // 1.3.0, whose zio-http engine has a Scala 3 artifact built with 3.3)
       libraryDependencies += "io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient % Test,
       // TestClock: the failover helpers' time on ZIO's Clock (the ZIO version ws-client-zio is built on)
-      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.26" % Test,
+      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.27" % Test,
       Compile / sourceGenerators += Def.task {
         def traits(
           dir: File,
@@ -497,7 +497,7 @@ lazy val matrix_zio = (project in file("openai-matrix/zio"))
       libraryDependencies +=
         "io.cequence" %% "ws-client-zio-http" % Dependencies.Versions.wsClient % Test,
       // the zio module's TestClock specs
-      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.26" % Test,
+      libraryDependencies += "dev.zio" %% "zio-test" % "2.1.27" % Test,
       matrixSpecs(matrixStreamModules :+ (zio: ProjectReference))
     )) *
   )
