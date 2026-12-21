@@ -224,16 +224,12 @@ case class ChatCompletionChunkResponse(
   model: String,
   system_fingerprint: Option[String],
   choices: Seq[ChatCompletionChoiceChunkInfo],
-  // TODO: seems to be provided at the end when some flag is set
+  // in the stream's last chunk, which has no choices (`stream_options.include_usage`)
   usage: Option[UsageInfo]
 ) {
-  def contentHead: Option[String] = choices.headOption
-    .map(_.delta.content)
-    .getOrElse(
-      throw new OpenAIScalaClientException(
-        s"No choices in the chat completion response ${id}."
-      )
-    )
+
+  /** The (first choice's) content - `None` for a chunk without any, e.g. the usage chunk. */
+  def contentHead: Option[String] = choices.headOption.flatMap(_.delta.content)
 }
 
 case class ChatCompletionChoiceChunkInfo(

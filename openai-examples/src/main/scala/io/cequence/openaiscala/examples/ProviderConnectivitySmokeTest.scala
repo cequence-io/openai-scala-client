@@ -241,8 +241,15 @@ object ProviderConnectivitySmokeTest {
 
   // words of a TLS / connection failure; "tls": ws-client 1.3.1 fails every https call at once
   // with "TLS cannot start in this JVM ..." (e.g. a jdk.tls.namedGroups list the JDK lacks)
-  private val connectivityWords =
-    Seq("handshake", "close_notify", "certificate", "ssl", "tls", "connection refused")
+  private val connectivityWords = Seq(
+    "handshake",
+    "close_notify",
+    "certificate",
+    "ssl",
+    "tls",
+    "connection refused",
+    "connect timed out"
+  )
 
   // TLS / connection trouble anywhere in the cause chain - no HTTP exchange took place
   private def connectivityProblem(e: Throwable): Boolean =

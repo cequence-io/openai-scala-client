@@ -39,6 +39,9 @@
 
 ### Fixed
 
+- **`contentHead` of a streamed chunk** is `None` for a chunk without choices. It threw "No choices in the chat
+  completion response", which since 2.1.0 failed `stream.map(_.contentHead)` at the end of every OpenAI stream: its last
+  chunk carries the usage only.
 - **Vertex AI streamed rounds** sent no carried thoughts back (sync calls did).
 - **Gemini's Nano Banana models** (`gemini-nano-banana-2.1`, `-3`) got no thinking config, so a `reasoning_effort` was
   ignored: they take thinking levels MINIMAL / MEDIUM / HIGH (`low` goes out as MINIMAL). Nano Banana 3 refuses any
