@@ -33,7 +33,7 @@ The full table, with capabilities and notes per backend, is on ws-client's
 [Engines](https://github.com/cequence-io/ws-client/blob/main/docs/engines.md) page.
 
 To use an engine, add its artifact next to the library. Every ws-client artifact on a classpath must have the same
-version, which is 1.3.0, the version this library is built on:
+version, which is 1.3.1, the version this library is built on:
 
 ```scala
 libraryDependencies ++= Seq(

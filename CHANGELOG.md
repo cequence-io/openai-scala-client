@@ -14,6 +14,11 @@
 - `ProviderSettings` has two more fields, `settingsConversion` and `toolConversion` (neither converts by default).
 - **Tools on Cerebras, Together and Meta**: a non-strict tool's nullable fields go out as optional ones with the
   presets (`ChatProviderSettings.cerebras` / `togetherAI` / `meta`), no longer for any service at those URLs.
+- **ws-client 1.4.0**: every ws-client artifact on the classpath moves to 1.4.0 (one version for all of them, as
+  before). On its pekko-http engine a stream answered with a redirect (3xx) now fails; its body used to be read as
+  data. A download cancelled just as its response arrives no longer leaves the request open, and on the jdk engine with
+  Java 16+ a stream cancelled before the response arrives aborts its request at once. See ws-client's
+  [1.4.0 release notes](https://github.com/cequence-io/ws-client/releases/tag/v1.4.0).
 
 ### New
 
