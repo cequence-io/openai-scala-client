@@ -110,6 +110,12 @@ trait TogetherDeepSeekLlmModels {
 
   val deepseek_ai_deepseek_v4_1_flash: String =
     define("together", Llm, "deepseek-ai/DeepSeek-V4.1-Flash") // Together AI
+
+  // DeepSeek-V4.1-Flash-1214 (2026-12-14): live 2026-12-22 every parameter taken, `none` = no
+  // reasoning tokens, reasoning in `reasoning_content`, tools, strict json_schema enforced - no
+  // rules needed
+  val deepseek_ai_deepseek_v4_1_flash_1214: String =
+    define("together", Llm, "deepseek-ai/DeepSeek-V4.1-Flash-1214") // Together AI
 }
 
 /**

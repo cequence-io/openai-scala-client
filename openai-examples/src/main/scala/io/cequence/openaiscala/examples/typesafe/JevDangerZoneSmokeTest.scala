@@ -42,8 +42,9 @@ import scala.util.{Failure, Success, Try}
 
 /**
  * Live walkthrough of TypeSafe's "JevDay" release (2026-10-14): Jev 1.14 (`jev-1.14.0`, now
- * `jev-preview`) and the "danger zone" features - images (Jev 1.13 and 1.14; sent as
- * TypeSafe's assets with the opt-in header, both by the client itself), the box question (Jev
+ * `jev-latest`; `jev-preview` is Jev 1.16 since December 2026) and the "danger zone" features
+ * \- images (Jev 1.13 and 1.14; sent as TypeSafe's assets with the opt-in header, both by the
+ * client itself), the box question (Jev
  * 1.14) and long context (`DecisionProviderSettings.typeSafeLongContext`). Needs
  * `TYPESAFE_API_KEY`.
  *
@@ -197,13 +198,14 @@ object JevDangerZoneSmokeTest {
     )
 
     val run = for {
-      _ <- section("the models - jev-preview is Jev 1.14, jev-latest still 1.13") {
+      _ <- section("the models - jev-preview is Jev 1.16, jev-latest Jev 1.14") {
         Future
           .sequence(
             Seq(
               Models.typesafe.jev_preview,
-              Models.typesafe.jev_1_14_0,
-              Models.typesafe.jev_latest
+              Models.typesafe.jev_1_16_0,
+              Models.typesafe.jev_latest,
+              Models.typesafe.jev_1_14_0
             ).map(model =>
               jev
                 .systemOne("x", Map("q" -> NoulQuestion("Is this a test?")), model)
@@ -211,7 +213,11 @@ object JevDangerZoneSmokeTest {
             )
           )
           .map { resolved =>
-            check(resolved.take(2).forall(_._2 == "jev-1.14.0"), s"resolved $resolved")
+            check(
+              resolved
+                .map(_._2) == Seq("jev-1.16.0", "jev-1.16.0", "jev-1.14.0", "jev-1.14.0"),
+              s"resolved $resolved"
+            )
             resolved.map { case (asked, answered) => s"$asked -> $answered" }.mkString(", ")
           }
       }

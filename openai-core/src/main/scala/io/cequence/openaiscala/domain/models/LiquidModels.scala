@@ -36,6 +36,9 @@ trait LiquidDecisionModels {
 
   val d1_3_ultra: String = define("liquid", Decision, "d1.3-ultra")
 
+  // d1.3 (2026-12-09): d1.2's successor - live 2026-12-22 LiquidD1SmokeTest model=d1.3 passed
+  val d1_3: String = define("liquid", Decision, "d1.3")
+
   // Open d1 (2026-10-07): the open-weight d1-3B (text + images) and d1-omni-600M (text +
   // images or audio, experimental) on a local llama.cpp server - router-mode ids as
   // `llama-server -hf` caches them (a server of one model ignores the name). Mainline

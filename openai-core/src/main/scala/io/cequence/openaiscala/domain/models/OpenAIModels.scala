@@ -66,6 +66,13 @@ trait OpenAILlmModels {
 
   val gpt_6_2_astra: String = define("openai", Llm, "gpt-6.2-astra")
 
+  // GPT-6.3 Astra (created 2026-12-06; live 2026-12-22 raw and through the client): GPT-6.2
+  // Astra's rules - reasoning low / medium / high / xhigh on chat completions plus 'max' on the
+  // Responses API ('none' / 'minimal' 400s on both), sampling params, logprobs, stop, logit_bias,
+  // `n` (even 1), max_tokens and service_tier 'flex' rejected, function tools Responses-API-only;
+  // strict json_schema works. The parsers route it by tier and minor, no rule of its own
+  val gpt_6_3_astra: String = define("openai", Llm, "gpt-6.3-astra")
+
   val gpt_5_6_sol: String = define("openai", Llm, "gpt-5.6-sol")
 
   val gpt_5_6_terra: String = define("openai", Llm, "gpt-5.6-terra")
@@ -144,6 +151,14 @@ trait OpenAILlmModels {
   val gpt_6_2_astra_healthcare: String = define("openai", Llm, "gpt-6.2-astra-healthcare")
 
   val gpt_6_2_sol_healthcare: String = define("openai", Llm, "gpt-6.2-sol-healthcare")
+
+  // listed 2026-11-19 (Luna, 6.1 Terra) and 2026-12-05 (6.3 Astra); live 2026-12-22 their base
+  // models' rules (OpenAIConversionsAudit 27/27 each)
+  val gpt_6_luna_healthcare: String = define("openai", Llm, "gpt-6-luna-healthcare")
+
+  val gpt_6_1_terra_healthcare: String = define("openai", Llm, "gpt-6.1-terra-healthcare")
+
+  val gpt_6_3_astra_healthcare: String = define("openai", Llm, "gpt-6.3-astra-healthcare")
 
   // Scheduled for retirement and still served - moved to the graveyard once shut down
   @deprecated(
@@ -378,6 +393,10 @@ trait OpenAIAudioModels {
   // GPT-Live-1.1 (created 2026-11-18; the Live API since 2026-11-19): gpt-live-1's successor -
   // Realtime API only, not a chat model
   val gpt_live_1_1: String = define("openai", Audio, "gpt-live-1.1")
+
+  // GPT-Live-1.2 (created 2026-12-15): the Live API's newest model - Realtime API only, not a
+  // chat model
+  val gpt_live_1_2: String = define("openai", Audio, "gpt-live-1.2")
 
   // Scheduled for retirement and still served - moved to the graveyard once shut down
   @deprecated(

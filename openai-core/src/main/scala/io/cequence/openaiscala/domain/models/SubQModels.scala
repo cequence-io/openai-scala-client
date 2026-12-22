@@ -20,6 +20,13 @@ trait SubQLlmModels {
   // its usage with or without stream_options. `subq-savant-latest` = 1.4 that day
   val subq_savant_1_4: String = define("subq", Llm, "subq-savant-1.4")
 
+  // SubQ Savant 1.5 (listed 2026-12-21; OpenRouter `subquadratic/subq-savant-1.5` $0.05 / $0.25
+  // per 1M, 4,194,304 context): live 2026-12-22 (raw, 15 cases) exactly 1.4's rules - `none`,
+  // temperature other than 1, logprobs and logit_bias 400s, strict json_schema enforced;
+  // SubQSavantSmokeTest 12/12. `subq-savant-latest` answers under its own name, so which build it
+  // is cannot be told
+  val subq_savant_1_5: String = define("subq", Llm, "subq-savant-1.5")
+
   val subq_savant_latest: String = define("subq", Llm, "subq-savant-latest")
 }
 

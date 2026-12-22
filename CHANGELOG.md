@@ -41,6 +41,17 @@
   `minimal`, `stop` / logprobs dropped), Google's Nano Banana 3 (`gemini-nano-banana-3`), SubQ Snap 1.3
   (`subq-snap-1.3` - the `DecisionProviderSettings.subq` default now) and, on OpenRouter, GLM 5.4, Qwen4 35B A3B and
   Step 5 (listed, not verified).
+- **More new models** (`Models`, live 2026-12-22 unless noted): OpenAI's GPT-6.3 Astra (`gpt-6.3-astra` - GPT-6.2
+  Astra's rules, routed by tier and minor) and the healthcare variants of GPT-6 Luna, 6.1 Terra and 6.3 Astra, plus
+  GPT-Live-1.2 (Realtime only); Google's Gemini Helium (`gemini-helium`, also `gemini-4-helium` - the first Gemini 4
+  model taking thinking levels MINIMAL and XHIGH, so both go out as asked), Gemini Decision 2 (`gemini-decision-2`, in
+  `DecisionProviderSettings.gemini`'s listing), Lyria 4 and the Live / Transcribe 1 models (listed); Mistral 5 Flash /
+  Nano (`mistral-5-flash`, `mistral-5-nano` - they always reason and take effort `low` / `high` / `max` only, so
+  `none` / `minimal` go out as `low`, `medium` as `high`, `xhigh` as `max`; temperature is sent as 1 and logprobs
+  dropped); SubQ Savant 1.5 (`subq-savant-1.5`, Savant 1.4's rules, also OpenRouter `subquadratic/subq-savant-1.5`);
+  MiniMax-M4-Highspeed (M4's rules); Liquid d1.3 (`d1.3`); TypeSafe's Jev 1.16 (`jev-1.16.0`, `jev-preview` now - there
+  is no 1.15); DeepSeek-V4.1-Flash-1214 on Together (`deepseek-ai/DeepSeek-V4.1-Flash-1214`) and OpenRouter. The ones
+  that enforce a strict schema are in `models-supporting-json-schema`.
 - **Claude Opus 5.6 and Sonnet 5.6** (`Models.anthropic.claude_opus_5_6` / `claude_sonnet_5_6`, on Bedrock
   `anthropic.claude-*-5-6` through the `global.` / `us.` profiles): thinking is adaptive only, effort low to max,
   128k output, no forced `tool_choice` (it goes out as `auto` plus an instruction, as on Fable 5.2) and no sampling

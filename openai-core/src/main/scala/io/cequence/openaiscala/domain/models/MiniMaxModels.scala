@@ -24,6 +24,10 @@ trait MiniMaxLlmModels {
   // (`{"answer": 391}` for a schema requiring `result`), so it is not in
   // `models-supporting-json-schema`
   val minimax_m4: String = define("minimax", Llm, "MiniMax-M4") // MiniMax
+
+  // MiniMax-M4-Highspeed (listed 2026-12): M4 served faster - the M4 rules apply by prefix;
+  // live 2026-12-22 MiniMaxSmokeTest 10/10
+  val minimax_m4_highspeed: String = define("minimax", Llm, "MiniMax-M4-Highspeed") // MiniMax
 }
 
 /**

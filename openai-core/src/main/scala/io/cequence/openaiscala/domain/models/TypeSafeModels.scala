@@ -33,4 +33,9 @@ trait TypeSafeDecisionModels {
   // Jev 1.14 (2026-10-14): "small, subtle improvements to everything", most in multilingual
   // support; the only build with box questions (where something is in an image)
   val jev_1_14_0: String = define("typesafe", Decision, "jev-1.14.0")
+
+  // Jev 1.16 (`jev-preview` since December 2026; `jev-latest` is 1.14.0 that day, and there is
+  // no 1.15 - "Unknown model"): live 2026-12-22 TypeSafeSmokeTest 17/17 and
+  // JevDangerZoneSmokeTest (images, boxes, long context) on it
+  val jev_1_16_0: String = define("typesafe", Decision, "jev-1.16.0")
 }

@@ -15,6 +15,12 @@ trait OpenRouterDeepSeekLlmModels {
   // serves it as `deepseek-flash` (`deepseek-v4-1-flash-1017` is Mistral's spelling)
   val deepseek_v4_1_flash_1017: String =
     define("openRouter", Llm, "deepseek/deepseek-v4.1-flash-1017")
+
+  // DeepSeek-V4.1-Flash-1214 (listed 2026-12-14; 1M context, $0.034 / $0.46 per 1M): not called
+  // through OpenRouter (no credits) - the model itself was probed on Together
+  // (`Models.together.deepseek_ai_deepseek_v4_1_flash_1214`)
+  val deepseek_v4_1_flash_1214: String =
+    define("openRouter", Llm, "deepseek/deepseek-v4.1-flash-1214")
 }
 
 /**
@@ -110,6 +116,11 @@ trait OpenRouterOtherLlmModels {
   val qwen4_35b_a3b: String = define("openRouter", Llm, "qwen/qwen4-35b-a3b")
 
   val stepfun_step_5: String = define("openRouter", Llm, "stepfun/step-5")
+
+  // SubQ Savant 1.5 on OpenRouter (listed 2026-12-21, $0.05 / $0.25 per 1M): not called (no
+  // credits); `ChatProviderSettings.openRouter` applies SubQ's rules by the id's last segment
+  val subquadratic_subq_savant_1_5: String =
+    define("openRouter", Llm, "subquadratic/subq-savant-1.5", of = Some("subq-savant-1.5"))
 }
 
 /**
