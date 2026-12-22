@@ -1436,8 +1436,11 @@ class TypeSafeServiceWireSpec extends AnyWordSpec with Matchers with BeforeAndAf
       )
       received shouldBe None
 
-      // the one model, without a request
-      await(gemini.listModels).map(_.name) shouldBe Seq(Models.google.gemini_decision_1)
+      // the fixed listing (Decision 1 and 2), without a request
+      await(gemini.listModels).map(_.name) shouldBe Seq(
+        Models.google.gemini_decision_1,
+        Models.google.gemini_decision_2
+      )
       received shouldBe None
 
       // a bad key: Google's own 400

@@ -40,7 +40,10 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
     "gemini-4-carbon" -> Set(LOW, MEDIUM, HIGH), // live 2026-11-11: MINIMAL a 400
     // live 2026-12-02: XHIGH taken by Hydrogen and Neon (Carbon, Argon, 3.8 Flash: a 400)
     "gemini-4-hydrogen" -> Set(LOW, MEDIUM, HIGH, XHIGH),
-    "gemini-4-neon" -> Set(LOW, MEDIUM, HIGH, XHIGH)
+    "gemini-4-neon" -> Set(LOW, MEDIUM, HIGH, XHIGH),
+    // live 2026-12-22: every level - the same model under both ids
+    "gemini-helium" -> Set(MINIMAL, LOW, MEDIUM, HIGH, XHIGH),
+    "gemini-4-helium" -> Set(MINIMAL, LOW, MEDIUM, HIGH, XHIGH)
   )
 
   "GeminiThinking.mode" should {
@@ -123,6 +126,15 @@ class GeminiThinkingSpec extends AnyWordSpec with Matchers {
       level("gemini-4-argon", XHIGH) shouldBe HIGH
       level("gemini-3.8-flash", XHIGH) shouldBe HIGH
       level("gemini-3.1-flash-image", XHIGH) shouldBe HIGH
+    }
+
+    "keep every level on Gemini Helium, MINIMAL and XHIGH included" in {
+      Seq("gemini-helium", "models/gemini-4-helium", "gemini-helium-latest").foreach { model =>
+        Seq(MINIMAL, LOW, MEDIUM, HIGH, XHIGH).foreach(requested =>
+          withClue(s"$model / $requested: ")(level(model, requested) shouldBe requested)
+        )
+        mode(model) shouldBe Levels
+      }
     }
   }
 }

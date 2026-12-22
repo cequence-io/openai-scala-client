@@ -67,6 +67,12 @@ The codebase is organized into multiple SBT subprojects with clear dependency re
     `max` go out as XHIGH there and HIGH elsewhere (`GeminiThinking.supportsXHigh`, no warning); MINIMAL a 400 on every
     Gemini 4; an undocumented `MAX` level is accepted by all (not used); `gemini-flash-latest` = 3.8 Flash that day.
     `Gemini4ArgonSmokeTest model=gemini-4-neon` 19/19.
+  - **Gemini Helium** (`gemini-helium` = `gemini-4-helium` - the latter answers as the former; OpenRouter
+    `google/gemini-helium` / `~google/gemini-helium-latest`, listed 2026-12-18, $1.50 / $7.50 per M; 1,048,576 in /
+    65,536 out): live 2026-12-22 thinking levels MINIMAL / LOW / MEDIUM / HIGH / XHIGH and budgets - the first
+    Gemini 4 model with MINIMAL, so `GeminiThinking.isHelium` gives `gemini-helium*` levels (it got none before -
+    Unsupported) and exempts it from the Gemini 4 MINIMAL rule; penalties / n > 1 400s (the shared rule);
+    `Gemini4ArgonSmokeTest model=gemini-helium` / `gemini-4-helium` 19/19.
   - **Gemini 2.5 Flash / Pro rerouted** (shut down 2026-12-01): `gemini-2.5-flash` answers as `gemini-3.5-flash-lite`,
     `gemini-2.5-pro` as `gemini-3.8-flash` (live 2026-12-02) - both still take `thinkingBudget`, but an unsigned function
     call sent back is a 400 now, so `GeminiThinking.requiresFunctionCallSignatures` includes them (`reroutedToGemini3`);

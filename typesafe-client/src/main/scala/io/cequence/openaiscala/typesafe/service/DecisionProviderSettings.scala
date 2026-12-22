@@ -532,6 +532,12 @@ object DecisionProviderSettings {
           "2026-11-11",
           // what the client sends - the API also reads audio, video and PDFs
           Some(Seq("text", "image"))
+        ),
+        ModelMetadata(
+          Models.google.gemini_decision_2,
+          "Google's second decision model on the Gemini Decisions API.",
+          "2026-12-22",
+          Some(Seq("text", "image"))
         )
       )
     ),

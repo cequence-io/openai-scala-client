@@ -14,12 +14,14 @@ import io.cequence.openaiscala.gemini.domain.ThinkingLevel
  *     thinking config
  *   - MINIMAL is rejected by the Pro models (the 3-pro-image ones excepted), by 3.7 / 3.8
  *     Flash, by `gemini-flash-latest` (3.8 Flash on 2026-12-02) and by every Gemini 4 model
- *     (Argon, Carbon, Hydrogen, Neon - live 2026-12-02; LOW works everywhere)
+ *     (Argon, Carbon, Hydrogen, Neon - live 2026-12-02; LOW works everywhere) but Helium
  *   - XHIGH is taken by Gemini 4 Neon and Hydrogen only (Carbon, Argon and 3.8 Flash: 400 "not
  *     supported for this model", live 2026-12-02). An undocumented MAX is accepted by all of
  *     them - not used.
  *   - the 3.1 Flash image models (`gemini-3.1-flash-image`, `-lite-image`) accept only MINIMAL
  *     and HIGH - LOW / MEDIUM are 400s
+ *   - Gemini Helium (`gemini-helium` = `gemini-4-helium`, live 2026-12-22) takes every level,
+ *     MINIMAL and XHIGH included
  *   - the Nano Banana models (`gemini-nano-banana-2.1`, `-3`; live 2026-12-09) take MINIMAL,
  *     MEDIUM and HIGH - LOW and XHIGH are 400s; before, they got no thinking config at all
  *
@@ -41,7 +43,7 @@ object GeminiThinking {
     val m = bare(model)
     if (m.startsWith("gemini-2.5-flash-image")) Unsupported
     else if (
-      isGemini3(m) || isGemini4(m) || rollingAliases.contains(m) ||
+      isGemini3(m) || isGemini4(m) || isHelium(m) || rollingAliases.contains(m) ||
       m.startsWith("nano-banana-pro") || isNanoBanana(m)
     )
       Levels
@@ -76,6 +78,10 @@ object GeminiThinking {
     m.startsWith("gemini-4-") || m.startsWith("gemini-4.")
   }
 
+  // Gemini Helium, also served as `gemini-4-helium` (and OpenRouter's `gemini-helium-latest`)
+  private def isHelium(m: String): Boolean =
+    m.startsWith("gemini-helium") || m.startsWith("gemini-4-helium")
+
   private def isPro(m: String): Boolean =
     (isGemini3(m) && m.contains("-pro") || m == "gemini-pro-latest") && !m.contains("image")
 
@@ -91,14 +97,18 @@ object GeminiThinking {
   private val minimalUnsupportedPrefixes =
     Seq("gemini-3.7", "gemini-3.8", "gemini-flash-latest")
 
-  /** The models that take XHIGH (Gemini 4 Neon and Hydrogen, live 2026-12-02). */
+  /**
+   * The models that take XHIGH (Gemini 4 Neon and Hydrogen, live 2026-12-02; Gemini Helium,
+   * 2026-12-22).
+   */
   def supportsXHigh(model: String): Boolean = {
     val m = bare(model)
-    m.startsWith("gemini-4-neon") || m.startsWith("gemini-4-hydrogen")
+    m.startsWith("gemini-4-neon") || m.startsWith("gemini-4-hydrogen") || isHelium(m)
   }
 
   def supportsMinimal(model: String): Boolean = {
     val m = bare(model)
+    isHelium(m) ||
     !isPro(m) && !isGemini4(m) && !minimalUnsupportedPrefixes.exists(m.startsWith)
   }
 

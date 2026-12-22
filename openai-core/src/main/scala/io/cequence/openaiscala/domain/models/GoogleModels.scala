@@ -37,6 +37,16 @@ trait GoogleLlmModels {
   // XHIGH (default HIGH; MINIMAL a 400) - reasoning_effort xhigh / max is sent as XHIGH
   val gemini_4_neon: String = define("google", Llm, "gemini-4-neon")
 
+  // Gemini Helium (2026-12-18; `gemini-4-helium` is the same model - it answers as
+  // `gemini-helium`; OpenRouter `google/gemini-helium` and `~google/gemini-helium-latest`,
+  // $1.50 / $7.50 per 1M) - 1,048,576 input / 65,536 output tokens. Live 2026-12-22: thinking
+  // levels MINIMAL / LOW / MEDIUM / HIGH / XHIGH (the first Gemini 4 model taking MINIMAL) and
+  // thinking budgets; penalties and n > 1 400s (dropped by the shared Gemini rule); json_schema,
+  // function tools, Google Search. Gemini4ArgonSmokeTest 19/19 on both ids
+  val gemini_helium: String = define("google", Llm, "gemini-helium")
+
+  val gemini_4_helium: String = define("google", Llm, "gemini-4-helium")
+
   val gemini_3_1_pro: String = define("google", Llm, "gemini-3.1-pro")
 
   val gemini_3_1_pro_preview: String = define("google", Llm, "gemini-3.1-pro-preview")
@@ -232,6 +242,18 @@ trait GoogleAudioModels {
   val lyria_3_pro_preview: String =
     define("google", Audio, "lyria-3-pro-preview") // Gemini API (music)
 
+  // listed 2026-12-15 .. 22 - Lyria 4 (music) and the Live / Transcribe 1 models (Live API /
+  // transcription - not usable by the chat adapter)
+  val lyria_4: String = define("google", Audio, "lyria-4") // Gemini API (music)
+
+  val gemini_live_1: String = define("google", Audio, "gemini-live-1")
+
+  val gemini_live_duplex_1: String = define("google", Audio, "gemini-live-duplex-1")
+
+  val gemini_transcribe_1: String = define("google", Audio, "gemini-transcribe-1")
+
+  val gemini_transcribe_live_1: String = define("google", Audio, "gemini-transcribe-live-1")
+
   // Scheduled for retirement and still served - moved to the graveyard once shut down
   @deprecated(
     "Scheduled for shutdown by Google on 2026-12-18 - see https://ai.google.dev/gemini-api/docs/deprecations",
@@ -273,6 +295,10 @@ trait GoogleDecisionModels {
   // text, images, audio, video and PDFs, up to 1,000 questions and 262,144 tokens per request,
   // $0.10 / 1M input tokens, output free. Live 2026-11-16 (~0.3-0.5 s)
   val gemini_decision_1: String = define("google", Decision, "gemini-decision-1")
+
+  // Gemini Decision 2 (listed 2026-12-22; 262,144 input tokens): the same Decisions API -
+  // live 2026-12-22 (raw) it answers Decision 1's requests in the same shapes
+  val gemini_decision_2: String = define("google", Decision, "gemini-decision-2")
 }
 
 /**
