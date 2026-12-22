@@ -382,7 +382,8 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   // 5.1 via `contains`; claude_fable_5_1 is still listed explicitly for clarity. The same holds
   // for "claude-mythos-5" / "claude-mythos-5-1" (Mythos = Fable with fewer safeguards, same API
   // behaviour). Likewise "claude-opus-5" matches "claude-opus-5-5" and "claude-sonnet-5"
-  // matches "claude-sonnet-5-5"; Opus 5.5 and Sonnet 5.5 are listed anyway.
+  // matches "claude-sonnet-5-5" (and both their 5.6 successors); the point releases are listed
+  // anyway.
   private val outputEffortModels: Set[String] = Set(
     Models.anthropic.claude_fable_5_2,
     Models.anthropic.claude_fable_5_1,
@@ -390,11 +391,13 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
     Models.anthropic.claude_mythos_5_2,
     Models.anthropic.claude_mythos_5_1,
     Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_6,
     Models.anthropic.claude_opus_5_5,
     Models.anthropic.claude_opus_5,
     Models.anthropic.claude_opus_4_8,
     Models.anthropic.claude_opus_4_7,
     Models.anthropic.claude_opus_4_6,
+    Models.anthropic.claude_sonnet_5_6,
     Models.anthropic.claude_sonnet_5_5,
     Models.anthropic.claude_sonnet_5,
     Models.anthropic.claude_sonnet_4_6,
@@ -410,10 +413,12 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
     Models.anthropic.claude_mythos_5_2,
     Models.anthropic.claude_mythos_5_1,
     Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_6,
     Models.anthropic.claude_opus_5_5,
     Models.anthropic.claude_opus_5,
     Models.anthropic.claude_opus_4_8,
     Models.anthropic.claude_opus_4_7,
+    Models.anthropic.claude_sonnet_5_6,
     Models.anthropic.claude_sonnet_5_5,
     Models.anthropic.claude_sonnet_5,
     Models.anthropic.claude_haiku_5_5
@@ -429,10 +434,12 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
     Models.anthropic.claude_mythos_5_2,
     Models.anthropic.claude_mythos_5_1,
     Models.anthropic.claude_mythos_5,
+    Models.anthropic.claude_opus_5_6,
     Models.anthropic.claude_opus_5_5,
     Models.anthropic.claude_opus_5,
     Models.anthropic.claude_opus_4_8,
     Models.anthropic.claude_opus_4_7,
+    Models.anthropic.claude_sonnet_5_6,
     Models.anthropic.claude_sonnet_5_5,
     Models.anthropic.claude_sonnet_5,
     Models.anthropic.claude_haiku_5_5
@@ -454,13 +461,16 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
   // invite-only), so they are treated identically. Opus
   // 5.5 and Sonnet 5.5 dropped it too (live-verified 2026-09-22 / 2026-09-29 on the Claude API
   // and Bedrock), while Opus 5 and Sonnet 5 still accept it - "claude-opus-5" and
-  // "claude-sonnet-5" are NOT listed, they would match their 5.5 successors only.
+  // "claude-sonnet-5" are NOT listed, they would match their 5.5 successors only. Opus 5.6 and
+  // Sonnet 5.6 refuse it too (live-verified 2026-12-22).
   private val forcedToolChoiceUnsupportedModels: Set[String] = Set(
     Models.anthropic.claude_fable_5_2,
     Models.anthropic.claude_fable_5_1,
     Models.anthropic.claude_mythos_5_2,
     Models.anthropic.claude_mythos_5_1,
+    Models.anthropic.claude_opus_5_6,
     Models.anthropic.claude_opus_5_5,
+    Models.anthropic.claude_sonnet_5_6,
     Models.anthropic.claude_sonnet_5_5
   )
 
@@ -474,6 +484,19 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
     Models.anthropic.claude_sonnet_5_5 -> ThinkingSettings.betweenTools,
     Models.anthropic.claude_haiku_5_5 -> ThinkingSettings.disabled
   )
+
+  // Models that cannot turn thinking off at all (`disabled` and `between_tools` are 400s): for
+  // reasoning_effort = none the least thinking is adaptive at effort low, Anthropic's advice
+  // (live-verified 2026-12-22 on Opus 5.6 / Sonnet 5.6, whose default effort is medium)
+  private val noneAsLowEffortModels: Seq[String] = Seq(
+    Models.anthropic.claude_opus_5_6,
+    Models.anthropic.claude_sonnet_5_6
+  )
+
+  private def noneAsLowEffort(model: String): Boolean = {
+    val m = model.toLowerCase
+    noneAsLowEffortModels.exists(m.contains)
+  }
 
   private def noneThinking(model: String): Option[ThinkingSettings] = {
     val m = model.toLowerCase
@@ -664,6 +687,13 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
             if settings.reasoning_effort.contains(ReasoningEffort.none) &&
               noneThinking(settings.model).isDefined =>
           (noneThinking(settings.model), None)
+        case None
+            if settings.reasoning_effort.contains(ReasoningEffort.none) &&
+              noneAsLowEffort(settings.model) =>
+          logger.warn(
+            s"Model '${settings.model}' cannot turn thinking off - reasoning_effort 'none' is sent as adaptive thinking at effort 'low'."
+          )
+          (Some(ThinkingSettings.adaptive), Some(OutputEffort.low))
         case None if useOutputEffort =>
           val effort = toOutputEffort(settings.reasoning_effort, settings.model)
           (effort.map(_ => ThinkingSettings.adaptive), effort)

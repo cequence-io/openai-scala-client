@@ -150,12 +150,30 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
     "A bat and a ball cost 1.10 in total; the bat costs 1.00 more than the ball. " +
       "Price of the ball?"
 
-  // a decision to think through before the calls
+  // a question that makes every model think (Opus / Sonnet 5.6 answer the bat-and-ball one -
+  // and the four-person bridge - at effort high without thinking at all; this one they
+  // thought 258 / 499 chars about, live 2026-12-22). The answer is 29
+  private val bridgePuzzle =
+    "Five people cross a bridge at night in 1, 3, 6, 8 and 12 minutes. At most two cross at " +
+      "a time, at the slower one's pace, with one torch that must be carried. What is the " +
+      "minimal total time in minutes?"
+
+  // a decision to think through before the calls (Haiku 5.5 thinks here; the 5.6 models
+  // often do not)
   private val tripQuestion = Seq(
     UserMessage(
       "I'm choosing between Paris and Tokyo for a trip this weekend. Pick the warmer one, " +
         "unless it's raining there - then pick the other. Check the weather in both cities " +
         "and tell me which to choose."
+    )
+  )
+
+  // the bridge puzzle deciding which city to look up (29 minutes -> Tokyo), so the first
+  // round thinks before its call
+  private val bridgeTripQuestion = Seq(
+    UserMessage(
+      s"$bridgePuzzle If it is under 30 minutes, check the weather in Tokyo, otherwise in " +
+        "Paris. Then tell me the city and its temperature."
     )
   )
 
@@ -249,6 +267,17 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
           Models.anthropic.claude_haiku_5_5
         )
     val isHaiku55 = apiModel == Models.anthropic.claude_haiku_5_5
+
+    // Haiku 5.5 thinks on the bat-and-ball question but gets the five-person bridge wrong
+    // (37 instead of 29, 2026-12-22); the 5.6 models solve the bridge but do not think on the
+    // bat-and-ball question
+    val (reasoningPrompt, rightAnswer) =
+      if (isHaiku55)
+        (batAndBall, (text: String) => text.contains("0.05") || text.contains("5 cent"))
+      else
+        (bridgePuzzle, (text: String) => text.contains("29"))
+    val (thinkingTrip, thinkingTripAnswer) =
+      if (isHaiku55) (tripQuestion, Seq("Tokyo")) else (bridgeTripQuestion, Seq("Tokyo", "24"))
     val groupArgs = args.filterNot(a => a.startsWith("target=") || a.startsWith("model="))
     val selected = if (groupArgs.isEmpty) groups.toSet else groupArgs.toSet
 
@@ -619,13 +648,21 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
           _ <- section(
             s"$model: a tool loop whose first turn thought (its thinking not sent back), effort max"
           ) {
-            streamedToolLoop(
-              anthropic,
-              tripQuestion,
-              settings(maxTokens = 16000, effort = Some(ReasoningEffort.max)),
-              Seq("Tokyo"),
-              firstRoundMustThink = true
-            )
+            // adaptive thinking may still skip the first round - then the check proves nothing,
+            // so ask again, at most three times
+            def attempt(n: Int): Future[String] =
+              streamedToolLoop(
+                anthropic,
+                thinkingTrip,
+                settings(maxTokens = 16000, effort = Some(ReasoningEffort.max)),
+                thinkingTripAnswer,
+                firstRoundMustThink = true
+              ).recoverWith {
+                case e: IllegalStateException
+                    if n < 3 && e.getMessage.startsWith("the first round did not think") =>
+                  attempt(n + 1)
+              }
+            attempt(1)
           }
 
           _ <- section(s"$model: two cities - parallel calls, their results in one turn") {
@@ -843,17 +880,14 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
           ) {
             anthropic
               .createChatCompletionStreamedTyped(
-                Seq(UserMessage(batAndBall)),
+                Seq(UserMessage(reasoningPrompt)),
                 settings(maxTokens = 8000, effort = Some(ReasoningEffort.high))
               )
               .assembled
               .map { a =>
                 check(a.thinking.nonEmpty, "no thinking")
                 check(a.thinkingSignatures.nonEmpty, "no thinking signature")
-                check(
-                  a.text.contains("0.05") || a.text.contains("5 cent"),
-                  s"wrong '${a.text}'"
-                )
+                check(rightAnswer(a.text), s"wrong '${a.text}'")
                 s"thinking ${a.thinking.length} chars, ${a.thinkingSignatures.size} signature(s), " +
                   s"'${a.text.take(80)}'"
               }
@@ -876,14 +910,14 @@ object ClaudeHaiku55SmokeTest extends JsonSchemaReflectionHelper {
           ) {
             anthropic
               .createChatCompletionStreamed(
-                Seq(UserMessage(batAndBall)),
+                Seq(UserMessage(reasoningPrompt)),
                 settings(maxTokens = 8000, effort = Some(ReasoningEffort.high))
               )
               .runToSeq
               .map { chunks =>
                 val (text, reasoning, finish) = streamedText(chunks)
                 check(reasoning.nonEmpty, "no reasoning_content streamed")
-                check(text.contains("0.05") || text.contains("5 cent"), s"wrong '$text'")
+                check(rightAnswer(text), s"wrong '$text'")
                 s"reasoning ${reasoning.length} chars, text '${text.take(80)}', finish $finish"
               }
           }

@@ -108,6 +108,11 @@ trait BedrockAnthropicLlmModels {
   val claude_fable_5: String =
     define("bedrock", Llm, "anthropic.claude-fable-5", of = Some("claude-fable-5"))
 
+  // inference profiles `global.` / `us.` (2026-12-22; no `eu.`), and like Fable 5.2 only for an
+  // account whose data retention mode is not the default
+  val claude_opus_5_6: String =
+    define("bedrock", Llm, "anthropic.claude-opus-5-6", of = Some("claude-opus-5-6"))
+
   val claude_opus_5_5: String =
     define("bedrock", Llm, "anthropic.claude-opus-5-5", of = Some("claude-opus-5-5"))
 
@@ -122,6 +127,11 @@ trait BedrockAnthropicLlmModels {
 
   val claude_opus_4_6_v1: String =
     define("bedrock", Llm, "anthropic.claude-opus-4-6-v1", of = Some("claude-opus-4-6"))
+
+  // inference profiles `global.` / `us.` (2026-12-22; no `eu.`), output_config.format
+  // json_schema accepted on both
+  val claude_sonnet_5_6: String =
+    define("bedrock", Llm, "anthropic.claude-sonnet-5-6", of = Some("claude-sonnet-5-6"))
 
   // inference profiles `global.` and, since October 2026, `eu.` / `us.` (2026-09-29 only `global.`)
   val claude_sonnet_5_5: String =

@@ -31,6 +31,14 @@ trait AnthropicLlmModels {
 
   val claude_fable_5: String = define("anthropic", Llm, "claude-fable-5")
 
+  // Opus 5.6 (released 2026-12-21, live-verified 2026-12-22): Opus 5.5's API - adaptive thinking
+  // only (`enabled`, `disabled`, `between_tools` and `temperature` are 400s), effort low..max
+  // (default medium), no forced tool_choice, json_schema on the Claude API, 128k output, 1M
+  // context, $4 / $20 per MTok; carried thinking must keep its prefix unchanged (a 400
+  // otherwise); on Bedrock `global.` / `us.`, for accounts whose data retention mode is not the
+  // default (like Fable 5.2)
+  val claude_opus_5_6: String = define("anthropic", Llm, "claude-opus-5-6")
+
   // Opus 5.5 (released 2026-09-21, live-verified 2026-09-22): adaptive thinking only (thinking
   // `enabled` AND `disabled` are 400s - omit thinking instead), no sampling params, no forced
   // tool_choice (`any`/`tool` are 400s, like Fable 5.1), 128k max output
@@ -43,6 +51,13 @@ trait AnthropicLlmModels {
   val claude_opus_4_7: String = define("anthropic", Llm, "claude-opus-4-7")
 
   val claude_opus_4_6: String = define("anthropic", Llm, "claude-opus-4-6")
+
+  // Sonnet 5.6 (released 2026-12-21, live-verified 2026-12-22): thinking always on - unlike
+  // Sonnet 5.5 `between_tools` is a 400 too, as are `enabled`, `disabled` and `temperature` -,
+  // effort low..max (default medium), no forced tool_choice, json_schema, 128k output, 1M
+  // context, $2 / $10 per MTok; carried thinking must keep its prefix unchanged (a 400
+  // otherwise); on Bedrock `global.` / `us.`
+  val claude_sonnet_5_6: String = define("anthropic", Llm, "claude-sonnet-5-6")
 
   // Sonnet 5.5 (released 2026-09-28, live-verified 2026-09-29): adaptive thinking by default
   // (thinking `enabled` and `disabled` are 400s - its lowest setting is `between_tools`, no

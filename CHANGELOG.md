@@ -41,6 +41,12 @@
   `minimal`, `stop` / logprobs dropped), Google's Nano Banana 3 (`gemini-nano-banana-3`), SubQ Snap 1.3
   (`subq-snap-1.3` - the `DecisionProviderSettings.subq` default now) and, on OpenRouter, GLM 5.4, Qwen4 35B A3B and
   Step 5 (listed, not verified).
+- **Claude Opus 5.6 and Sonnet 5.6** (`Models.anthropic.claude_opus_5_6` / `claude_sonnet_5_6`, on Bedrock
+  `anthropic.claude-*-5-6` through the `global.` / `us.` profiles): thinking is adaptive only, effort low to max,
+  128k output, no forced `tool_choice` (it goes out as `auto` plus an instruction, as on Fable 5.2) and no sampling
+  parameters. They refuse every way of turning thinking off, so `reasoning_effort = none` goes out as adaptive thinking
+  at effort `low`, with a warning. Strict `json_schema` works on the Claude API and, for Sonnet 5.6, on Bedrock. Opus
+  5.6 on Bedrock needs an account whose data retention mode is not the default.
 
 ### Fixed
 

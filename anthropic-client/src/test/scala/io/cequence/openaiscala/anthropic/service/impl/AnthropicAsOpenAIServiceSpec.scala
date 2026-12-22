@@ -608,6 +608,86 @@ class AnthropicAsOpenAIServiceSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "Claude Opus 5.6 and Sonnet 5.6" should {
+
+    val models = Seq(
+      Models.anthropic.claude_opus_5_6,
+      Models.anthropic.claude_sonnet_5_6,
+      "global." + Models.bedrock.claude_opus_5_6,
+      "us." + Models.bedrock.claude_sonnet_5_6
+    )
+
+    "send reasoning_effort=none as adaptive thinking at effort low (they cannot turn it off)" in {
+      models.foreach { model =>
+        val out = toAnthropicSettings(
+          CreateChatCompletionSettings(
+            model = model,
+            reasoning_effort = Some(ReasoningEffort.none)
+          )
+        )
+
+        out.thinking shouldBe Some(ThinkingSettings.adaptive)
+        out.output_config.flatMap(_.effort) shouldBe Some(OutputEffort.low)
+      }
+    }
+
+    "map xhigh / max to adaptive thinking + effort, drop sampling params, cap output at 128k" in {
+      for {
+        model <- models
+        (effort, expected) <- Seq(
+          ReasoningEffort.xhigh -> OutputEffort.xhigh,
+          ReasoningEffort.max -> OutputEffort.max
+        )
+      } {
+        val out = toAnthropicSettings(
+          CreateChatCompletionSettings(
+            model = model,
+            reasoning_effort = Some(effort),
+            temperature = Some(0.2),
+            top_p = Some(0.9)
+          )
+        )
+
+        out.thinking shouldBe Some(ThinkingSettings.adaptive)
+        out.output_config.flatMap(_.effort) shouldBe Some(expected)
+        out.temperature shouldBe None
+        out.top_p shouldBe None
+        out.max_tokens shouldBe 128000
+      }
+    }
+
+    "take a thinking budget as adaptive thinking (budget_tokens is a 400)" in {
+      models.foreach { model =>
+        toAnthropicSettings(
+          CreateChatCompletionSettings(model = model).setAnthropicThinkingBudgetTokens(2000)
+        ).thinking shouldBe Some(ThinkingSettings.adaptive)
+      }
+    }
+
+    "downgrade a forced tool_choice to auto plus a system instruction" in {
+      models.foreach { model =>
+        val (toolChoice, extraSystemMessages) =
+          toAnthropicToolChoice(model, Some("get_weather"), Some(true))
+
+        toolChoice shouldBe ToolChoice.Auto(Some(true))
+        extraSystemMessages.head.content should include("get_weather")
+      }
+    }
+
+    "leave Opus 5 and Sonnet 5 as they were (their ids are substrings of the 5.6 ones)" in {
+      Seq(Models.anthropic.claude_opus_5, Models.anthropic.claude_sonnet_5).foreach { model =>
+        toAnthropicSettings(
+          CreateChatCompletionSettings(
+            model = model,
+            reasoning_effort = Some(ReasoningEffort.none)
+          )
+        ).thinking shouldBe None
+        toAnthropicToolChoice(model, Some("get_weather"), None)._1 shouldBe
+          ToolChoice.Tool("get_weather", None)
+      }
+    }
+  }
+
   "Claude Haiku 5.5" should {
 
     "turn thinking off with disabled for reasoning_effort=none (it thinks by default)" in {
