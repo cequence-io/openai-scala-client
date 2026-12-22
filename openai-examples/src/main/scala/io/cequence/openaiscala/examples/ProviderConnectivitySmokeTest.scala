@@ -211,11 +211,17 @@ object ProviderConnectivitySmokeTest {
         "accounts/fireworks/models/gpt-oss-120b"
       ),
       compatible("mistral", ChatProviderSettings.mistral, "ministral-3b-latest"),
-      // gpt-oss-20b is a dedicated-endpoint model there (400 "Unable to access non-serverless model")
-      compatible("together", ChatProviderSettings.togetherAI, "openai/gpt-oss-120b"),
+      // gpt-oss-120b left Together's listing by 2026-12-22, gpt-oss-20b is a dedicated-endpoint
+      // model there (400 "Unable to access non-serverless model")
+      compatible(
+        "together",
+        ChatProviderSettings.togetherAI,
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+      ),
       compatible("grok", ChatProviderSettings.grok, "grok-4.20-0309-non-reasoning"),
       compatible("deepseek", ChatProviderSettings.deepseek, "deepseek-flash"),
-      compatible("novita", ChatProviderSettings.novita, "openai/gpt-oss-120b"),
+      // gpt-oss-120b left Novita's listing by 2026-12-22
+      compatible("novita", ChatProviderSettings.novita, "deepseek/deepseek-v4.1-flash-1214"),
       compatible(
         "sambanova",
         ProviderSettings("https://api.sambanova.ai/v1/", "SAMBANOVA_API_KEY"),
@@ -227,7 +233,8 @@ object ProviderConnectivitySmokeTest {
         "command-r7b-12-2024"
       ),
       compatible("meta", ChatProviderSettings.meta, "muse-spark-1.3-contributor"),
-      compatible("openrouter", ChatProviderSettings.openRouter, "liquid/lfm-2.5-2.6b:free"),
+      // lfm-2.5-2.6b:free is gone ("no longer available", 2026-12-22)
+      compatible("openrouter", ChatProviderSettings.openRouter, "liquid/lfm-3-1.7b:free"),
       compatible("vercel", ChatProviderSettings.vercel, "google/gemini-2.5-flash-lite"),
       compatible("liquid", ChatProviderSettings.liquid, "lfm2.5-24b-a2b"),
       Target(
