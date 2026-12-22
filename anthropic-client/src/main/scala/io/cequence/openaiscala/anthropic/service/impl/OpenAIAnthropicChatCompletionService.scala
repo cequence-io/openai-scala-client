@@ -92,11 +92,13 @@ private[service] class OpenAIAnthropicChatCompletionService(
   // that is unchanged (Anthropic's prefix check), see ThinkingBindings
   private val thinkingBindings = ThinkingBindings.of(underlying)
 
-  // the request with the carried thinking that would fail the prefix check left out
-  private def bindingCarriedThinking(
+  // the request with the carried thinking that would fail the prefix check left out - on the
+  // models that check it; the others read such thinking, so it is sent as it is
+  protected def bindingCarriedThinking(
     messages: Seq[Message],
     settings: AnthropicCreateMessageSettings
-  ): Seq[Message] = {
+  ): Seq[Message] = if (!bindsThinkingToPrefix(settings.model)) messages
+  else {
     val (bound, dropped) = thinkingBindings.bind(messages, settings)
     if (dropped > 0)
       logger.warn(

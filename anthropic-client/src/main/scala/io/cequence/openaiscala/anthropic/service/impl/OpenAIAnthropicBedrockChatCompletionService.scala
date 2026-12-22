@@ -74,9 +74,11 @@ private[service] class OpenAIAnthropicBedrockChatCompletionService(
         val outputPrefix = s"$batchDir/output/"
 
         val lines = requests.map { request =>
-          val messages =
+          val messages = bindingCarriedThinking(
             toAnthropicSystemMessages(request.messages.filter(_.isSystem), settings) ++
-              toAnthropicConversation(request.messages, settings)
+              toAnthropicConversation(request.messages, settings),
+            anthropicSettings
+          )
           val modelInput = BedrockBatchRequestBuilder.modelInput(messages, anthropicSettings)
 
           Json.stringify(Json.obj("recordId" -> request.customId, "modelInput" -> modelInput))

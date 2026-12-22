@@ -27,6 +27,7 @@ import io.cequence.openaiscala.domain.{
   Models,
   ReasoningBlock,
   ReasoningMessage,
+  SystemMessage,
   ToolMessage,
   UserMessage
 }
@@ -229,6 +230,41 @@ class AnthropicStreamedReasoningCarrySpec
         ThinkingBlock("", "sig-2"),
         RedactedThinkingBlock("opaque")
       )
+    }
+
+    "leave it out after the system prompt changed only on the models that check the prefix" in {
+      def secondRound(model: String) = {
+        val scripted = new Scripted(Seq(thinkingRound, answerRound))
+        val modelSettings = settings.copy(model = model)
+        val reasoning = ReasoningMessage
+          .fromChunks(
+            runStream(
+              scripted.adapter.createChatToolCompletionStreamed(
+                SystemMessage("Be terse.") +: Seq(question),
+                Nil,
+                None,
+                modelSettings
+              ),
+              10.seconds
+            )
+          )
+          .get
+        runStream(
+          scripted.adapter.createChatToolCompletionStreamed(
+            SystemMessage("Be terse. Today is Tuesday.") +: nextRound(reasoning),
+            Nil,
+            None,
+            modelSettings
+          ),
+          10.seconds
+        )
+        thinkingOf(scripted.requests(1))
+      }
+
+      // Sonnet 5.6 refuses such a block (a 400), so it goes without it
+      secondRound(Models.anthropic.claude_sonnet_5_6) shouldBe Nil
+      // Haiku 5.5 reads it - kept
+      secondRound(Models.anthropic.claude_haiku_5_5) should have size 3
     }
 
     "send it back on a sync call of the same service too" in {

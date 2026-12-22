@@ -24,9 +24,10 @@ import java.security.MessageDigest
  * block is bound to what came before it when Claude produced it - `system`, `tools` and the
  * earlier messages - and to the thinking block before it; the models with preserved thinking
  * answer a request that sends a block whose prefix changed with a 400 "The block is bound to a
- * different conversation" (always on Opus / Sonnet 5.6 and Fable / Mythos 5.2, possibly on the
- * 5.5 models and Fable 5.1 - live 2026-12-22: Sonnet 5.6 refused carried thinking once the
- * system prompt had gained a line). The adapter changes the prefix itself (a forced tool
+ * different conversation" (Opus / Sonnet 5.6 and Fable / Mythos 5.2 - live 2026-12-22: Sonnet
+ * 5.6 refused carried thinking once the system prompt had gained a line, while Claude 4.6,
+ * Haiku 4.5, Sonnet / Opus 5.5 and Fable 5.1 accepted and read it; the adapter binds only for
+ * the former, `bindsThinkingToPrefix`). The adapter changes the prefix itself (a forced tool
  * choice that the model refuses becomes an instruction in `system` for that round only, every
  * system message goes to `system`), and so can its caller.
  *

@@ -493,6 +493,22 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
     Models.anthropic.claude_sonnet_5_6
   )
 
+  // Models that refuse carried thinking whose prefix changed (400 "Invalid `signature` in
+  // `thinking` block") - live 2026-12-22 on Sonnet 5.6; Anthropic documents it for Opus / Sonnet
+  // 5.6 and Fable / Mythos 5.2. Claude 4.6, Haiku 4.5, Sonnet / Opus 5.5 and Fable 5.1 accepted
+  // and read such a block the same day, so it is kept for them (see ThinkingBindings)
+  private val prefixBoundThinkingModels: Seq[String] = Seq(
+    Models.anthropic.claude_opus_5_6,
+    Models.anthropic.claude_sonnet_5_6,
+    Models.anthropic.claude_fable_5_2,
+    Models.anthropic.claude_mythos_5_2
+  )
+
+  private[impl] def bindsThinkingToPrefix(model: String): Boolean = {
+    val m = model.toLowerCase
+    prefixBoundThinkingModels.exists(m.contains)
+  }
+
   private def noneAsLowEffort(model: String): Boolean = {
     val m = model.toLowerCase
     noneAsLowEffortModels.exists(m.contains)
