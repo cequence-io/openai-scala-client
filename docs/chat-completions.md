@@ -145,6 +145,10 @@ There is a new project [openai-scala-client-examples](../openai-examples/src/mai
   - Another model on the same service is fine: OpenAI and Bedrock accept it (GPT-6 Luna, 6.1 Sol, 5.4-mini), and so
     does Claude - Sonnet 5.5 and Opus 5.5 read Haiku 5.5's thinking, Haiku 5.5 reads Haiku 4.5's, Haiku 4.5 ignores
     5.5's; nothing is refused, not even by a round with thinking turned off (live 2026-10-26).
+  - Claude's thinking is bound to what came before it - the system prompt, the tools and the earlier messages. On
+    Opus / Sonnet 5.6 and Fable 5.2 a block sent back after any of these changed is a 400, so the Anthropic adapter
+    leaves such blocks out, with a warning. One case that triggers it: a forced tool choice that these models refuse
+    goes out as a system instruction for that round only, so a next round without it changes the system prompt.
   - Any other service or backend leaves the `ReasoningMessage` out, so the same history survives a failover. The new
     model just reasons afresh.
   - Typed streams (since 2.2.0): build the reply's `ReasoningMessage` from its chunks with

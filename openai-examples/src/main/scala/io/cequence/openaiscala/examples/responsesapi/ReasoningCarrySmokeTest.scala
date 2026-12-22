@@ -41,7 +41,8 @@ import scala.util.{Failure, Success, Try}
  *     (`setResponsesReasoningSummary()`, no effort): a plain chat completion (which the flag
  *     sends through the Responses API) and a carry whose items hold summaries, on OpenAI and
  *     Bedrock
- *   - `anthropic`: Claude Haiku 5.5 (signed thinking blocks)
+ *   - `anthropic`: Claude Haiku 5.5, Sonnet 5.6 and Opus 5.6 (signed thinking blocks), plus a
+ *     forced tool in round 1 and none in round 2 (its thinking must then stay out)
  *   - `gemini`: Gemini 2.5 Flash and 3.8 Flash with thought summaries asked for
  *     (`setGeminiIncludeThoughts()`, no reasoning effort - thought parts)
  *   - `vertex`: Gemini 2.5 Flash on Vertex AI with thoughts asked for
@@ -489,23 +490,43 @@ object ReasoningCarrySmokeTest {
     if (groups.contains("anthropic")) {
       val anthropic = AnthropicServiceFactory.asOpenAI()
       try {
-        section("Anthropic claude-haiku-5-5") {
-          carry(
-            anthropic,
-            CreateChatCompletionSettings(
-              Models.anthropic.claude_haiku_5_5,
-              reasoning_effort = high
+        Seq(
+          Models.anthropic.claude_haiku_5_5,
+          Models.anthropic.claude_sonnet_5_6,
+          Models.anthropic.claude_opus_5_6
+        ).foreach { model =>
+          val settings = CreateChatCompletionSettings(model, reasoning_effort = high)
+          section(s"Anthropic $model") {
+            carry(anthropic, settings)._2
+          }
+          section(s"Anthropic $model, streamed round 1") {
+            carryFromStream(anthropic, settings)
+          }
+          // the 5.x models refuse a forced tool choice, so round 1 gets it as an instruction in
+          // the system prompt - which round 2 does not send: the thinking carried from round 1
+          // would fail Anthropic's prefix check (a 400 on the 5.6 models), so it is left out
+          section(s"Anthropic $model, a forced tool in round 1, auto in round 2") {
+            val first = await(
+              anthropic.createChatToolCompletion(
+                Seq(question),
+                Seq(weather),
+                Some(weather.name),
+                settings
+              )
             )
-          )._2
-        }
-        section("Anthropic claude-haiku-5-5, streamed round 1") {
-          carryFromStream(
-            anthropic,
-            CreateChatCompletionSettings(
-              Models.anthropic.claude_haiku_5_5,
-              reasoning_effort = high
+            val results = toolResults(first)
+            require(results.nonEmpty, "round 1 made no tool call")
+            val second = await(
+              anthropic.createChatToolCompletion(
+                Seq(question) ++ first.historyMessages ++ results,
+                Seq(weather),
+                None,
+                settings
+              )
             )
-          )
+            s"round 1 ${first.reasoningMessage.map(describe).getOrElse("without reasoning")}; " +
+              s"round 2 answered: ${second.assistantToolMessage.content.getOrElse("(tool calls)").take(80)}"
+          }
         }
       } finally {
         anthropic.close()

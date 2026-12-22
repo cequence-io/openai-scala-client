@@ -47,6 +47,12 @@
   parameters. They refuse every way of turning thinking off, so `reasoning_effort = none` goes out as adaptive thinking
   at effort `low`, with a warning. Strict `json_schema` works on the Claude API and, for Sonnet 5.6, on Bedrock. Opus
   5.6 on Bedrock needs an account whose data retention mode is not the default.
+- **Carried thinking is checked against its prefix.** Anthropic binds a thinking block to everything before it (the
+  system prompt, the tools and the earlier messages): on Opus / Sonnet 5.6 and Fable / Mythos 5.2 a block sent back
+  after a changed prefix is a 400 ("Invalid `signature` in `thinking` block"). The Anthropic adapter remembers each
+  block's prefix and leaves out, with a warning, the blocks whose prefix changed - e.g. after a round whose forced tool
+  choice became a system instruction. Only the oldest blocks of a run are left out, never one between two that are
+  kept, as the API requires.
 
 ### Fixed
 

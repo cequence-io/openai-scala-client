@@ -88,6 +88,26 @@ private[service] class OpenAIAnthropicChatCompletionService(
   // the provider and account that made them), see ProducedReasoning
   private val producedReasoning = ProducedReasoning.of(underlying)
 
+  // what preceded each thinking block it returned, so carried thinking is sent back only while
+  // that is unchanged (Anthropic's prefix check), see ThinkingBindings
+  private val thinkingBindings = ThinkingBindings.of(underlying)
+
+  // the request with the carried thinking that would fail the prefix check left out
+  private def bindingCarriedThinking(
+    messages: Seq[Message],
+    settings: AnthropicCreateMessageSettings
+  ): Seq[Message] = {
+    val (bound, dropped) = thinkingBindings.bind(messages, settings)
+    if (dropped > 0)
+      logger.warn(
+        s"Anthropic adapter: $dropped carried thinking block(s) left out - what came before them " +
+          "(the system prompt, the tools or an earlier message - e.g. a forced tool choice sent " +
+          "as an instruction in a previous round) changed since Claude produced them, which " +
+          "the models with preserved thinking refuse with a 400."
+      )
+    bound
+  }
+
   // the non-system messages as Anthropic messages, a carried ReasoningMessage cut to the
   // (signed or redacted) thinking this service returned
   protected def toAnthropicConversation(
@@ -169,11 +189,15 @@ private[service] class OpenAIAnthropicChatCompletionService(
       settings,
       "The Anthropic Messages API adapter"
     ) {
+      val anthropicSettings = withSummarizedThinking(toAnthropicSettings(settings))
       underlying
         .createMessageStreamedEvents(
-          toAnthropicSystemMessages(messages.filter(_.isSystem), settings) ++
-            toAnthropicConversation(messages, settings),
-          withSummarizedThinking(toAnthropicSettings(settings))
+          bindingCarriedThinking(
+            toAnthropicSystemMessages(messages.filter(_.isSystem), settings) ++
+              toAnthropicConversation(messages, settings),
+            anthropicSettings
+          ),
+          anthropicSettings
         )
         .via(toOpenAIChunks)
         .mapError(toOpenAIException)
@@ -317,6 +341,7 @@ private[service] class OpenAIAnthropicChatCompletionService(
     ): AsyncCall[CreateMessageResponse] =
       underlying.createMessageCall(current, settings).flatMap { response =>
         val blocks = response.content.blocks
+        thinkingBindings.record(current, settings, blocks)
         val usage = priorUsage.fold(response.usage)(sumUsage(_, response.usage))
         val continueRequested = shouldContinue(response.stop_reason, blocks)
 
@@ -343,7 +368,7 @@ private[service] class OpenAIAnthropicChatCompletionService(
         }
       }
 
-    loop(messages, 0, Nil, None)
+    loop(bindingCarriedThinking(messages, settings), 0, Nil, None)
   }
 
   private def sumUsage(
@@ -406,6 +431,7 @@ private[service] class OpenAIAnthropicChatCompletionService(
               case delta: MessageStreamEvent.MessageDelta =>
                 val chunks = mapper(delta)
                 val blocks = mapper.contentBlocks
+                thinkingBindings.record(current, settings, blocks)
                 val continueRequested = shouldContinue(delta.stopReason, blocks)
                 val totalUsage =
                   chunks.collectFirst { case ChatChunk.Usage(u) => u }.map { roundUsage =>
@@ -462,7 +488,7 @@ private[service] class OpenAIAnthropicChatCompletionService(
             )
         }
 
-    round(messages, 0, 0, None)
+    round(bindingCarriedThinking(messages, settings), 0, 0, None)
   }
 
   /**
@@ -590,9 +616,11 @@ private[service] class OpenAIAnthropicChatCompletionService(
         val anthropicRequests = requests.map { request =>
           MessageBatchRequest(
             customId = request.customId,
-            messages =
+            messages = bindingCarriedThinking(
               toAnthropicSystemMessages(request.messages.filter(_.isSystem), settings) ++
                 toAnthropicConversation(request.messages, settings),
+              anthropicSettings
+            ),
             settings = anthropicSettings
           )
         }
