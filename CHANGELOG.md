@@ -48,6 +48,10 @@
   completion response", which since 2.1.0 failed `stream.map(_.contentHead)` at the end of every OpenAI stream: its last
   chunk carries the usage only.
 - **Vertex AI streamed rounds** sent no carried thoughts back (sync calls did).
+- **Anthropic streamed thinking lost its signature.** The API starts a thinking block as
+  `{"thinking": "", "signature": ""}`, and the stream took that start as the whole block, so the block rebuilt from it
+  had no signature and was dropped. As a result a typed stream's thinking never went back next round, and a streamed
+  `pause_turn` continuation left the thinking out of the turn it sent back (since 1.3.0).
 - **Gemini's Nano Banana models** (`gemini-nano-banana-2.1`, `-3`) got no thinking config, so a `reasoning_effort` was
   ignored: they take thinking levels MINIMAL / MEDIUM / HIGH (`low` goes out as MINIMAL). Nano Banana 3 refuses any
   output limit (a 400), so `max_tokens` is dropped there with a warning.

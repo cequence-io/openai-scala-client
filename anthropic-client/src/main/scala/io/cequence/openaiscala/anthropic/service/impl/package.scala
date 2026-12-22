@@ -1310,6 +1310,17 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
           openBlock(index, new StreamedBlockBuilder.Text(text))
           if (text.nonEmpty) List(ChatChunk.Text(text)) else Nil
 
+        // the API starts a thinking block as `{"thinking": "", "signature": ""}`: its text and
+        // signature follow as deltas (taking the start as the whole block lost the signature)
+        case MessageStreamEvent.ContentBlockStart(
+              index,
+              _,
+              Some(ContentBlock.ThinkingBlock(thinking, signature)),
+              _
+            ) =>
+          openBlock(index, new StreamedBlockBuilder.Thinking(thinking, signature))
+          if (thinking.nonEmpty) List(ChatChunk.Thinking(thinking)) else Nil
+
         case MessageStreamEvent.ContentBlockStart(
               index,
               _,
@@ -1434,9 +1445,12 @@ package object impl extends AnthropicServiceConsts with HasOpenAIConfig {
       def result(): Option[ContentBlockBase] = Some(ContentBlockBase(TextBlock(text.toString)))
     }
 
-    final class Thinking extends StreamedBlockBuilder {
-      private val thinking = new StringBuilder
-      private val signature = new StringBuilder
+    final class Thinking(
+      initialThinking: String = "",
+      initialSignature: String = ""
+    ) extends StreamedBlockBuilder {
+      private val thinking = new StringBuilder(initialThinking)
+      private val signature = new StringBuilder(initialSignature)
 
       override def append(delta: DeltaBlock): Unit =
         delta match {

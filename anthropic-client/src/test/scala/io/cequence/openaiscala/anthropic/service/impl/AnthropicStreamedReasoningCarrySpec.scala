@@ -190,6 +190,47 @@ class AnthropicStreamedReasoningCarrySpec
       )
     }
 
+    "send it back next round with the same tools (the prefix the thinking was produced after)" in {
+      val weather = io.cequence.openaiscala.domain.AssistantTool.FunctionTool(
+        name = "get_weather",
+        parameters = io.cequence.openaiscala.domain.JsonSchema.Object(
+          Seq("city" -> io.cequence.openaiscala.domain.JsonSchema.String())
+        )
+      )
+      // as the API streams it: a thinking block starts as {"thinking": "", "signature": ""}
+      val liveShaped = thinkingRound.map {
+        case ContentBlockStart(index, "thinking", None, raw) =>
+          ContentBlockStart(index, "thinking", Some(ThinkingBlock("", "")), raw)
+        case event => event
+      }
+      val scripted = new Scripted(Seq(liveShaped, answerRound))
+      val reasoning = ReasoningMessage
+        .fromChunks(
+          runStream(
+            scripted.adapter
+              .createChatToolCompletionStreamed(Seq(question), Seq(weather), None, settings),
+            10.seconds
+          )
+        )
+        .get
+
+      runStream(
+        scripted.adapter.createChatToolCompletionStreamed(
+          nextRound(reasoning),
+          Seq(weather),
+          None,
+          settings
+        ),
+        10.seconds
+      )
+
+      thinkingOf(scripted.requests(1)) shouldBe Seq(
+        ThinkingBlock("Weighing the trip.", "sig-1"),
+        ThinkingBlock("", "sig-2"),
+        RedactedThinkingBlock("opaque")
+      )
+    }
+
     "send it back on a sync call of the same service too" in {
       val scripted = new Scripted(Seq(thinkingRound))
       val reasoning = ReasoningMessage
