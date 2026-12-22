@@ -52,6 +52,11 @@
   MiniMax-M4-Highspeed (M4's rules); Liquid d1.3 (`d1.3`); TypeSafe's Jev 1.16 (`jev-1.16.0`, `jev-preview` now - there
   is no 1.15); DeepSeek-V4.1-Flash-1214 on Together (`deepseek-ai/DeepSeek-V4.1-Flash-1214`) and OpenRouter. The ones
   that enforce a strict schema are in `models-supporting-json-schema`.
+- **Native JSON schema for more models** (`models-supporting-json-schema`): the rest of Mistral's chat models
+  (Medium 3.5, Small 4, Large 3, Ministral 3 / 8 / 14B, Magistral, Codestral, Mistral Code, Voxtral Small, the Vibe CLI
+  models, with their aliases), Gemma 4 and Gemini Robotics-ER 2 on the Gemini API - each enforced a strict schema in 4 of
+  4 live calls (2026-12-22), so the JSON helpers now ask them natively instead of putting the schema in the prompt. The
+  Mistral-hosted GLM 5 / 5.3 aliases stay unlisted (one of four answers broke into runs of whitespace).
 - **Claude Opus 5.6 and Sonnet 5.6** (`Models.anthropic.claude_opus_5_6` / `claude_sonnet_5_6`, on Bedrock
   `anthropic.claude-*-5-6` through the `global.` / `us.` profiles): thinking is adaptive only, effort low to max,
   128k output, no forced `tool_choice` (it goes out as `auto` plus an instruction, as on Fable 5.2) and no sampling
