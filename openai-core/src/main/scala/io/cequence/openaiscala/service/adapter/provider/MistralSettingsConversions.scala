@@ -3,6 +3,7 @@ package io.cequence.openaiscala.service.adapter.provider
 import io.cequence.openaiscala.domain.Models
 import io.cequence.openaiscala.domain.settings.ReasoningEffort
 import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions.{
+  FieldConversions,
   SettingsConversion,
   generic,
   reasoningEffortTo
@@ -14,7 +15,8 @@ import io.cequence.openaiscala.service.adapter.ChatCompletionSettingsConversions
 private[openaiscala] object MistralSettingsConversions extends ProviderSettingsConversions {
 
   override def forModel(model: String): Option[SettingsConversion] =
-    if (isLarge4(model)) Some(large4)
+    if (isMistral5(model)) Some(mistral5)
+    else if (isLarge4(model)) Some(large4)
     else if (isSwitchReasoning(model)) Some(switchReasoning)
     else if (isGlm(model)) Some(glm)
     else if (isDeepSeek(model)) Some(deepSeek)
@@ -44,6 +46,9 @@ private[openaiscala] object MistralSettingsConversions extends ProviderSettingsC
     "zai-glm-latest",
     Models.mistral.mistral_zai_glm_5_3_flash
   )
+
+  // Mistral 5 Flash / Nano and their `-5-0-` aliases
+  def isMistral5(model: String): Boolean = model.startsWith("mistral-5-")
 
   def isLarge4(model: String): Boolean = model.startsWith(Models.mistral.mistral_large_4)
 
@@ -90,6 +95,21 @@ private[openaiscala] object MistralSettingsConversions extends ProviderSettingsC
       ),
       reasoningEffortTo(Set(ReasoningEffort.medium), ReasoningEffort.high),
       reasoningEffortTo(Set(ReasoningEffort.xhigh), ReasoningEffort.max)
+    )
+  )
+
+  // low / high / max - always reasons; temperature 1 only, no logprobs
+  val mistral5: SettingsConversion = generic(
+    Seq(
+      reasoningEffortTo(
+        Set(ReasoningEffort.none, ReasoningEffort.minimal),
+        ReasoningEffort.low
+      ),
+      reasoningEffortTo(Set(ReasoningEffort.medium), ReasoningEffort.high),
+      reasoningEffortTo(Set(ReasoningEffort.xhigh), ReasoningEffort.max),
+      FieldConversions.temperatureOneOnly,
+      FieldConversions.logProbsUnsupported,
+      FieldConversions.topLogprobsUnsupported
     )
   )
 

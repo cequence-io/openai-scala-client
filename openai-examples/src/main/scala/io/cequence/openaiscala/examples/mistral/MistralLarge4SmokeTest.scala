@@ -29,7 +29,8 @@ import scala.util.{Failure, Success, Try}
 
 /**
  * Live smoke test for Mistral Large 4 (`mistral-large-4`, public preview since 2026-10-06)
- * through the OpenAI-compatible chat completions API - covering what the client adapts for it:
+ * through the OpenAI-compatible chat completions API - covering what the client adapts for it
+ * (`model=<id>` runs it on another Mistral model, e.g. `mistral-5-flash` / `mistral-5-nano`):
  *
  *   - it reasons by default and then answers `content` as a list of thinking / text chunks,
  *     read as the text (sync) and as `Thinking` + `Text` (typed stream)
@@ -87,7 +88,10 @@ object MistralLarge4SmokeTest {
 
     val mistral =
       OpenAIChatCompletionServiceFactory.withStreaming(ChatProviderSettings.mistral)
-    val model = Models.mistral.mistral_large_4
+    // `model=<id>` runs the walkthrough on another Mistral model (e.g. mistral-5-flash)
+    val model = args.collectFirst {
+      case arg if arg.startsWith("model=") => arg.stripPrefix("model=")
+    }.getOrElse(Models.mistral.mistral_large_4)
     val settings = CreateChatCompletionSettings(model = model, max_tokens = Some(2000))
     val arithmetic = Seq(UserMessage("What is 17*23? Answer with the number only."))
     val failures = new AtomicInteger(0)
@@ -120,9 +124,9 @@ object MistralLarge4SmokeTest {
 
     val all = for {
       _ <- section(s"$model: reasoning by default (chunked content)")(answer(None))
-      _ <- section(s"$model: reasoning_effort=none -> low")(answer(Some(ReasoningEffort.none)))
+      _ <- section(s"$model: reasoning_effort=none")(answer(Some(ReasoningEffort.none)))
       _ <- section(s"$model: reasoning_effort=medium")(answer(Some(ReasoningEffort.medium)))
-      _ <- section(s"$model: reasoning_effort=max -> high")(answer(Some(ReasoningEffort.max)))
+      _ <- section(s"$model: reasoning_effort=max")(answer(Some(ReasoningEffort.max)))
 
       _ <- section(s"$model: typed stream (Thinking + Text)") {
         mistral.createChatCompletionStreamedTyped(arithmetic, settings).runToSeq.map {

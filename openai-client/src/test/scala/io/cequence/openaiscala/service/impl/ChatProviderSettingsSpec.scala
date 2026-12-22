@@ -154,6 +154,41 @@ class ChatProviderSettingsSpec extends AnyWordSpec with Matchers {
       ) shouldBe Some("medium")
     }
 
+    "keep Mistral 5 Flash / Nano within low / high / max, temperature 1, no logprobs" in {
+      Seq(
+        Models.mistral.mistral_5_flash,
+        Models.mistral.mistral_5_0_flash,
+        Models.mistral.mistral_5_nano,
+        Models.mistral.mistral_5_0_nano
+      ).foreach { model =>
+        Seq(
+          ReasoningEffort.none -> "low",
+          ReasoningEffort.minimal -> "low",
+          ReasoningEffort.low -> "low",
+          ReasoningEffort.medium -> "high",
+          ReasoningEffort.high -> "high",
+          ReasoningEffort.xhigh -> "max",
+          ReasoningEffort.max -> "max"
+        ).foreach { case (effort, sent) =>
+          effortSent(ChatProviderSettings.mistral, model, effort) shouldBe Some(sent)
+        }
+        val body = bodySent(
+          ChatProviderSettings.mistral,
+          CreateChatCompletionSettings(
+            model,
+            temperature = Some(0.2),
+            logprobs = Some(true),
+            top_logprobs = Some(2),
+            stop = Seq("END"),
+            n = Some(2)
+          )
+        )
+        body.get("temperature").map(_.as[Double]) shouldBe Some(1.0)
+        Seq("logprobs", "top_logprobs").foreach(key => body.get(key) shouldBe None)
+        Seq("stop", "n").foreach(key => body.get(key) shouldBe defined)
+      }
+    }
+
     "keep the Mistral-hosted DeepSeek V4.1 Flash off minimal and medium" in {
       val deepSeek = Models.mistral.mistral_deepseek_v4_1_flash_1017
       effortSent(

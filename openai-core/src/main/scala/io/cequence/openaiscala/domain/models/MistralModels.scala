@@ -79,6 +79,23 @@ trait MistralLlmModels {
   val mistral_deepseek_v4_1_flash_1017: String =
     define("mistral", Llm, "deepseek-v4-1-flash-1017")
 
+  // Mistral 5 Flash / Nano (listed 2026-12-17; aliases `mistral-5-0-flash` / `-0-nano`; 1M
+  // context, vision, tools; OpenRouter `mistralai/mistral-5-flash` $0.084 / $0.24 and
+  // `-nano` $0.042 / $0.12 per 1M). Live 2026-12-22 (raw): always reason, effort low / high /
+  // max only (none / minimal / medium / xhigh 400s), temperature only 1 ("controlled by
+  // reasoning_effort"), logprobs a 400 - all handled by `ChatProviderSettings.mistral`; stop,
+  // n, tools (incl. required) and strict json_schema (enforced) work; content comes as thinking
+  // + text chunks
+  val mistral_5_flash: String = define("mistral", Llm, "mistral-5-flash")
+
+  val mistral_5_0_flash: String =
+    define("mistral", Llm, "mistral-5-0-flash") // alias of mistral-5-flash
+
+  val mistral_5_nano: String = define("mistral", Llm, "mistral-5-nano")
+
+  val mistral_5_0_nano: String =
+    define("mistral", Llm, "mistral-5-0-nano") // alias of mistral-5-nano
+
   // rolling alias (resolves to the current Mistral Large)
   val mistral_large_latest: String = define("mistral", Llm, "mistral-large-latest") // Mistral
 
