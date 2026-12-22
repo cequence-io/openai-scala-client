@@ -102,7 +102,7 @@ object ChatCompletionInputAdapterForFireworksAI
           max_tokens = Some(512),
           top_p = Some(0.9),
           presence_penalty = Some(0),
-          user = Some("peter"),
+          user = Some("example-user"),
 
           // the following fields are not supported by Fireworks AI and normally would throw an error
           logit_bias = Map("I" -> 5, "You" -> -5),
