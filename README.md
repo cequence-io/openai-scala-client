@@ -91,19 +91,19 @@ decisions, re-ranking, the `json_schema`-only chat adapter) on OpenAI's. No tool
 
 | Provider | Models | Factory method |
 |----------|--------|----------------|
-| [TypeSafe AI](https://typesafe.ai/) | Jev; images, bounding boxes (Jev 1.14) and long context (the factory's default) - experimental | `asOpenAI()` |
-| [Liquid AI](https://www.liquid.ai/) | d1.1 (the default), d1, images too; d1-ultra | `liquidAsOpenAI()` |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) (local) | Liquid's Open d1 (d1-3B, d1-omni-600M) once llama.cpp loads them; Julia-1, Laya, Lev, Kev, OpenJev, Nimble, Clef | `asOpenAI(DecisionProviderSettings.llamaCpp)` |
-| [Perplexity Decisions](https://docs.perplexity.ai/docs/decisions/quickstart) | pplx-decider-v1.3 and the 4B pplx-decider-flash-v1.3, v1.2 (+ Flash), v1.1-27b / v1-27b; images too | `perplexityAsOpenAI()` |
-| [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | Gemini Decision 1 (up to 1,000 questions, 262k tokens); images too | `asOpenAI(DecisionProviderSettings.gemini)` |
-| [OpenRouter](https://openrouter.ai/models?output_modalities=decisions) | Jev, d1, Perplexity's deciders, OpenAI's Luna, Microsoft-Decision-1, Cloudflare's Clef (+ Flash, Omni), Solar Decide, Mercury Decide, Tev1, Kev 4B, NACE's Drex, Span-01, ScaleDown's Classify-1, Jev 1.14, d1-ultra, Span-02; d1.1, Baseten's Elephant-1 / Mammoth-1, NACE's Drex Max; Baseten's Joey-1, Morph's Reflex, NACE's Drex Max Finance and Parallel's Decisions Fast; Google's Gemini Decision 1, HeyGen's Decision 1 (+ Turbo) and Perplexity's v1.3 deciders; images too | `asOpenAI(DecisionProviderSettings.openRouter)` |
-| [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | gpt-6-luna, images too | `asOpenAI(DecisionProviderSettings.openAI)` |
-| [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) | Jev, d1 (images too), Microsoft-Decision-1, OpenAI's Luna; on the free tier Convai's Laya and ScaleDown's Classify-1, also Baseten's Elephant-1 / Mammoth-1, d1-ultra, Perplexity's v1.2 and v1.3 deciders and NACE's Drex Max v1.1; Gemini Decision 1 | `asOpenAI(DecisionProviderSettings.vercel)` |
-| [SubQ](https://docs.subq.ai/) | SubQ Snap 1.2 (the default), 1.1 and Snap Preview (public preview; long context - 295,957 input tokens, up to 4 images) | `asOpenAI(DecisionProviderSettings.subq)` |
-| [Sarvam](https://docs.sarvam.ai/) | Sarvam Prism (English, ten Indian languages and Hinglish) | `asOpenAI(DecisionProviderSettings.sarvam)` |
-| [Bespoke Labs](https://docs.bespokelabs.ai/) | Nimble (`nimble-latest` = Nimble v4 Max, 27B; text only, at most 64 questions) | `asOpenAI(DecisionProviderSettings.bespoke)` |
-| [ScaleDown](https://docs.scaledown.ai/) | Classify (a constrained decoding model; text plus one document, 1M context) | `asOpenAI(DecisionProviderSettings.scaleDown)` |
-| [Microsoft Foundry](https://ai.azure.com/catalog/models/microsoft-decision-1) | Microsoft-Decision-1 (public preview; your own deployment in a Foundry resource) | `microsoftFoundryAsOpenAI()` |
+| [TypeSafe AI](https://typesafe.ai/) | Jev 1.14 / 1.13; images, bounding boxes, long context | `asOpenAI()` |
+| [Liquid AI](https://www.liquid.ai/) | d1.1, d1, d1-ultra; images | `liquidAsOpenAI()` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) (local) | Open decision models, e.g. Laya, Julia-1, Kev, Nimble, Clef | `asOpenAI(DecisionProviderSettings.llamaCpp)` |
+| [Perplexity Decisions](https://docs.perplexity.ai/docs/decisions/quickstart) | pplx-decider v1.3 (+ Flash) and older; images | `perplexityAsOpenAI()` |
+| [Gemini Decisions](https://aistudio.google.com/docs/decisions-api) | Gemini Decision 1; images | `asOpenAI(DecisionProviderSettings.gemini)` |
+| [OpenRouter](https://openrouter.ai/models?output_modalities=decisions) | 30+ models from most of the makers here, plus Clef, Drex, Solar Decide, Mercury Decide and more; images | `asOpenAI(DecisionProviderSettings.openRouter)` |
+| [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) | gpt-6-luna; images | `asOpenAI(DecisionProviderSettings.openAI)` |
+| [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe) | Jev, d1, Gemini Decision 1, Laya, Drex and more; images | `asOpenAI(DecisionProviderSettings.vercel)` |
+| [SubQ](https://docs.subq.ai/) | SubQ Snap 1.3 and older; long context, images | `asOpenAI(DecisionProviderSettings.subq)` |
+| [Sarvam](https://docs.sarvam.ai/) | Sarvam Prism (English and Indian languages) | `asOpenAI(DecisionProviderSettings.sarvam)` |
+| [Bespoke Labs](https://docs.bespokelabs.ai/) | Nimble | `asOpenAI(DecisionProviderSettings.bespoke)` |
+| [ScaleDown](https://docs.scaledown.ai/) | Classify; one document or image | `asOpenAI(DecisionProviderSettings.scaleDown)` |
+| [Microsoft Foundry](https://ai.azure.com/catalog/models/microsoft-decision-1) | Microsoft-Decision-1 (your own deployment) | `microsoftFoundryAsOpenAI()` |
 
 **Post-quantum TLS**: on JDK 25.0.5+ and 27 every engine offers the hybrid key exchange X25519MLKEM768 - which
 providers take it, and how to refuse the classical fallback: [HTTP engines](docs/http-engine.md#post-quantum-tls).

@@ -899,8 +899,8 @@ a protocol of its own; its preset translates the questions and answers, so every
 | `liquid` | `LIQUID_API_KEY` | `d1.1` (default), `d1`, `d1-ultra` | at most 128 questions; all read images (sent in a top-level `images` array) |
 | `gemini` | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-decision-1` | Google's own protocol (mapped), `POST v1beta/decisions`, the key in `x-goog-api-key`; images, at most 1,000 questions and 262,144 tokens |
 | `perplexity` | `PERPLEXITY_API_KEY` (or `SONAR_API_KEY`) | `pplx-decider-v1.3` (default), `pplx-decider-flash-v1.3`, `pplx-decider-v1.2`, `pplx-decider-flash-v1.2`, `pplx-decider-v1.1-27b`, `pplx-decider-v1-27b` | `POST /v1/decisions`, images of any size, at most 128 questions |
-| `openRouter` | `OPENROUTER_API_KEY` | Jev, d1, Perplexity's deciders (+ the `~perplexity/pplx-decider-latest` alias), OpenAI's Luna, Microsoft-Decision-1, Cloudflare's Clef (+ Flash, Omni), Solar Decide (+ Flash), Mercury Decide (+ free), Tev1, Kev 4B, NACE's Drex (1.5, 2.0), Span-01 (+ Lite), Span-02, ScaleDown's Classify-1, Jev 1.14, d1-ultra, and since 2026-10-21 / 27 d1.1 (+ the `~liquid/d1-latest` / `~liquid/d1-ultra-latest` aliases), Baseten's Elephant-1 / Mammoth-1 and NACE's Drex Max (listed, not called - no credits), and since 2026-11 Baseten's Joey-1, Morph's Reflex, NACE's Drex Max Finance (listed, not called) and Parallel's Decisions Fast (`parallel/decisions-fast:free`, web-grounded; live 2026-11-11 it answered a noul without criteria but refused questions with criteria - so schema-planned questions fail there), and since 2026-11-11 Google's Gemini Decision 1, HeyGen's Decision 1 (+ Turbo), Parallel's paid Decisions Fast (listed, not called) and Perplexity's v1.3 deciders (free, answered), and since 2026-11-16 d1.2 / d1.2-ultra / d1.3-ultra, Microsoft-Decision-1.1, Base Labs' Bison-1 / Groundhog-1 (listed, not called) and Ant Digital's free LingDT Decision Fast (`antdigital/lingdt-decision-fast-1.0:free`, answered 2026-12-02) | listed with `output_modalities=decisions`; images as `image_url` parts in the state (read by Clef Omni / Flash, Perplexity's decider, Luna, d1 and Mercury Decide; the others read them as text); Span-01 takes noul questions only (Span-02 all three kinds, and object states); `scaledown/` models get ScaleDown's text-only protocol |
-| `vercel` | `AI_GATEWAY_API_KEY` | `typesafe-ai/jev` (`jev`, `jev-1.13.0`, `jev-1.14.0`), `liquid/d1`, `liquid/d1-ultra`, `microsoft/microsoft-decision-1`, `openai/gpt-6-luna-decisions`, `perplexity/pplx-decider-v1.2` (+ Flash), `baseten/elephant-1`, `baseten/mammoth-1`, `convaiinnovations/laya` (+ free), `scaledown/scaledown-classify-1`, and since 2026-11-09 `perplexity/pplx-decider-v1.3` (+ Flash), `google/gemini-decision-1`, `nace-ai/drex-max-v1.1`, `parallel/parallel-decisions-fast`, and since 2026-11-16 `microsoft/decision-1.1`, `modaic/mo`, `nace-ai/drex-max-v1.2`, `baseten/bison-1`, `baseten/groundhog-1`, `liquid/d1.2`, `liquid/d1.3-ultra` (all answered on the free tier, 2026-12-02) | `https://ai-gateway.vercel.sh/typesafe/`, images in the state; a free-tier team gets Laya, ScaleDown, Baseten's two, d1-ultra, Perplexity's v1.2 and v1.3 deciders and Drex Max v1.1 at 5 requests per minute (live 2026-10-29 / 11-16), the rest needs paid credits (Parallel's refuses the client's criteria form, as on OpenRouter) |
+| `openRouter` | `OPENROUTER_API_KEY` | 30+ models of most makers, `~typesafe/jev-latest` by default - see [below](#models-on-openrouter-and-vercel) | listed with `output_modalities=decisions`; images as `image_url` parts in the state; `scaledown/` models get ScaleDown's text-only protocol |
+| `vercel` | `AI_GATEWAY_API_KEY` | about 20 models, e.g. `typesafe-ai/jev`, `liquid/d1.2`, `convaiinnovations/laya-free` - see [below](#models-on-openrouter-and-vercel) | `https://ai-gateway.vercel.sh/typesafe/`, images in the state; a free-tier team gets some of the models, at 5 requests per minute |
 | `subq` | `SUBQ_API_KEY` | `subq-snap-1.3` (default), `subq-snap-latest`, `subq-snap-1.2`, `subq-snap-1.1`, `subq-snap-preview` | `https://api.subq.ai/`, at most 295,957 input tokens, up to 4 images as `{mediaType, base64}` objects in a top-level `images` array |
 | `sarvam` | `SARVAM_API_KEY` | `sarvam-prism` | `https://api.sarvam.ai/`, `POST /v2/systemone`, the key in `api-subscription-key`; text only, no question cap, 32,768 tokens per question |
 | `bespoke` | `BESPOKE_API_KEY` | `nimble-latest` (default), `nimble-v4-max` | `https://api.bespokelabs.ai/`, `POST /v1/systemone`, Bearer; text only, at most 64 questions, 256k tokens per question; not verified live |
@@ -908,6 +908,36 @@ a protocol of its own; its preset translates the questions and answers, so every
 | `microsoftFoundry(endpoint, deployment)` | `FOUNDRY_API_KEY` | your deployment of Microsoft-Decision-1 (`decision-1` by default; `listModels` lists them) | your Foundry resource, `POST /providers/microsoft/v1/systemone`; at most 255 questions, 64k tokens, no images |
 | `openAI` | `OPENAI_SCALA_CLIENT_API_KEY` (or `OPENAI_API_KEY`) | `gpt-6-luna` | OpenAI's own protocol (translated), images, at most 200 questions; a refusal arrives as `UnknownAnswer("refusal", ...)` |
 | `llamaCpp` | none (`LLAMA_API_KEY` if the server has one) | whatever `llama-server` loaded | a local server, `http://127.0.0.1:8080/`; a router needs a model id from `listModels` (its decision models only); images in a top-level `images` array, for a model with a projector (else a 501) |
+
+### Models on OpenRouter and Vercel
+
+| Maker | OpenRouter | Vercel AI Gateway |
+|---|---|---|
+| TypeSafe | Jev 1.13, 1.14, `~typesafe/jev-latest` | `typesafe-ai/jev`, `jev-1.13.0`, `jev-1.14.0` |
+| Liquid | d1, d1.1, d1.2, d1-ultra, d1.2-ultra, d1.3-ultra, `~liquid/d1-latest`, `~liquid/d1-ultra-latest` | d1, d1.2 †, d1-ultra †, d1.3-ultra † |
+| Perplexity | pplx-decider (+ Flash) up to v1.3 (free), `~perplexity/pplx-decider-latest` | v1.2 † and v1.3 † (+ Flash) |
+| OpenAI | GPT-6 Luna | GPT-6 Luna |
+| Google | Gemini Decision 1 | Gemini Decision 1 |
+| Microsoft | Microsoft-Decision-1, 1.1 | Microsoft-Decision-1, 1.1 † |
+| Baseten | Elephant-1, Mammoth-1, Joey-1, Bison-1, Groundhog-1 | Elephant-1 †, Mammoth-1 †, Bison-1 †, Groundhog-1 † |
+| NACE | Drex 1.5, 2.0, Drex Max, Drex Max Finance | Drex Max v1.1 †, v1.2 † |
+| ScaleDown | Classify-1 | Classify-1 † |
+| Parallel | Decisions Fast (+ free) | Decisions Fast |
+| Cloudflare | Clef, Clef Flash, Clef Omni | |
+| Upstage | Solar Decide (+ Flash) | |
+| Inception | Mercury Decide (+ free) | |
+| Respan | Span-01 (+ Lite), Span-02 | |
+| HeyGen | Decision 1 (+ Turbo) | |
+| Others | Tev1, Kev 4B, Morph's Reflex, Ant Digital's LingDT Decision Fast (free) | Laya (+ free) †, Modaic's Mo † |
+
+† answered for a free-tier team (live 2026-10-29 to 2026-12-02); the others need paid credits.
+
+- **Not called on OpenRouter** (listed only, no credits): d1.1 and newer, Baseten's models, Drex Max (+ Finance), Reflex,
+  Gemini Decision 1, HeyGen's models, Microsoft-Decision-1.1 and the paid Decisions Fast.
+- **Images on OpenRouter** are read by Clef Omni / Flash, Perplexity's decider, Luna, d1 and Mercury Decide; the others
+  tested read them as text.
+- **Span-01** takes noul questions only; Span-02 takes all three kinds, and object states.
+- **Decisions Fast** (web-grounded) refuses questions with criteria on both hosts, so schema-planned questions fail there.
 
 A `DecisionProvider` carries what differs between hosts: the protocol (System One, OpenAI's, ScaleDown's text-only one or Gemini's), the base URL, key
 variable and default model, the decisions path (`v1/systemone`, `v1/decisions` on Perplexity and OpenAI), how `listModels` finds the models (TypeSafe's `{"models"}` list, an OpenAI-style
