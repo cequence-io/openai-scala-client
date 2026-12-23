@@ -74,4 +74,28 @@ private[openaiscala] object MiniMaxSettingsConversions extends ProviderSettingsC
   val m4: SettingsConversion = generic(
     reasoningEffortTo(Set(ReasoningEffort.none), ReasoningEffort.minimal) +: ignoredFields
   )
+
+  /**
+   * MiniMax's models on OpenRouter and Vercel (`minimax/minimax-m4`), where other hosts serve
+   * them too - so only the effort is converted, `stop` and `logprobs` have an effect there.
+   * All but M3 always think: OpenRouter refuses `none` for them and lists `low` as the lowest
+   * effort.
+   */
+  object gateway extends ProviderSettingsConversions {
+    private val rules = generic(
+      Seq(
+        reasoningEffortTo(
+          Set(ReasoningEffort.none, ReasoningEffort.minimal),
+          ReasoningEffort.low
+        )
+      )
+    )
+
+    private val alwaysThinking = Seq("minimax-m4", "minimax-m3.1-flash", "minimax-m2")
+
+    override def forModel(model: String): Option[SettingsConversion] = {
+      val id = ProviderSettingsConversions.lastSegment(model).toLowerCase
+      if (alwaysThinking.exists(id.startsWith)) Some(rules) else None
+    }
+  }
 }

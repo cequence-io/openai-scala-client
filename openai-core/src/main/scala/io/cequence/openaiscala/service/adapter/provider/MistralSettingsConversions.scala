@@ -39,18 +39,24 @@ private[openaiscala] object MistralSettingsConversions extends ProviderSettingsC
     Models.mistral.mistral_vibe_cli_fast
   )
 
-  // GLM 5.2 is not one of them: it takes every effort
+  // GLM 5.4 took every effort when it was listed (2026-12-03), three since (live 2026-12-22)
   private val glmModels = Set(
+    Models.mistral.mistral_zai_glm_5_4,
     Models.mistral.mistral_zai_glm_5_3,
     "zai-glm-5",
     "zai-glm-latest",
+    "glm-5-latest",
+    "glm-5-latest-short",
     Models.mistral.mistral_zai_glm_5_3_flash
   )
 
   // Mistral 5 Flash / Nano and their `-5-0-` aliases
   def isMistral5(model: String): Boolean = model.startsWith("mistral-5-")
 
-  def isLarge4(model: String): Boolean = model.startsWith(Models.mistral.mistral_large_4)
+  // the rolling alias moved from Large 3 to Large 4 (live 2026-12-22)
+  def isLarge4(model: String): Boolean =
+    model.startsWith(Models.mistral.mistral_large_4) ||
+      model == Models.mistral.mistral_large_latest
 
   def isSwitchReasoning(model: String): Boolean = switchReasoningModels.contains(model)
 

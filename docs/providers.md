@@ -402,7 +402,8 @@ Then you can obtain a service in one of the following ways.
    then answers `content` as a list of thinking / text chunks - read as the text (and as `Thinking` + `Text` on the typed
    stream), so the usual calls work unchanged. Mistral's reasoning models take few `reasoning_effort` values and the
    others are mapped onto them: Large 4 `low` / `medium` / `high` (it always reasons - `none` is sent as `low`; until
-   November 2026 it took `none` / `high`), Medium 3.5 and Small 4 `none` / `high`, GLM 5.3 `low` / `high` / `max`. See
+   November 2026 it took `none` / `high`), Medium 3.5 and Small 4 `none` / `high`, GLM 5.3 and 5.4 `low` / `high` / `max`.
+   `mistral-large-latest` is Large 4 since December 2026. See
    [MistralLarge4SmokeTest](../openai-examples/src/main/scala/io/cequence/openaiscala/examples/mistral/MistralLarge4SmokeTest.scala).
 
 15. [Ollama](https://ollama.com/)
@@ -453,7 +454,8 @@ or with streaming
    multimodal flagship) always thinks: `none` is a 400, so the client sends it as `minimal`, which can spend no thinking tokens; its
    thinking comes as the choice's `reasoning` without anything sent (`reasoning_split` is on by default and must stay
    on); like Flash and M3 it ignores `stop` and `logprobs` (dropped) and does not enforce strict `json_schema`; forced
-   `tool_choice` works (live 2026-12-09).
+   `tool_choice` works (live 2026-12-09). Through OpenRouter and Vercel (`minimax/...` ids) the client sends `none` and
+   `minimal` as `low` to MiniMax's models that always think (all but M3) and leaves the other settings as they are.
 
    MiniMax also exposes an Anthropic-compatible endpoint, reachable via the Anthropic client's escape hatch:
 ```scala

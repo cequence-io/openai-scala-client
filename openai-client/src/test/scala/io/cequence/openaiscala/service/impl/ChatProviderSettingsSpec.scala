@@ -87,7 +87,7 @@ class ChatProviderSettingsSpec extends AnyWordSpec with Matchers {
     }
 
     "keep Large 4 within low / medium / high - it always reasons (since 2026-11)" in {
-      Seq("mistral-large-4", "mistral-large-4-0").foreach { model =>
+      Seq("mistral-large-4", "mistral-large-4-0", "mistral-large-latest").foreach { model =>
         effortSent(ChatProviderSettings.mistral, model, ReasoningEffort.none) shouldBe Some(
           "low"
         )
@@ -152,6 +152,25 @@ class ChatProviderSettingsSpec extends AnyWordSpec with Matchers {
         "zai-glm-5-2",
         ReasoningEffort.medium
       ) shouldBe Some("medium")
+    }
+
+    "keep GLM 5.4 and the glm-5-latest aliases within low / high / max too (live 2026-12-22)" in {
+      Seq(Models.mistral.mistral_zai_glm_5_4, "glm-5-latest", "glm-5-latest-short").foreach {
+        model =>
+          Seq(
+            ReasoningEffort.none -> "low",
+            ReasoningEffort.minimal -> "low",
+            ReasoningEffort.low -> "low",
+            ReasoningEffort.medium -> "high",
+            ReasoningEffort.high -> "high",
+            ReasoningEffort.xhigh -> "max",
+            ReasoningEffort.max -> "max"
+          ).foreach { case (effort, sent) =>
+            withClue(s"$model $effort: ") {
+              effortSent(ChatProviderSettings.mistral, model, effort) shouldBe Some(sent)
+            }
+          }
+      }
     }
 
     "keep Mistral 5 Flash / Nano within low / high / max, temperature 1, no logprobs" in {
@@ -589,6 +608,48 @@ class ChatProviderSettingsSpec extends AnyWordSpec with Matchers {
       // unlike Flash it takes a service tier, unlike M3 it needs no reasoning_split
       sent.get("service_tier") shouldBe defined
       sent.get(Param.extra_params.toString) shouldBe None
+    }
+  }
+
+  "MiniMax's models through OpenRouter and Vercel" should {
+
+    val gateways = Seq(ChatProviderSettings.openRouter, ChatProviderSettings.vercel)
+
+    "send none and minimal as low to the ones that always think, the rest as it is" in {
+      for {
+        gateway <- gateways
+        model <- Seq(
+          Models.openRouter.minimax_m4,
+          "minimax/minimax-m3.1-flash",
+          "minimax/minimax-m2.7"
+        )
+      } withClue(s"$model: ") {
+        effortSent(gateway, model, ReasoningEffort.none) shouldBe Some("low")
+        effortSent(gateway, model, ReasoningEffort.minimal) shouldBe Some("low")
+        Seq(ReasoningEffort.low, ReasoningEffort.high, ReasoningEffort.max).foreach(effort =>
+          effortSent(gateway, model, effort) shouldBe Some(effort.toString)
+        )
+        // other hosts serve the open weights there, so MiniMax's own drops do not apply
+        val body = bodySent(
+          gateway,
+          CreateChatCompletionSettings(model, stop = Seq("5"), logprobs = Some(true))
+        )
+        Seq("stop", "logprobs").foreach(key => body.get(key) shouldBe defined)
+      }
+    }
+
+    "leave M3 alone - its thinking can be turned off, and MiniMax's own parameters stay out" in {
+      gateways.foreach { gateway =>
+        val body = bodySent(
+          gateway,
+          CreateChatCompletionSettings(
+            "minimax/minimax-m3",
+            reasoning_effort = Some(ReasoningEffort.none)
+          )
+        )
+        body.get("reasoning_effort").map(_.as[String]) shouldBe Some("none")
+        body.get(Param.extra_params.toString) shouldBe None
+      }
     }
   }
 

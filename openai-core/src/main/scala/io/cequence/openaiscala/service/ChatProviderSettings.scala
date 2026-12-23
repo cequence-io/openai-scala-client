@@ -106,6 +106,7 @@ object ChatProviderSettings {
       MuseSparkOpen.gateway,
       AmazonErgoSettingsConversions,
       GeminiSettingsConversions,
-      SubQSettingsConversions
+      SubQSettingsConversions,
+      MiniMaxSettingsConversions.gateway
     ).map(_.conversion).reduce(_ andThen _)
 }

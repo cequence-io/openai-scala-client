@@ -14,8 +14,9 @@ trait MistralLlmModels {
   // live-verified 2026-10-07): 1.05T parameters / 52B active, vision, 512k context per
   // /v1/models (1M per the docs), $0.68 / $2.09 per MTok (sale; $1.36 / $4.18 list). Reasons by
   // default and then answers `content` as a list of thinking / text chunks;
-  // reasoning_effort only `none` / `high`; json_schema, tools (auto / required / named),
-  // images, prefix; `max_completion_tokens` is a 422. `mistral-large-latest` is still Large 3
+  // reasoning_effort only `low` / `medium` / `high` (since 2026-11); json_schema, tools (auto /
+  // required / named), images, prefix; `max_completion_tokens` is a 422.
+  // `mistral-large-latest` is this model too (live 2026-12-22), before it was Large 3
   val mistral_large_4: String = define("mistral", Llm, "mistral-large-4")
 
   val mistral_large_4_0: String =
@@ -106,7 +107,8 @@ trait MistralLlmModels {
   // rolling alias (resolves to the current Mistral Small)
   val mistral_small_latest: String = define("mistral", Llm, "mistral-small-latest") // Mistral
 
-  // listed 2026-12-03: Mistral-hosted Z.ai GLM 5.4 (every reasoning_effort none..max taken, live 2026-12-03)
+  // listed 2026-12-03: Mistral-hosted Z.ai GLM 5.4 (reasoning_effort low / high / max only, live
+  // 2026-12-22; it took every value on 2026-12-03)
   val mistral_zai_glm_5_4: String = define("mistral", Llm, "zai-glm-5-4")
 
   // Scheduled for retirement and still served - moved to the graveyard once shut down
